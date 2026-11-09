@@ -1,11 +1,11 @@
 // Enfusion (Arma Reforger): .pak archives (FORM/PAC1), .xob models (XOB9), .emat materials, .edds textures.
 import { hasMagic } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['pak'], archiveLabel: 'Открыть .pak (addons/*/data*.pak)…' };
 
-export const enfusionEngine = defineEngine({
+export const enfusionEngine: EnginePlugin = defineEngine({
   id: 'enfusion',
   title: 'Enfusion (Arma Reforger)',
   i18n: { en: EN },

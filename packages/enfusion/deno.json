@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/enfusion",
+  "version": "0.1.1",
+  "description": "gmv: Enfusion (Arma Reforger)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./reforger": "./src/games/reforger.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

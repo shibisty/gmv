@@ -12,6 +12,12 @@ An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and g
 npm i @gmvjs/core @gmvjs/torque3d @gmvjs/collada
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/torque3d jsr:@gmvjs/collada
+```
+
 ## Usage
 
 The whole engine (all games):

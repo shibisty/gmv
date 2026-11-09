@@ -1,0 +1,20 @@
+{
+  "name": "@gmvjs/real-virtuality3",
+  "version": "0.1.1",
+  "description": "gmv: Real Virtuality 3 (Arma 2)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./load": "./src/load.ts",
+    "./pbo": "./src/pbo.ts",
+    "./paa": "./src/paa.ts",
+    "./arma2": "./src/games/arma2.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

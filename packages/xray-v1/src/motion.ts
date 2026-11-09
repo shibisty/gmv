@@ -1,25 +1,7 @@
 // X-Ray animations (OGF/OMF/SDK): quantized per-frame quaternions and positions, body parts (S_SMPARAMS).
-import type { Motion, MotionBase } from '@gmvjs/core/types';
+import type { Motion, XrayMotion, XrayTrack } from '@gmvjs/core/types';
 
-export interface XrayTrack {
-  rot: Int16Array;
-  trans: Float32Array;
-  constT?: boolean;
-}
-export interface XrayMotion extends MotionBase {
-  kind: 'xray';
-  frames: number;
-  /** Tracks by model bone number; a gap means the bone is not animated (it stays in the bind pose). */
-  tracks: XrayTrack[];
-  /** Body part (legs, torso, head) or "effect", if the animation does not drive the whole skeleton. */
-  part?: string;
-  /** Animations of other body parts playing at the same time (legs + torso): bones without their own track take it from them. */
-  layers?: XrayMotion[];
-}
-
-declare module '@gmvjs/core/types' {
-  interface MotionKinds { xray: XrayMotion }
-}
+export type { XrayMotion, XrayTrack };
 
 /** The "effect" part: an animation of one bone on top of the rest (esmFX). */
 export const XRAY_FX_PART = 'эффект';

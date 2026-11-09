@@ -1,10 +1,10 @@
 // Real Virtuality 4 (Arma 3): PBO, PAA/PAC, P3D ODOL v68+ and config.bin. Parsers come from @gmvjs/real-virtuality3 (shared with Arma 2).
 import { hasMagic } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { ODOL_RV4, odolVersion } from '@gmvjs/real-virtuality3';
 import { EN } from './i18n';
 
-export const realVirtuality4Engine = defineEngine({
+export const realVirtuality4Engine: EnginePlugin = defineEngine({
   id: 'real-virtuality4',
   title: 'Real Virtuality 4 (Arma 3)',
   i18n: { en: EN },

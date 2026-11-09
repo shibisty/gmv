@@ -1,10 +1,10 @@
 // FCE (Electronic Arts, pre-EAGL): Need for Speed III / High Stakes — FCE models and BIGF containers (VIV/BIG). The engine of these games has no public name, so the package is named after the format. NFS World (Black Box, EAGL 4) is @gmvjs/eagl4.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { FCE_MAGIC } from './magic';
 import { EN } from './i18n';
 
-export const fceEngine = defineEngine({
+export const fceEngine: EnginePlugin = defineEngine({
   id: 'fce',
   title: 'FCE (EA): Need for Speed III / High Stakes',
   i18n: { en: EN },

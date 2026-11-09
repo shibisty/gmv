@@ -1,14 +1,14 @@
 // CryEngine 1 (Far Cry): "CryTek" 0x744 models (.cgf/.cga, characters with skeletons, .caf/.cal), levels (.cry + level.pak), .mtl materials.
 // CryEngine 3/5 (CrCh) — @gmvjs/cryengine3.
 import { decodeText, normPath, u32le } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { resolveCryMtl } from './mtl';
 import { EN } from './i18n';
 
 export { resolveCryMtl };
 const MAGIC_CRYT = 0x54797243;
 
-export const cryengine1Engine = defineEngine({
+export const cryengine1Engine: EnginePlugin = defineEngine({
   id: 'cryengine1',
   title: 'CryEngine 1',
   i18n: { en: EN },

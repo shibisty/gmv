@@ -1,0 +1,19 @@
+{
+  "name": "@gmvjs/renderware-v3",
+  "version": "0.1.1",
+  "description": "gmv: RenderWare 3",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gta3": "./src/games/gta3.ts",
+    "./gtasa": "./src/games/gtasa.ts",
+    "./gtavc": "./src/games/gtavc.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

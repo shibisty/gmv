@@ -1,9 +1,9 @@
 // Cast (.cast): exports from Greyhound / Wraith / Mako / Legion — Call of Duty and other games.
 import { hasMagic } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-export const iwEngine = defineEngine({
+export const iwEngine: EnginePlugin = defineEngine({
   id: 'iw',
   title: 'IW Engine (Call of Duty), через экспорт Cast',
   i18n: { en: EN },

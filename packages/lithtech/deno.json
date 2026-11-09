@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/lithtech",
+  "version": "0.1.1",
+  "description": "gmv: LithTech Jupiter EX",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fear-online": "./src/games/fear-online.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

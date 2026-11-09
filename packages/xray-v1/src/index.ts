@@ -1,13 +1,13 @@
 // X-Ray Engine 1.x (S.T.A.L.K.E.R.): OGF v4 + OMF animations, .db/.xdb archives.
 import { ascii, u32le } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-const DB_EXTS = ['db', 'xdb', ...'0123456789'.split('').flatMap((d) => ['db' + d, 'xdb' + d]), 'dba', 'dbb', 'dbc', 'dbd'];
+const DB_EXTS: string[] = ['db', 'xdb', ...'0123456789'.split('').flatMap((d) => ['db' + d, 'xdb' + d]), 'dba', 'dbb', 'dbc', 'dbd'];
 const ui: GamePreset['ui'] = { motionLabel: '+ .omf', invertQuat: true, archives: true, archiveExts: [...DB_EXTS, 'exe'], archiveLabel: 'Открыть .db…' };
 const game = (id: string, title: string, hint: string): GamePreset => ({ id, group: 'Игры', title, engine: 'xray-v1', formats: ['xray-ogf', 'xray-object', 'xray-level', 'xray-dm', 'xray-scene'], hint, ui, status: 'beta', markers: ['gamedata', 'fsgame.ltx'] });
 
-export const xrayV1Engine = defineEngine({
+export const xrayV1Engine: EnginePlugin = defineEngine({
   id: 'xray-v1',
   title: 'X-Ray Engine 1.x',
   i18n: { en: EN },

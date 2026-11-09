@@ -12,6 +12,12 @@ An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and g
 npm i @gmvjs/core @gmvjs/hpl2 @gmvjs/assimp
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/hpl2 jsr:@gmvjs/assimp
+```
+
 ## Usage
 
 The whole engine (all games):

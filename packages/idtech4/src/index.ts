@@ -3,13 +3,13 @@ import { ascii, decodeText } from '@gmvjs/core/binary';
 import { loadSameDirMotions } from '@gmvjs/core/session';
 import { TextureLibrary } from '@gmvjs/core/textures';
 import { parseMtr } from './mtr';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const arch = (ext: string): GamePreset['ui'] => ({ archives: true, archiveExts: [ext], archiveLabel: `Открыть .${ext}…`, zUp: true });
 const md5ui: GamePreset['ui'] = { ...arch('pk4'), motionLabel: '+ .md5anim' };
 
-export const idtech4Engine = defineEngine({
+export const idtech4Engine: EnginePlugin = defineEngine({
   id: 'idtech4',
   normalY: 'gl',
   title: 'id Tech 4',

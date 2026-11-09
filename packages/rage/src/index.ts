@@ -1,7 +1,7 @@
 // RAGE (GTA V, Gen8): RSC7 resources outside RPF — .ydr, .ydd, .yft, .ytd ("Add-On" mods, files from OpenIV/CodeWalker).
 // The game's encrypted RPFs are not read: the keys are part of the game executable and are not shipped with the extension.
 import { u32le } from '@gmvjs/core/binary';
-import { defineEngine, type FormatPlugin } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type FormatPlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const sniff = (h: Uint8Array) => (u32le(h, 0) === 0x37435352 ? 0.8 : u32le(h, 0) === 0x38435352 ? 0.5 : 0);
@@ -45,7 +45,7 @@ const afterLoad: FormatPlugin['afterLoad'] = async ({ main, model, textures }) =
 
 const fmt = (id: string, ext: string, title: string, load: FormatPlugin['load']): FormatPlugin => ({ id, title, engine: 'rage', extensions: [ext], status: 'beta', sniff, load, afterLoad });
 
-export const rageEngine = defineEngine({
+export const rageEngine: EnginePlugin = defineEngine({
   id: 'rage',
   title: 'RAGE (GTA V)',
   i18n: { en: EN },

@@ -37,7 +37,7 @@ export interface ModelViewerOptions {
 
 export class ModelViewer {
   readonly renderer: Renderer;
-  readonly camera = new OrbitCamera();
+  readonly camera: OrbitCamera = new OrbitCamera();
   readonly options: DrawOptions = { tex: true, wire: false, skeleton: false, grid: true, alpha: false, normals: true, normalFlipY: false, normalView: false, pbr: true };
   readonly state: PlaybackState = { motion: null, time: 0, playing: true, speed: 1, loop: true, invert: false };
   model: Model | null = null;

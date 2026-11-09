@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/torque3d",
+  "version": "0.1.1",
+  "description": "gmv: Torque3D (BeamNG)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./beamng": "./src/games/beamng.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

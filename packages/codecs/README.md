@@ -17,6 +17,12 @@ Decompressors used by a single engine live in that engine: LZHUF in `@gmvjs/xray
 npm i @gmvjs/codecs
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/codecs
+```
+
 ```ts
 import { lz4Frame, lzo1xDecompress } from '@gmvjs/codecs';
 

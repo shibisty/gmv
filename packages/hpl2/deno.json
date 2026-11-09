@@ -1,0 +1,18 @@
+{
+  "name": "@gmvjs/hpl2",
+  "version": "0.1.1",
+  "description": "gmv: HPL Engine 2 (Amnesia)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./amfp": "./src/games/amfp.ts",
+    "./amnesia": "./src/games/amnesia.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

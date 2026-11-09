@@ -1,10 +1,10 @@
 // Vostok Engine (Survarium): resources.NN.db archives (with updates), *.model / *.skinned_model model folders, .material materials.
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['db'], archiveLabel: 'Открыть resources.*.db…' };
 
-export const vostokEngine = defineEngine({
+export const vostokEngine: EnginePlugin = defineEngine({
   id: 'vostok',
   title: 'Vostok Engine (Survarium)',
   i18n: { en: EN },

@@ -1,13 +1,13 @@
 // HPL Engine 2 (Amnesia): Collada models via assimp + .mat materials.
 import { baseName } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { matDiffuse } from './mat';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { zUp: true };
 const game = (id: string, title: string, hint: string): GamePreset => ({ id, group: 'Игры', title, engine: 'hpl2', formats: ['hpl2-dae'], hint, ui, status: 'beta' });
 
-export const hpl2Engine = defineEngine({
+export const hpl2Engine: EnginePlugin = defineEngine({
   id: 'hpl2',
   title: 'HPL Engine 2',
   i18n: { en: EN },

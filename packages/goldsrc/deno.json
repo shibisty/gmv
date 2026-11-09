@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/goldsrc",
+  "version": "0.1.1",
+  "description": "gmv: GoldSrc (Valve)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./hl1": "./src/games/hl1.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

@@ -1,9 +1,9 @@
 // Spintires / MudRunner (Pavel Zagrebelnyy's engine): the Media/MeshCache/* mesh cache + Media/TextureCache/*.dds textures.
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { isCombineXMesh } from './mesh';
 import { EN } from './i18n';
 
-export const spintiresEngine = defineEngine({
+export const spintiresEngine: EnginePlugin = defineEngine({
   id: 'spintires',
   title: 'Spintires / MudRunner',
   i18n: { en: EN },

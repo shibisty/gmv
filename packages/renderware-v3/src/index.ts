@@ -1,6 +1,6 @@
 // RenderWare 3 (GTA III / Vice City / San Andreas): DFF + TXD, IMG v1/v2 archives.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 // TXD is parsed synchronously, so the module is imported statically (it is small).
 import { parseTxd } from './txd';
 import { EN } from './i18n';
@@ -8,7 +8,7 @@ import { EN } from './i18n';
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['img', 'dir'], archiveLabel: 'Открыть .img (+ .dir для III/VC)…', zUp: true };
 const game = (id: string, title: string, hint: string, markers: string[]): GamePreset => ({ id, group: 'Игры', title, engine: 'renderware-v3', formats: ['rw-dff'], hint, ui, status: 'beta', markers });
 
-export const renderwareV3Engine = defineEngine({
+export const renderwareV3Engine: EnginePlugin = defineEngine({
   id: 'renderware-v3',
   title: 'RenderWare 3',
   i18n: { en: EN },

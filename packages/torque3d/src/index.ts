@@ -1,8 +1,8 @@
 // BeamNG.drive: a vehicle is assembled from .pc (configuration) + .jbeam (parts and slots) + .dae (flexbody meshes) + *.materials.json.
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-export const torque3dEngine = defineEngine({
+export const torque3dEngine: EnginePlugin = defineEngine({
   id: 'torque3d',
   title: 'Torque3D (BeamNG)',
   i18n: { en: EN },

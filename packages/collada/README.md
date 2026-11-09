@@ -10,6 +10,12 @@ A lightweight `.dae` parser without WASM: geometry (`triangles`, `polylist`), UV
 npm i @gmvjs/core @gmvjs/collada
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/collada
+```
+
 ```ts
 import { parseCollada } from '@gmvjs/collada';
 

@@ -1,12 +1,12 @@
 // Creation Engine 1 (Bethesda): Skyrim LE / SE — NIF 20.2.0.7 (bsver 83 / 100) + BSA v104/v105 archives. NIF, KF and BSA parsing comes from @gmvjs/gamebryo.
 import { bsaVersion, isNif, nifBsver } from '@gmvjs/gamebryo';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['bsa'], archiveLabel: 'Открыть .bsa…', zUp: true, motionLabel: '+ .kf' };
 const game = (id: string, title: string, hint: string, markers: string[]): GamePreset => ({ id, group: 'Игры', title, engine: 'creation1', formats: ['creation-nif'], hint, ui, status: 'stable', markers });
 
-export const creation1Engine = defineEngine({
+export const creation1Engine: EnginePlugin = defineEngine({
   id: 'creation1',
   title: 'Creation Engine 1 (Bethesda)',
   i18n: { en: EN },

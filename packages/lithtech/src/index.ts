@@ -1,11 +1,11 @@
 // LithTech Jupiter EX (F.E.A.R. Online): LTAR archives (.arch00/.arch01), .mdl + .mesh models, .wld + .wldclnt + .wldmsh levels, .inst prefabs, .tex textures, .mat materials,
 // the .gamedb game database (model materials).
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['arch01', 'arch00'], archiveLabel: 'Открыть архивы *.arch01…' };
 
-export const lithtechEngine = defineEngine({
+export const lithtechEngine: EnginePlugin = defineEngine({
   id: 'lithtech',
   title: 'LithTech Jupiter EX',
   i18n: { en: EN },

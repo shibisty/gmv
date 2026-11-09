@@ -1,10 +1,10 @@
 // 4A Engine (Metro 2033): content.vfi + *.vfs archives, levels (geometry + level.bin objects), models, textures.
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['vfi', 'vfs0', 'vfs1'], archiveLabel: 'Открыть content.vfi + .vfs…' };
 
-export const fourAEngine = defineEngine({
+export const fourAEngine: EnginePlugin = defineEngine({
   id: '4a',
   title: '4A Engine',
   i18n: { en: EN },

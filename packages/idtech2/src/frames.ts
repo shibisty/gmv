@@ -15,7 +15,7 @@ export function groupMotions(names: string[], fps: number): VertexMotion[] {
   return out.filter((m) => m.count > 1).length ? out : [{ kind: 'vertex', name: 'все кадры', start: 0, count: names.length, fps, duration: names.length / fps }];
 }
 
-export function makeAnimate(meshes: FrameMesh[]) {
+export function makeAnimate(meshes: FrameMesh[]): (motion: Motion | null, t: number, loop: boolean) => void {
   return (motion: Motion | null, t: number, loop: boolean) => {
     const m = motion && motion.kind === 'vertex' ? motion : null;
     let f0 = 0, f1 = 0, a = 0;

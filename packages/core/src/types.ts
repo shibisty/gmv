@@ -261,11 +261,28 @@ export interface VertexMotion extends MotionBase {
   count: number;
   fps: number;
 }
+/** X-Ray track (OGF/OMF/SDK): quantized per-frame quaternions and positions. */
+export interface XrayTrack {
+  rot: Int16Array;
+  trans: Float32Array;
+  constT?: boolean;
+}
+/** X-Ray animation (@gmvjs/xray-v1): quantized tracks, body parts (S_SMPARAMS). */
+export interface XrayMotion extends MotionBase {
+  kind: 'xray';
+  frames: number;
+  /** Tracks by model bone number; a gap means the bone is not animated (it stays in the bind pose). */
+  tracks: XrayTrack[];
+  /** Body part (legs, torso, head) or "effect", if the animation does not drive the whole skeleton. */
+  part?: string;
+  /** Animations of other body parts playing at the same time (legs + torso): bones without their own track take it from them. */
+  layers?: XrayMotion[];
+}
 /**
- * Animation kinds by the kind field. An engine adds its own kind by extending the interface, for example
- * `declare module '@gmvjs/core/types' { interface MotionKinds { xray: XrayMotion } }`, and narrowing by `m.kind` keeps working.
+ * Animation kinds by the kind field; narrowing by `m.kind` works. Kinds live in the core because JSR does not allow
+ * packages to augment it with `declare module` (an application still can).
  */
-export interface MotionKinds { node: NodeMotion; vertex: VertexMotion }
+export interface MotionKinds { node: NodeMotion; vertex: VertexMotion; xray: XrayMotion }
 export type Motion = MotionKinds[keyof MotionKinds];
 
 /** A skeleton that can compute a pose. Matrices are column-major Float32, 16 per bone. */

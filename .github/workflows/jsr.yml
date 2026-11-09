@@ -1,0 +1,23 @@
+# Publishing to JSR with OIDC (no token): every @gmvjs/* package must be linked to this repository on jsr.io.
+name: JSR
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node scripts/jsr-config.mjs --check
+      - run: npx deno publish

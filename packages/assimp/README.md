@@ -15,6 +15,12 @@ Presets of other packages also work through this bridge:
 npm i @gmvjs/core @gmvjs/assimp
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/assimp
+```
+
 `assimpjs` is an optional dependency (`optionalDependencies`): the WASM is loaded only when a file is opened for the first time.
 
 ```ts

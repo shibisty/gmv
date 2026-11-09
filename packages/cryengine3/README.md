@@ -12,6 +12,12 @@ An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and g
 npm i @gmvjs/core @gmvjs/cryengine3 @gmvjs/cryengine1
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/cryengine3 jsr:@gmvjs/cryengine1
+```
+
 ## Usage
 
 The whole engine (all games):

@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/fce",
+  "version": "0.1.1",
+  "description": "gmv: FCE (EA): Need for Speed III / High Stakes",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./nfs3": "./src/games/nfs3.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

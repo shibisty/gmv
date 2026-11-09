@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/unreal4",
+  "version": "0.1.1",
+  "description": "gmv: Unreal Engine 4, via PSK export",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ue4": "./src/games/ue4.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

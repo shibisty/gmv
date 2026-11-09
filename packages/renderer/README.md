@@ -18,6 +18,12 @@ Displays `@gmvjs/core` models in the browser with WebGL2. The only DOM it needs 
 npm i @gmvjs/core @gmvjs/renderer
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/renderer
+```
+
 ## Usage
 
 ```ts

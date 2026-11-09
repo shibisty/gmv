@@ -1,0 +1,19 @@
+{
+  "name": "@gmvjs/assimp",
+  "version": "0.1.1",
+  "description": "gmv: the assimp bridge (glTF, FBX, OBJ, DAE and ~20 more formats)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "imports": {
+    "assimpjs": "npm:assimpjs@0.0.10"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

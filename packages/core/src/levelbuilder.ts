@@ -14,7 +14,7 @@ interface Group { index: number; key: string; name: string; proto: Mesh; hidden:
 
 /** Scene builder: instances are merged into shared meshes by material; arrays are allocated once at the end. */
 export class LevelBuilder {
-  readonly groups = new Map<string, Group>();
+  readonly groups: Map<string, Group> = new Map();
   readonly scene: InstancedScene = { meshes: [], protos: [], placements: [] };
   private readonly protoParts: number[][] = [];
   tris = 0;

@@ -1,13 +1,13 @@
 // CryEngine 3/5 (Crysis 2/3, Hunt, KCD…): CrCh .cgf/.cga/.skin (static) + .mtl materials (from @gmvjs/cryengine1).
 // "#ivo" (Star Citizen) and the rest go through Cryengine Converter (Collada, assimp format).
 import { u32le } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { resolveCryMtl } from '@gmvjs/cryengine1';
 import { EN } from './i18n';
 
 const MAGIC_CRCH = 0x68437243, MAGIC_IVO = 0x6f766923;
 
-export const cryengine3Engine = defineEngine({
+export const cryengine3Engine: EnginePlugin = defineEngine({
   id: 'cryengine3',
   title: 'CryEngine 3/5',
   i18n: { en: EN },

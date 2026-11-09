@@ -1,6 +1,6 @@
 // Source 1 (Valve) and Troika Source (VTMB): MDL, BSP maps, VPK archives, VTF textures, VMT materials. GoldSrc and Source 2 are the @gmvjs/goldsrc and @gmvjs/source2 packages.
 import { baseName, hasMagic, normPath, u32le } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { decodeVTF } from './vtf';
 import { matStem, vmtInfo, vmtKey } from './vmt';
 import type { EngineMaps } from '@gmvjs/core/plugin';
@@ -59,7 +59,7 @@ async function resolveVmtMaps(paths: readonly string[], lib: TextureLibrary): Pr
 
 const vmtPaths = (mesh: Mesh): string[] => mesh.materialPaths?.length ? mesh.materialPaths : mesh.texture ? ['materials/' + mesh.texture + '.vmt'] : [];
 
-export const source1Engine = defineEngine({
+export const source1Engine: EnginePlugin = defineEngine({
   id: 'source1',
   title: 'Source 1 (Valve, Troika)',
   i18n: { en: EN },

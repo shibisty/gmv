@@ -1,8 +1,8 @@
 // Source 2 (Dota 2, CS2, Half-Life: Alyx): a bridge only for now; models exported to glTF/GLB are read by the assimp format (@gmvjs/assimp).
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-export const source2Engine = defineEngine({
+export const source2Engine: EnginePlugin = defineEngine({
   id: 'source2',
   title: 'Source 2 (Valve), через экспорт glTF',
   i18n: { en: EN },

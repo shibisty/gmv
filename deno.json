@@ -1,0 +1,54 @@
+{
+  "unstable": [
+    "sloppy-imports"
+  ],
+  "compilerOptions": {
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext",
+      "deno.ns"
+    ]
+  },
+  "nodeModulesDir": "none",
+  "workspace": [
+    "./packages/4a",
+    "./packages/all",
+    "./packages/assimp",
+    "./packages/codecs",
+    "./packages/collada",
+    "./packages/core",
+    "./packages/creation1",
+    "./packages/cryengine1",
+    "./packages/cryengine3",
+    "./packages/dunia1",
+    "./packages/eagl4",
+    "./packages/enfusion",
+    "./packages/fce",
+    "./packages/gamebryo",
+    "./packages/goldsrc",
+    "./packages/hpl1",
+    "./packages/hpl2",
+    "./packages/idtech2",
+    "./packages/idtech3",
+    "./packages/idtech4",
+    "./packages/iw",
+    "./packages/lithtech",
+    "./packages/rage",
+    "./packages/real-virtuality3",
+    "./packages/real-virtuality4",
+    "./packages/renderer",
+    "./packages/renderware-v3",
+    "./packages/source1",
+    "./packages/source2",
+    "./packages/spintires",
+    "./packages/torque3d",
+    "./packages/unreal1",
+    "./packages/unreal2",
+    "./packages/unreal3",
+    "./packages/unreal4",
+    "./packages/unreal5",
+    "./packages/vostok",
+    "./packages/xray-v1"
+  ]
+}

@@ -1,9 +1,9 @@
 // GoldSrc (Half-Life 1, Counter-Strike 1.6): MDL v10 with skeleton and animations, textures inside the model or in an external *T.mdl.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-export const goldsrcEngine = defineEngine({
+export const goldsrcEngine: EnginePlugin = defineEngine({
   id: 'goldsrc',
   title: 'GoldSrc (Valve)',
   i18n: { en: EN },

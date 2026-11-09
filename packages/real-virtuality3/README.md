@@ -12,6 +12,12 @@ An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and g
 npm i @gmvjs/core @gmvjs/real-virtuality3 @gmvjs/codecs
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/real-virtuality3 jsr:@gmvjs/codecs
+```
+
 ## Usage
 
 The whole engine (all games):

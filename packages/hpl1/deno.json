@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/hpl1",
+  "version": "0.1.1",
+  "description": "gmv: HPL Engine 1 (Penumbra)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./penumbra": "./src/games/penumbra.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

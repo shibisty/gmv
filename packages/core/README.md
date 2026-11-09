@@ -12,6 +12,12 @@ Runs in the browser, in a Web Worker (no DOM) and in Node ≥ 20. ESM only, `sid
 npm i @gmvjs/core
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core
+```
+
 ## Quick start
 
 ```ts

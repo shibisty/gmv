@@ -4,10 +4,10 @@ import { openZip } from './archives/zip';
 import { decodeDDS } from './images/dds';
 import { decodePCX } from './images/pcx';
 import { decodeTGA } from './images/tga';
-import { defineEngine } from './plugin';
+import { defineEngine, type EnginePlugin } from './plugin';
 import { EN } from './builtin-en';
 
-export const coreEngine = defineEngine({
+export const coreEngine: EnginePlugin = defineEngine({
   id: 'core',
   title: 'Общие форматы',
   i18n: { en: EN },

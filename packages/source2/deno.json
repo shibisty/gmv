@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/source2",
+  "version": "0.1.1",
+  "description": "gmv: Source 2 (Valve), via glTF export",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gltf": "./src/games/gltf.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

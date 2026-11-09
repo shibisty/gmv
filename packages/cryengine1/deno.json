@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/cryengine1",
+  "version": "0.1.1",
+  "description": "gmv: CryEngine 1 (Far Cry)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./farcry": "./src/games/farcry.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

@@ -1,11 +1,11 @@
 // Dunia Engine 1 (Far Cry 2): .fat/.dat archives (names by hash, from the game's XML resource lists), .xbg models, .xbm materials,
 // .xbt textures, .mab animations (skeleton: *_ref.skeleton in the model folder or above).
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['fat', 'dat'], archiveLabel: 'Открыть *.fat + *.dat…' };
 
-export const dunia1Engine = defineEngine({
+export const dunia1Engine: EnginePlugin = defineEngine({
   id: 'dunia1',
   title: 'Dunia Engine 1 (Far Cry 2)',
   i18n: { en: EN },

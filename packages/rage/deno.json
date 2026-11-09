@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/rage",
+  "version": "0.1.1",
+  "description": "gmv: RAGE (GTA V)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gta5": "./src/games/gta5.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

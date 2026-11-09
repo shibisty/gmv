@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/4a",
+  "version": "0.1.1",
+  "description": "gmv: 4A Engine",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./metro2033": "./src/games/metro2033.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

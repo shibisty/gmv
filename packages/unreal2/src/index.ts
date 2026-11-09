@@ -1,15 +1,15 @@
 // Unreal Engine 2: natively, Lineage II packages (.usx/.utx/.ukx, .unr maps); any UE2 game via ActorX export (PSK/PSKX/PSA).
 // The PSK bridge is shared by all versions: pskFormat() and @gmvjs/unreal2/psk are used by the @gmvjs/unreal1, unreal3, unreal4, unreal5 packages.
 import { baseName, hasMagic, u32le } from '@gmvjs/core/binary';
-import { defineEngine, type FormatPlugin, type GamePreset } from '@gmvjs/core/plugin';
-import type { TextureLibrary } from '@gmvjs/core/textures';
+import { defineEngine, type EnginePlugin, type FormatPlugin, type GamePreset } from '@gmvjs/core/plugin';
+import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
 import { EN } from './i18n';
 
 /** UI of the PSK bridge presets. */
 export const pskUi: GamePreset['ui'] = { motionLabel: '+ .psa', zUp: true };
 
 /** Material name -> likely texture names (M_/MI_ -> T_ + _D/_BaseColor…). */
-export function guessTexture(mat: string, lib: TextureLibrary) {
+export function guessTexture(mat: string, lib: TextureLibrary): TextureSource | null {
   const base = baseName(mat).toLowerCase().replace(/\.[^.]+$/, ''), stem = base.replace(/^(mi|m|mat)_/, '');
   const names = new Set<string>();
   for (const b of [base, stem, 't_' + stem]) for (const s of ['', '_d', '_diffuse', '_basecolor', '_albedo', '_color', '_bc', '_df']) names.add(b + s);
@@ -27,7 +27,7 @@ export function pskFormat(engine: string): FormatPlugin {
   };
 }
 
-export const unreal2Engine = defineEngine({
+export const unreal2Engine: EnginePlugin = defineEngine({
   id: 'unreal2',
   title: 'Unreal Engine 2',
   i18n: { en: EN },

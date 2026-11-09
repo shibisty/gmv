@@ -1,12 +1,12 @@
 // Bridge through assimp (WASM): glTF, FBX, OBJ, Collada and ~25 more formats. Also used as a "bridge" for exports from engine tools.
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 export const ASSIMP_EXTENSIONS = ['gltf', 'glb', 'fbx', 'obj', 'dae', '3ds', 'stl', 'ply', 'blend', 'x', 'md5mesh', 'md2', 'md3', 'bvh', 'lwo', 'off', 'dxf', 'ms3d', 'smd', '3mf', 'ase', 'ac', 'ifc', 'xgl', 'cob', 'b3d', 'ogex'];
 const ui: GamePreset['ui'] = { zUp: true };
 const fmt = (id: string, title: string, exts: string[], hint?: string): GamePreset => ({ id, group: 'Форматы (assimp)', title, engine: 'assimp', formats: ['assimp'], ui, status: 'bridge', hint, extensions: exts });
 
-export const assimpEngine = defineEngine({
+export const assimpEngine: EnginePlugin = defineEngine({
   id: 'assimp',
   title: 'assimp (мост)',
   i18n: { en: EN },

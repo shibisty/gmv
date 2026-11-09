@@ -1,0 +1,45 @@
+{
+  "name": "@gmvjs/core",
+  "version": "0.1.1",
+  "description": "gmv: the core: plugin API, model types, registry, session, archives, textures",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./archives/common": "./src/archives/common.ts",
+    "./archives/folder": "./src/archives/folder.ts",
+    "./archives/zip": "./src/archives/zip.ts",
+    "./binary": "./src/binary.ts",
+    "./builtin-en": "./src/builtin-en.ts",
+    "./builtin": "./src/builtin.ts",
+    "./codecs/zlib": "./src/codecs/zlib.ts",
+    "./diagnostics": "./src/diagnostics.ts",
+    "./geometry": "./src/geometry.ts",
+    "./i18n": "./src/i18n.ts",
+    "./images/bc45": "./src/images/bc45.ts",
+    "./images/bc7": "./src/images/bc7.ts",
+    "./images/dds": "./src/images/dds.ts",
+    "./images/pcx": "./src/images/pcx.ts",
+    "./images/tga": "./src/images/tga.ts",
+    "./levelbuilder": "./src/levelbuilder.ts",
+    "./math": "./src/math.ts",
+    "./normals": "./src/normals.ts",
+    "./plugin": "./src/plugin.ts",
+    "./registry": "./src/registry.ts",
+    "./scene": "./src/scene.ts",
+    "./session": "./src/session.ts",
+    "./skeleton": "./src/skeleton.ts",
+    "./surface": "./src/surface.ts",
+    "./textures": "./src/textures.ts",
+    "./types": "./src/types.ts",
+    "./writers/dds": "./src/writers/dds.ts",
+    "./writers/obj": "./src/writers/obj.ts",
+    "./writers/zip": "./src/writers/zip.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

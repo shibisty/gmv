@@ -1,6 +1,6 @@
 // Gamebryo (Bethesda): NIF 20.2.0.7 + BSA archives — Fallout 3 / New Vegas. Skyrim LE/SE is Creation Engine 1 (@gmvjs/creation1); NIF and BSA parsing is shared.
 import { ascii, hasMagic, u32le } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['bsa'], archiveLabel: 'Открыть .bsa…', zUp: true, motionLabel: '+ .kf' };
@@ -19,7 +19,7 @@ export const isNif = (h: Uint8Array): boolean => /^(Gamebryo|NetImmerse)/.test(a
 
 const game = (id: string, title: string, hint: string, markers: string[]): GamePreset => ({ id, group: 'Игры', title, engine: 'gamebryo', formats: ['gamebryo-nif'], hint, ui, status: 'stable', markers });
 
-export const gamebryoEngine = defineEngine({
+export const gamebryoEngine: EnginePlugin = defineEngine({
   id: 'gamebryo',
   title: 'Gamebryo (Bethesda)',
   i18n: { en: EN },

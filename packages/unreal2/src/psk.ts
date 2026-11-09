@@ -23,7 +23,18 @@ export function readPskChunks(buf: ArrayBuffer): Record<string, Chunk> {
 const mirrorQ = ([w, x, y, z]: number[]) => [w!, -x!, y!, -z!];
 const conj = ([w, x, y, z]: number[]) => [w!, -x!, -y!, -z!];
 
-interface PskBone { name: string; parent: number; q: number[]; p: number[] }
+export interface PskBone { name: string; parent: number; q: number[]; p: number[] }
+/** Raw PSK/PSKX data: points, wedges (pos/uv/point index), faces by material, materials, skeleton and per-point weights. */
+export interface PskData {
+  points: Float32Array;
+  pos: Float32Array;
+  uv: Float32Array;
+  wp: Uint32Array;
+  byMat: Map<number, number[]>;
+  mats: string[];
+  bones: PskBone[];
+  weights: Array<Array<[number, number]>>;
+}
 function readBones(buf: ArrayBuffer, c: Chunk): PskBone[] {
   const dv = new DataView(buf), u8 = new Uint8Array(buf), out: PskBone[] = [];
   for (let i = 0; i < c.count; i++) {
@@ -46,7 +57,7 @@ function bindWorld(bones: PskBone[], variant: number): Float64Array[] {
   return world;
 }
 
-export function parsePsk(buf: ArrayBuffer) {
+export function parsePsk(buf: ArrayBuffer): PskData {
   const ch = readPskChunks(buf), dv = new DataView(buf), u8 = new Uint8Array(buf);
   const P = ch.PNTS0000, W = ch.VTXW0000 ?? ch.VTXW3200, F = ch.FACE0000 ?? ch.FACE3200, wide = !!ch.VTXW3200, M = ch.MATT0000;
   if (!P || !W || !F) throw new Error('Не PSK/PSKX: нет PNTS/VTXW/FACE');

@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/vostok",
+  "version": "0.1.1",
+  "description": "gmv: Vostok Engine (Survarium)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./survarium": "./src/games/survarium.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

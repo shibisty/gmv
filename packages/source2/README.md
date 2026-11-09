@@ -12,6 +12,12 @@ An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and g
 npm i @gmvjs/core @gmvjs/source2 @gmvjs/assimp
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/source2 jsr:@gmvjs/assimp
+```
+
 ## Usage
 
 The bridge format comes from `@gmvjs/assimp`; register its engine alongside:

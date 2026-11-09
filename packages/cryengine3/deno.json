@@ -1,0 +1,18 @@
+{
+  "name": "@gmvjs/cryengine3",
+  "version": "0.1.1",
+  "description": "gmv: CryEngine 3/5 (Crysis 2/3, Hunt, KCD…)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cgf": "./src/games/cgf.ts",
+    "./dae": "./src/games/dae.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

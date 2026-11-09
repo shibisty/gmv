@@ -4,7 +4,7 @@
 
 A TypeScript library for reading game models, maps, textures and animations: a small core and one package per game engine. It runs in the browser, in a Web Worker and in Node ≥ 20, and comes with a WebGL2 renderer. The Game Model Viewer browser extension (Chrome / Firefox), a separate `ext-mv` repository, is built on this library.
 
-Packages are published under the `@gmvjs` scope:
+Packages are published under the `@gmvjs` scope on [npm](https://www.npmjs.com/org/gmvjs) and on [JSR](https://jsr.io/@gmvjs) (Deno, Bun, Node):
 
 - `@gmvjs/core` — the core;
 - `@gmvjs/<engine>` — an engine with all its games;
@@ -18,6 +18,11 @@ A package is named after the engine, not the publisher or series: `@gmvjs/4a` (M
 - the engine has no name: the package is named after the format, `@gmvjs/fce` (NFS III / High Stakes).
 
 Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing).
+
+```sh
+npm i @gmvjs/core @gmvjs/renderer @gmvjs/xray-v1             # npm
+deno add jsr:@gmvjs/core jsr:@gmvjs/renderer jsr:@gmvjs/xray-v1  # Deno / JSR
+```
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -122,7 +127,9 @@ gmv/
     idtech2/  idtech3/  idtech4/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
     real-virtuality3/  real-virtuality4/  enfusion/  lithtech/  fce/  eagl4/  spintires/  torque3d/
     hpl1/  hpl2/  iw/
-  scripts/             build-package.mjs (one package), build-packages.mjs (all, by dependency)
+  scripts/             build-package.mjs (one package), build-packages.mjs (all, by dependency),
+                       publish-packages.mjs (npm), jsr-config.mjs (deno.json for JSR)
+  deno.json            Deno workspace for JSR (generated, like packages/*/deno.json)
   tools/               smoke, peek, render-ppm, X-Ray export, retargeting and checks on game files
   docs/ARCHITECTURE.md design: layers, plugin API, session, renderer, adding an engine
   docs/SPLIT.md        how the library was split out of ext-mv
@@ -166,6 +173,20 @@ npm run release       # types, tests, build and publishing of every package in d
 ```
 
 `scripts/publish-packages.mjs` skips versions already in the registry, so after a failure (for example an expired 2FA code) it can be run again. Arguments are passed to `npm publish`: `npm run release -- --otp=123456`. A new version: bump `version` in every `packages/*/package.json` and in the `^…` dependencies between them. While the version is `0.x`, a minor version may break the API. Engine packages declare `@gmvjs/core` as a `^` dependency, so an application keeps a single core.
+
+### JSR (Deno)
+
+JSR publishes the TypeScript sources (`src`), not `dist`: Deno, Bun and Node with `npx jsr` take them as they are, and JSR generates `.d.ts` and documentation itself. `packages/*/deno.json` and the root `deno.json` workspace are generated from `package.json` (name, version, description, `exports` with the `gmv-source` condition; `./*` of the core is expanded to every file; `@gmvjs/all/iife` is npm only) — after changing them run `npm run jsr:config` and commit the result.
+
+```sh
+npm run jsr:config    # regenerate deno.json
+npm run jsr:dry       # check: types, "slow types" (an explicit type on every export), the file list of each package
+npm run jsr:publish   # types, tests and publishing of every package (asks to sign in to jsr.io in the browser)
+```
+
+`deno` comes as a devDependency (`npx deno …`). Versions already on JSR are skipped, so after a failure the command can be repeated. The public API must not use "slow types": exported functions need a return type, exported constants and class fields a type (`export const engine: EnginePlugin = …`), and packages must not augment other modules with `declare module`. Sources import without extensions; `deno publish` rewrites such imports to real paths (`unstable: ["sloppy-imports"]` in `deno.json`).
+
+Before the first publication the scope and the packages must exist on jsr.io: create the `@gmvjs` scope at [jsr.io/new](https://jsr.io/new); for every package that does not exist yet `deno publish` prints a link to create it and waits (or create them beforehand at jsr.io/new). Publishing from GitHub Actions without a token: link each package to the `shibisty/gmv` repository in its settings on jsr.io, then the `JSR` workflow (`.github/workflows/jsr.yml`, run manually or on a `v*` tag) publishes with provenance.
 
 How the library was split out of `ext-mv`: [docs/SPLIT.md](docs/SPLIT.md).
 

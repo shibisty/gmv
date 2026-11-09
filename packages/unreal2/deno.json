@@ -1,0 +1,19 @@
+{
+  "name": "@gmvjs/unreal2",
+  "version": "0.1.1",
+  "description": "gmv: Unreal Engine 2",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./psk": "./src/psk.ts",
+    "./lineage2": "./src/games/lineage2.ts",
+    "./ue2": "./src/games/ue2.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

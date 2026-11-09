@@ -1,12 +1,12 @@
 // EAGL 4 (Electronic Arts, Black Box): Need for Speed World — cars (GEOMETRY.bin + TEXTURES.BIN) and the city (TRACKS/*.BUN).
 import { u32le } from '@gmvjs/core/binary';
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 /** The city (L5RA.BUN) and numbered streaming sections (STREAML5RA_5407.BUN); files with a hash in the name are libraries. */
 const TRACK_RE = /(^|\/)tracks\/(stream[a-z]\d[a-z]{2}_\d+|[a-z]\d[a-z]{2})\.bun$/i, TRACK_NAME_RE = /^(stream[a-z]\d[a-z]{2}_\d+|[a-z]\d[a-z]{2})\.bun$/i;
 
-export const eagl4Engine = defineEngine({
+export const eagl4Engine: EnginePlugin = defineEngine({
   id: 'eagl4',
   title: 'EAGL 4 (EA, Black Box): Need for Speed World',
   i18n: { en: EN },

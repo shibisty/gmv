@@ -1,0 +1,20 @@
+{
+  "name": "@gmvjs/xray-v1",
+  "version": "0.1.1",
+  "description": "gmv: X-Ray Engine 1.x",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cop": "./src/games/cop.ts",
+    "./cs": "./src/games/cs.ts",
+    "./sdk": "./src/games/sdk.ts",
+    "./soc": "./src/games/soc.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

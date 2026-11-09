@@ -14,7 +14,7 @@ import { parseVostokConfig, type CfgTable, type CfgValue } from './model';
 export const FPS = 30;
 
 /** Euler angles: R = Rz(−z)·Ry(−y)·Rx(−x), fitted on character animations (feet on the floor, hands symmetric). */
-let EULER = (typeof process !== 'undefined' && process.env?.VOSTOK_EULER) || 'zyx-';
+let EULER = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VOSTOK_EULER || 'zyx-';
 
 const qmul = (a: number[], b: number[]) => [
   a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]! - a[3]! * b[3]!,

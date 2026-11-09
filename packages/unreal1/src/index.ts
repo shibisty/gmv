@@ -1,9 +1,9 @@
 // Unreal Engine 1: a bridge only for now; models and animations exported to ActorX PSK/PSKX/PSA. PSK parsing comes from @gmvjs/unreal2.
-import { defineEngine } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { pskFormat, pskUi } from '@gmvjs/unreal2';
 import { EN } from './i18n';
 
-export const unreal1Engine = defineEngine({
+export const unreal1Engine: EnginePlugin = defineEngine({
   id: 'unreal1',
   title: 'Unreal Engine 1, через экспорт PSK',
   i18n: { en: EN },

@@ -1,11 +1,11 @@
 // id Tech 2: Quake (MDL), Quake II (MD2), PAK archives.
 import { hasMagic } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const arch = (ext: string): GamePreset['ui'] => ({ archives: true, archiveExts: [ext], archiveLabel: `Открыть .${ext}…`, zUp: true });
 
-export const idtech2Engine = defineEngine({
+export const idtech2Engine: EnginePlugin = defineEngine({
   id: 'idtech2',
   normalY: 'gl',
   title: 'id Tech 2',

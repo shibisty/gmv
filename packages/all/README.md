@@ -10,6 +10,12 @@ A meta-package for those who need every engine at once (for example, the Game Mo
 npm i @gmvjs/core @gmvjs/all
 ```
 
+Deno ([JSR](https://jsr.io/@gmvjs)):
+
+```sh
+deno add jsr:@gmvjs/core jsr:@gmvjs/all
+```
+
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { allEngines } from '@gmvjs/all';
@@ -21,7 +27,7 @@ const session = new ViewerSession(createRegistry(allEngines));
 
 ## Build for `<script>`
 
-`@gmvjs/all/iife` → `dist/gmv.iife.js`: a global `GMV` with the core, every engine, the renderer and `GMV.mount(canvas)`.
+`@gmvjs/all/iife` → `dist/gmv.iife.js` (npm only: JSR publishes TypeScript sources, not builds): a global `GMV` with the core, every engine, the renderer and `GMV.mount(canvas)`.
 
 ```html
 <script src="gmv.iife.js"></script>

@@ -1,11 +1,11 @@
 // id Tech 3: Quake III Arena (MD3), pk3 archives (ZIP, from the core).
 import { hasMagic } from '@gmvjs/core/binary';
-import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
+import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const arch = (ext: string): GamePreset['ui'] => ({ archives: true, archiveExts: [ext], archiveLabel: `Открыть .${ext}…`, zUp: true });
 
-export const idtech3Engine = defineEngine({
+export const idtech3Engine: EnginePlugin = defineEngine({
   id: 'idtech3',
   normalY: 'gl',
   title: 'id Tech 3',
