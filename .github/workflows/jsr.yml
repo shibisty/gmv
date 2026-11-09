@@ -20,4 +20,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: node scripts/jsr-config.mjs --check
-      - run: npx deno publish
+      # in batches: JSR creates at most 20 new packages per scope a week
+      - run: node scripts/jsr-publish.mjs

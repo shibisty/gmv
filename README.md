@@ -181,10 +181,10 @@ JSR publishes the TypeScript sources (`src`), not `dist`: Deno, Bun and Node wit
 ```sh
 npm run jsr:config    # regenerate deno.json
 npm run jsr:dry       # check: types, "slow types" (an explicit type on every export), the file list of each package
-npm run jsr:publish   # types, tests and publishing of every package (asks to sign in to jsr.io in the browser)
+npm run jsr:publish   # types, tests and publishing of the next batch (asks to sign in to jsr.io in the browser)
 ```
 
-`deno` comes as a devDependency (`npx deno …`). Versions already on JSR are skipped, so after a failure the command can be repeated. The public API must not use "slow types": exported functions need a return type, exported constants and class fields a type (`export const engine: EnginePlugin = …`), and packages must not augment other modules with `declare module`. Sources import without extensions; `deno publish` rewrites such imports to real paths (`unstable: ["sloppy-imports"]` in `deno.json`).
+`deno` comes as a devDependency (`npx deno …`). JSR lets a scope create at most 20 new packages a week, so `scripts/jsr-publish.mjs` publishes in batches: it asks jsr.io what is already there, takes the unpublished packages in dependency order (at most 20 new ones, `--max N`), narrows the workspace to them for the run (the published ones come from JSR) and prints what is left for next time. After a failure or a week later just run it again. Arguments after `--` go to `deno publish`: `node scripts/jsr-publish.mjs --max 5 -- --dry-run`. The public API must not use "slow types": exported functions need a return type, exported constants and class fields a type (`export const engine: EnginePlugin = …`), and packages must not augment other modules with `declare module`. Sources import without extensions; `deno publish` rewrites such imports to real paths (`unstable: ["sloppy-imports"]` in `deno.json`).
 
 Before the first publication the scope and the packages must exist on jsr.io: create the `@gmvjs` scope at [jsr.io/new](https://jsr.io/new); for every package that does not exist yet `deno publish` prints a link to create it and waits (or create them beforehand at jsr.io/new). Publishing from GitHub Actions without a token: link each package to the `shibisty/gmv` repository in its settings on jsr.io, then the `JSR` workflow (`.github/workflows/jsr.yml`, run manually or on a `v*` tag) publishes with provenance.
 

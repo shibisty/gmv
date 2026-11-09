@@ -22,7 +22,7 @@
     "release": "npm run check && node scripts/publish-packages.mjs",
     "jsr:config": "node scripts/jsr-config.mjs",
     "jsr:dry": "node scripts/jsr-config.mjs --check && deno publish --dry-run --allow-dirty",
-    "jsr:publish": "npm run typecheck && npm test && node scripts/jsr-config.mjs --check && deno publish"
+    "jsr:publish": "npm run typecheck && npm test && node scripts/jsr-config.mjs --check && node scripts/jsr-publish.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
