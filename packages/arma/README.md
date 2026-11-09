@@ -57,15 +57,11 @@ const session = new ViewerSession(createRegistry([arma3.engine]), arma3.preset.i
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/codecs` — LZO
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/arma/` → `packages/arma/src/` (9 файлов, ~55 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `arma3`, `arma2`) → `packages/arma/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/arma.test.ts`.
-
 ## Не сделано
 
 - MLOD
 - Анимации `.rtm`
+
+## Лицензия
+
+MIT

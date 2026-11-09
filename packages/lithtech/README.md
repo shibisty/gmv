@@ -55,15 +55,11 @@ const session = new ViewerSession(createRegistry([fear_online.engine]), fear_onl
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/lithtech/` → `packages/lithtech/src/` (8 файлов, ~69 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `fear-online`) → `packages/lithtech/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/lithtech.test.ts`.
-
 ## Не сделано
 
 - Подвижные объекты уровня (WorldModel)
 - Свет, лайтмапы, BSP/физика `.wld`
+
+## Лицензия
+
+MIT

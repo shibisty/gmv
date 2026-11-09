@@ -57,17 +57,11 @@ const session = new ViewerSession(createRegistry([reforger.engine]), reforger.pr
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/codecs` — LZ4
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/enfusion/` → `packages/enfusion/src/` (10 файлов, ~148 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `reforger`) → `packages/enfusion/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-`edds.ts` берёт `decodeBC45` из ядра (`@gmv/core`), а не из пакета RAGE, как сейчас.
-
-Тесты: `test/enfusion.test.ts`.
-
 ## Не сделано
 
 - Генераторы леса и стен, не сохранённые в `.ent`/`.wst`
 - Объекты очень больших миров — на младших LOD
+
+## Лицензия
+
+MIT

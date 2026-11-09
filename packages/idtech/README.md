@@ -57,15 +57,13 @@ const session = new ViewerSession(createRegistry([quake.engine]), quake.preset.i
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/idtech/` → `packages/idtech/src/` (4 файлов, ~24 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `quake`, `quake2`, `quake3`, `doom3`, `quake4`) → `packages/idtech/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
 ## Не сделано
 
 - Карты BSP
 - Теги MD3 и сборка игрока
 - Скрипты `.shader`
 - MDC/MDS
+
+## Лицензия
+
+MIT

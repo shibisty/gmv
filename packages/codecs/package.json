@@ -2,6 +2,23 @@
   "name": "@gmv/codecs",
   "version": "0.1.0",
   "description": "gmv: распаковщики LZO и LZ4",
+  "keywords": [
+    "gmv",
+    "lzo",
+    "lz4",
+    "decompress"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/codecs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/codecs"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -15,9 +32,13 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -48,18 +48,12 @@ const session = new ViewerSession(createRegistry([gta5.engine]), gta5.preset.id)
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/rage/` → `packages/rage/src/` (5 файлов, ~24 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `gta5`) → `packages/rage/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Декодер BC4/BC5 (`decodeBC45` из `texture.ts`) переезжает в ядро (`@gmv/core`, `images/bc45.ts`): им пользуется и Enfusion.
-
-Тесты: `test/rage.test.ts`.
-
 ## Не сделано
 
 - Архивы RPF (AES; ключи — от пользователя)
 - Машины из частей `.yft`
 - GTA IV, RDR
+
+## Лицензия
+
+MIT

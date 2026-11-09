@@ -53,21 +53,12 @@ const session = new ViewerSession(createRegistry([nfs3.engine]), nfs3.preset.id)
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/ea/` → `packages/ea/src/` (8 файлов, ~109 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `nfs34`, `nfsworld`) → `packages/ea/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Переезжают из ядра (используются только этим движком):
-
-- `src/core/codecs/jdlz.ts` → `packages/ea/src/codecs/jdlz.ts`
-- `src/core/codecs/eahuff.ts` → `packages/ea/src/codecs/eahuff.ts`
-
-Тесты: `test/blackbox.test.ts`, `test/nfstrack.test.ts`.
-
 ## Не сделано
 
 - NFS Underground–Carbon (те же контейнеры Black Box)
 - Текстуры FSH
 - NFS World: штатные диски, свободная раскладка винила, текст номера
+
+## Лицензия
+
+MIT

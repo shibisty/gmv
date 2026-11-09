@@ -10,10 +10,10 @@
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/assimp assimpjs
+npm i @gmv/core @gmv/assimp
 ```
 
-`assimpjs` — необязательная peer-зависимость: WASM грузится только при первом открытии файла.
+`assimpjs` — необязательная зависимость (`optionalDependencies`): WASM грузится только при первом открытии файла.
 
 ```ts
 import { createRegistry } from '@gmv/core';
@@ -45,20 +45,17 @@ const reg = createRegistry([assimpEngine]);
 - `assimpEngine`, `configureAssimp`, `ASSIMP_MISSING`, `ASSIMP_EXTENSIONS`, `convertScene`.
 - Новое публичное `loadWithAssimp(files, main)`. Сейчас оно лежит в `engines/assimp/runtime`, им пользуется `@gmv/hpl`.
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-- `src/engines/assimp/` → `packages/assimp/src/` (3 файла, ~12 КБ).
-- `apps/extension/scripts/patch-assimp.mjs` → `packages/assimp/scripts/`.
-
-Тесты: `test/assimp.test.ts`.
-
 ## Зависимости
 
 - `@gmv/core`
-- `assimpjs` 0.0.10 (peer, необязательный)
+- `assimpjs` 0.0.10 (необязательная)
 
 ## Не сделано
 
 - Встроенные текстуры GLB/FBX
 - Морф-цели
 - Цвета вершин
+
+## Лицензия
+
+MIT

@@ -50,15 +50,11 @@ const session = new ViewerSession(createRegistry([survarium.engine]), survarium.
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/vostok/` → `packages/vostok/src/` (5 файлов, ~54 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `survarium`) → `packages/vostok/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/vostok.test.ts`.
-
 ## Не сделано
 
 - Частицы и динамический свет (только метки), декали
 - Нормали вершин из файла (упаковка не определена)
+
+## Лицензия
+
+MIT

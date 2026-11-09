@@ -51,19 +51,11 @@ const session = new ViewerSession(createRegistry([game.engine]), game.preset.id)
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/metro/` → `packages/metro/src/` (8 файлов, ~62 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `metro2033`) → `packages/metro/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Переезжают из ядра (используются только этим движком):
-
-- `src/core/codecs/quicklz.ts` → `packages/metro/src/codecs/quicklz.ts`
-
-Тесты: `test/metro.test.ts`.
-
 ## Не сделано
 
 - Детальные текстуры
 - Metro Redux, Last Light, Exodus (схемы известны)
+
+## Лицензия
+
+MIT

@@ -2,6 +2,22 @@
   "name": "@gmv/metro",
   "version": "0.1.0",
   "description": "gmv: 4A Engine (Metro)",
+  "keywords": [
+    "gmv",
+    "metro-2033",
+    "4a-engine"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/metro#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/metro"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -20,12 +36,16 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
     "@gmv/core": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

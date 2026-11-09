@@ -2,6 +2,22 @@
   "name": "@gmv/beamng",
   "version": "0.1.0",
   "description": "gmv: BeamNG (Torque3D)",
+  "keywords": [
+    "gmv",
+    "beamng",
+    "jbeam"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/beamng#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/beamng"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -20,7 +36,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package.mjs"
@@ -31,5 +48,8 @@
   },
   "devDependencies": {
     "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

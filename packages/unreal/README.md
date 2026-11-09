@@ -59,17 +59,13 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/unreal/` → `packages/unreal/src/` (7 файлов, ~80 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `lineage2`, `ue123`, `ue45`) → `packages/unreal/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/ue2.test.ts`.
-
 ## Не сделано
 
 - BSP карт Lineage II (зона неба), свет и эмиттеры
 - RSA поздних хроник (`Ver41x`)
 - Сборка тела персонажей игрока
 - Нативные `.u`, `.upk`, `.pak`, IoStore
+
+## Лицензия
+
+MIT

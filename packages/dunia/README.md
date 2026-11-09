@@ -56,16 +56,12 @@ const session = new ViewerSession(createRegistry([farcry2.engine]), farcry2.pres
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/codecs` — LZO
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/dunia/` → `packages/dunia/src/` (9 файлов, ~125 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `farcry2`) → `packages/dunia/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/dunia.test.ts`.
-
 ## Не сделано
 
 - Лицевая анимация
 - Havok
 - Точные деревья RealTree, небо, смешивание слоёв рельефа
+
+## Лицензия
+
+MIT

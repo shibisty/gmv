@@ -31,15 +31,10 @@ const session = new ViewerSession(createRegistry(allEngines));
 
 Пример — `examples/standalone.html`.
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-- `src/engines/index.ts` → `packages/all/src/index.ts`
-- `src/standalone.ts` → `packages/all/src/standalone.ts`; сюда же `vite.iife.config.ts` и `examples/`
-- Интеграционные тесты, которым нужны несколько движков сразу:
-  - `test/registry.test.ts`, `test/session.test.ts`, `test/formats.test.ts`, `test/archives.test.ts`;
-  - `test/metro.test.ts` (Metro → выгрузка X-Ray SDK);
-  - части `normals`, `surface`, `scene`, `images`.
-
 ## Зависимости
 
 `@gmv/core`, `@gmv/renderer`, `@gmv/codecs`, `@gmv/collada`, `@gmv/assimp` и все пакеты движков. Пакеты выпускаются одной версией, и `@gmv/all` всегда ссылается на совпадающие.
+
+## Лицензия
+
+MIT

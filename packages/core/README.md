@@ -80,37 +80,22 @@ export const myEngine = defineEngine({
 | `binary`, `math`, `geometry` | чтение двоичных данных, матрицы и кватернионы, рамки и нормали |
 | `builtin` | `coreEngine`: архив ZIP, кодеки DDS/TGA/PCX, выгрузка OBJ — подключается `createRegistry` всегда |
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
+## Особенности API
 
-`src/index.ts` и `src/core/**` → `packages/core/src/` (~230 КБ) — кроме перечисленного ниже.
+- **`EnginePlugin.i18n`** — `{ en?: { title?, groups?, presets?: Record<id, { title?, hint?, archiveLabel?, motionLabel? }>, exporters?: Record<id, { title?, description?, fields? }> } }`. Реестр подключает тексты вместе с движком; `setLocale('en')`, затем `presetText` / `engineTitle` / `exporterText` отдают английские тексты.
+- **`MotionKinds`** — виды анимаций по полю `kind` (в ядре `node` и `vertex`). Движок добавляет свой вид расширением интерфейса, и сужение по `m.kind` работает в коде приложения:
 
-Уходят из ядра:
-
-| Файл | Куда | Почему |
-|---|---|---|
-| `core/codecs/lzo.ts`, `core/codecs/lz4.ts` | `@gmv/codecs` | нужны нескольким движкам, но не ядру |
-| `core/codecs/lzhuf.ts` | `@gmv/xray` | только X-Ray |
-| `core/codecs/quicklz.ts` | `@gmv/metro` | только Metro |
-| `core/codecs/jdlz.ts`, `core/codecs/eahuff.ts` | `@gmv/ea` | только Black Box |
-| `core/motions.ts` (`autoLayers`, `XRAY_FX_PART`) | `@gmv/xray` | логика частей тела X-Ray |
-| `i18n/en.ts` | по пакетам движков (`EnginePlugin.i18n`) | тексты игр живут рядом с игрой |
-
-Приходит в ядро:
-
-| Что | Откуда | Почему |
-|---|---|---|
-| `decodeBC45` → `images/bc45.ts` | `engines/rage/texture.ts` | общий BC4/BC5, им пользуются RAGE и Enfusion |
-
-Тесты: `test/core.test.ts`, части `images.test.ts`, `normals.test.ts`, `surface.test.ts`, `scene.test.ts` без движков; проверки с движками — в `@gmv/all`.
-
-## Изменения API при выделении (сделаны в `ext-mv` 09.11.2026)
-
-1. **`EnginePlugin.i18n`** — `{ en?: { title?, groups?, presets?: Record<id, { title?, hint?, archiveLabel?, motionLabel? }>, exporters?: Record<id, …> } }`. `presetText` / `engineTitle` / `exporterText` читают тексты из реестра вместо общего словаря.
-2. **`Motion` без X-Ray**: `XrayMotion` переезжает в `@gmv/xray`; в ядре остаются `NodeMotion`, `VertexMotion` и общий `EngineMotion { kind: string }` (свои виды анимации движок обрабатывает в своём `SkeletonRuntime`).
-3. **`pickGames(engine, ...ids)`** — движок с подмножеством пресетов (и только нужными им форматами) для подпутей `@gmv/<движок>/<игра>`.
-4. **Пресет с чужим форматом** (`valve/source2`, `cryengine/dae` → формат `assimp`): реестр помечает пресет недоступным, если формата нет, вместо ошибки.
-5. Публичный экспорт `lz4Block` / `lz4Frame` переезжает в `@gmv/codecs` (в ядре — реэкспорт с пометкой `@deprecated` на одну минорную версию).
+  ```ts
+  declare module '@gmv/core/types' { interface MotionKinds { xray: XrayMotion } }
+  ```
+- **`pickGames(engine, ...ids)`** — движок только с выбранными пресетами и форматами, на которые они ссылаются (архивы, кодеки и выгрузка — все). На нём построены подпути `@gmv/<движок>/<игра>`. Два среза одного движка в одном реестре объединяются.
+- **`Registry.presetAvailable(preset)`** — есть ли формат пресета в реестре. Пресет-мост с форматом другого пакета (`@gmv/valve/source2`, `@gmv/cryengine/dae` → `@gmv/assimp`) без него недоступен, но реестр не ломается.
+- **Подпути модулей** `@gmv/core/<модуль>` (`binary`, `geometry`, `math`, `levelbuilder`, `images/dds`, `archives/common`…) — для пакетов движков.
 
 ## Зависимости
 
 Нет.
+
+## Лицензия
+
+MIT

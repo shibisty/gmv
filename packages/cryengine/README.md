@@ -52,15 +52,11 @@ const session = new ViewerSession(createRegistry([farcry.engine]), farcry.preset
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/assimp` (peer, необязательный) — формат `assimp` для мостовых пресетов
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/cryengine/` → `packages/cryengine/src/` (5 файлов, ~59 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `farcry`, `cryengine`, `cryengine-dae`) → `packages/cryengine/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/cry1.test.ts`.
-
 ## Не сделано
 
 - Far Cry: детальные текстуры и слои рельефа, лайтмапы, небо и туман, лицевая анимация, физика; Crysis 1
 - CryEngine 3/5: скелеты `.chr`, анимации; Star Citizen
+
+## Лицензия
+
+MIT

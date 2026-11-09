@@ -62,17 +62,13 @@ const session = new ViewerSession(createRegistry([goldsrc.engine]), goldsrc.pres
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/assimp` (peer, необязательный) — формат `assimp` для мостовых пресетов
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/valve/` → `packages/valve/src/` (9 файлов, ~106 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `goldsrc`, `source`, `vtmb`, `source2`) → `packages/valve/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/vtmb.test.ts`.
-
 ## Не сделано
 
 - Скелеты и анимации Source v44–49
 - Карты BSP игр эпохи HL2 (v19–21 не проверены), MDL v53+
 - VTMB: лицевая мимика (кодировка смещений вершин не разгадана)
 - Source 2: нативные `vmdl_c` / `vtex_c`
+
+## Лицензия
+
+MIT

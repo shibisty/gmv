@@ -29,7 +29,7 @@ viewer.start();
 | [`@gmv/renderer`](packages/renderer/README.md) | WebGL2-рендерер, `ModelViewer`, камера | core |
 | [`@gmv/codecs`](packages/codecs/README.md) | LZO, LZ4 | — |
 | [`@gmv/collada`](packages/collada/README.md) | быстрый разбор `.dae` | core |
-| [`@gmv/assimp`](packages/assimp/README.md) | мост assimp: glTF, FBX, OBJ, DAE и ещё ~20 форматов | core, assimpjs (peer) |
+| [`@gmv/assimp`](packages/assimp/README.md) | мост assimp: glTF, FBX, OBJ, DAE и ещё ~20 форматов | core, assimpjs (опц.) |
 | [`@gmv/all`](packages/all/README.md) | все движки (`allEngines`) и сборка `gmv.iife.js` для `<script>` | всё |
 | [`@gmv/test-utils`](packages/test-utils/README.md) | помощники тестов (не публикуется) | — |
 
@@ -118,8 +118,22 @@ npm run peek -- <папка или архивы> --load <путь> --ppm out.ppm
 - `npm run build` собирает каждый публикуемый пакет: ES-модули по файлам (Vite, `preserveModules`, другие `@gmv/*` — внешние) и `.d.ts` (tsc по `dist` соседей). Опубликованный пакет отдаёт только `dist`.
 - Исходник пакета импортирует другой пакет только по имени. Тестам можно заглядывать в исходники соседа (`../../xray/src/ogf`): тесты не публикуются.
 
+## Лицензия
+
+MIT — [LICENSE](LICENSE).
+
 ## Версии
 
-Все пакеты выпускаются вместе и с одной версией (план — changesets в режиме `fixed`), начиная с `0.1.0`. До первой публикации нужны лицензия и scope `@gmv` в npm (см. [docs/SPLIT.md](docs/SPLIT.md), §8). Пока версия `0.x`, минорная версия может ломать API. Пакеты движков объявляют `@gmv/core` зависимостью с `^`, поэтому у приложения остаётся одно ядро.
+Все пакеты выпускаются вместе и с одной версией, начиная с `0.1.0`.
+
+Выпуск (нужны права на организацию `gmv` в npm):
+
+```sh
+npm login
+npm run release:dry   # сборка и пробная публикация: что попадёт в каждый пакет
+npm run release       # типы, тесты, сборка и публикация всех пакетов по порядку зависимостей
+```
+
+`scripts/publish-packages.mjs` пропускает версии, которые уже есть в реестре, — после сбоя (например, истёк код 2FA) его можно запустить снова. Аргументы передаются в `npm publish`: `npm run release -- --otp=123456`. Новая версия: поднять `version` во всех `packages/*/package.json` и в зависимостях `^…` между ними. Пока версия `0.x`, минорная версия может ломать API. Пакеты движков объявляют `@gmv/core` зависимостью с `^`, поэтому у приложения остаётся одно ядро.
 
 Как библиотека выделялась из `ext-mv` — [docs/SPLIT.md](docs/SPLIT.md).

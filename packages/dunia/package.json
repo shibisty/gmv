@@ -2,6 +2,23 @@
   "name": "@gmv/dunia",
   "version": "0.1.0",
   "description": "gmv: Dunia Engine (Far Cry 2)",
+  "keywords": [
+    "gmv",
+    "dunia",
+    "far-cry-2",
+    "xbg"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/dunia#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/dunia"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -20,7 +37,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package.mjs"
@@ -31,5 +49,8 @@
   },
   "devDependencies": {
     "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

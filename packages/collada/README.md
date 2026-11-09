@@ -18,12 +18,12 @@ const scene = parseCollada(text);
 
 Это не плагин движка: форматов и пресетов здесь нет. Открыть `.dae` в просмотрщике можно через `@gmv/assimp` (полный Collada со скелетами и анимациями).
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-`src/engines/collada/` → `packages/collada/src/` (2 файла, ~13 КБ). Тесты — в `test/beamng.test.ts` (разбор flexbody).
-
 ## Зависимости
 
 - `@gmv/core` — типы и геометрия
 
 Кто использует: `@gmv/beamng`.
+
+## Лицензия
+
+MIT

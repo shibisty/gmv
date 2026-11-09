@@ -49,15 +49,11 @@ const session = new ViewerSession(createRegistry([penumbra.engine]), penumbra.pr
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/assimp` — загрузка `.dae` через assimp
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/hpl/` → `packages/hpl/src/` (2 файлов, ~2 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `penumbra`, `amnesia`, `amfp`) → `packages/hpl/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-`index.ts` берёт `loadWithAssimp` из `@gmv/assimp` (сейчас — прямой импорт `../assimp/runtime`).
-
 ## Не сделано
 
 - Двоичный `.msh`
 - Карты
+
+## Лицензия
+
+MIT

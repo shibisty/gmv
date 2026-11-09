@@ -52,15 +52,11 @@ const session = new ViewerSession(createRegistry([snowrunner.engine]), snowrunne
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/spintires/` → `packages/spintires/src/` (5 файлов, ~29 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `snowrunner`, `mudrunner`) → `packages/spintires/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/spintires.test.ts`.
-
 ## Не сделано
 
 - Зеркальные правые колёса
 - Варианты навесного
+
+## Лицензия
+
+MIT

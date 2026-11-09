@@ -23,13 +23,10 @@ const b = new Uint8Array(unpackedSize);
 lzo1xDecompress(packedLzo, 0, b);                          // LZO1X в готовый буфер, возвращает число байт
 ```
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-- `src/core/codecs/lzo.ts` → `packages/codecs/src/lzo.ts`
-- `src/core/codecs/lz4.ts` → `packages/codecs/src/lz4.ts`
-
-Тесты распаковщиков — из `test/arma.test.ts`, `test/dunia.test.ts`, `test/xraydb.test.ts` (части с `core/codecs`).
-
 ## Зависимости
 
 Нет.
+
+## Лицензия
+
+MIT

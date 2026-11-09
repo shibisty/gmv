@@ -54,16 +54,12 @@ const session = new ViewerSession(createRegistry([fo3.engine]), fo3.preset.id);
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/codecs` — LZ4
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/gamebryo/` → `packages/gamebryo/src/` (4 файлов, ~42 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `fo3`, `fnv`, `skyrim`, `skyrimse`) → `packages/gamebryo/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Тесты: `test/gamebryo.test.ts`.
-
 ## Не сделано
 
 - Скинированные `BSTriShape` (Skyrim SE)
 - Havok `.hkx`, FaceGen
 - Oblivion/Morrowind, `.ba2` Fallout 4
+
+## Лицензия
+
+MIT

@@ -55,12 +55,10 @@ viewer.start();
 | `mat4` | матрицы column-major |
 | `DARK_THEME`, `LIGHT_THEME` | цвета фона, сетки, скелета |
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-`src/renderer/**` → `packages/renderer/src/` (6 файлов, ~85 КБ).
-
-Тесты: `test/camera.test.ts`, `test/cull.test.ts`. Проверка в браузере — e2e-тесты расширения.
-
 ## Зависимости
 
 - `@gmv/core` — типы модели, касательные (`computeTangents`), выбор лучом (`pickRay`)
+
+## Лицензия
+
+MIT

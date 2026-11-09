@@ -62,20 +62,11 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/codecs` — LZO
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/xray/` → `packages/xray/src/` (15 файлов, ~165 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `stalker-soc`, `stalker-cs`, `stalker-cop`) → `packages/xray/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-Переезжают из ядра (используются только этим движком):
-
-- `src/core/codecs/lzhuf.ts` → `packages/xray/src/codecs/lzhuf.ts`
-- `src/core/motions.ts` → `packages/xray/src/motions.ts`
-
-Тесты: `test/xray.test.ts`, `test/xraydb.test.ts`, `test/xraysdk.test.ts`.
-
 ## Не сделано
 
 - OGF старше v4 и двоичные `.level` старых SDK (нет образцов)
 - SDK: проверка в LevelEditor, сопоставление материалов с шейдерами/gamemtl, запись OGF/OMF
+
+## Лицензия
+
+MIT

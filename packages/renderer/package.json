@@ -2,6 +2,24 @@
   "name": "@gmv/renderer",
   "version": "0.1.0",
   "description": "gmv: WebGL2-рендерер и просмотрщик",
+  "keywords": [
+    "gmv",
+    "webgl2",
+    "renderer",
+    "3d",
+    "viewer"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/renderer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/renderer"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -15,12 +33,16 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
     "@gmv/core": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

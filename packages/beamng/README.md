@@ -47,12 +47,6 @@ const session = new ViewerSession(createRegistry([drive.engine]), drive.preset.i
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 - `@gmv/collada` — разбор `.dae` (flexbody)
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
+## Лицензия
 
-Исходники: `src/engines/beamng/` → `packages/beamng/src/` (3 файлов, ~26 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `beamng`) → `packages/beamng/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
-`vehicle.ts` берёт `parseCollada` из `@gmv/collada` (сейчас — `../collada/collada`).
-
-Тесты: `test/beamng.test.ts`.
+MIT

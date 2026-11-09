@@ -46,12 +46,10 @@ const session = new ViewerSession(createRegistry([cod.engine]), cod.preset.id);
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/cast/` → `packages/cast/src/` (2 файлов, ~12 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `cod`) → `packages/cast/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
 ## Не сделано
 
 - Нативные fastfile, старый `xmodel`
+
+## Лицензия
+
+MIT

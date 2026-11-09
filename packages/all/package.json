@@ -2,6 +2,24 @@
   "name": "@gmv/all",
   "version": "0.1.0",
   "description": "gmv: все движки и сборка для <script>",
+  "keywords": [
+    "gmv",
+    "game",
+    "3d",
+    "model",
+    "viewer"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/all#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/all"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -16,7 +34,9 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "!dist/gmv.iife.js.map",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package.mjs && vite build -c vite.iife.config.ts"
@@ -47,5 +67,8 @@
   },
   "devDependencies": {
     "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

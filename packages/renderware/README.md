@@ -52,14 +52,12 @@ const session = new ViewerSession(createRegistry([gta3.engine]), gta3.preset.id)
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
-## Откуда перенесено (из `packages/gmv`, 09.11.2026)
-
-Исходники: `src/engines/renderware/` → `packages/renderware/src/` (5 файлов, ~20 КБ). Подпути — новые файлы `src/games/<игра>.ts`.
-
-Английские тексты пресетов и движка — из `src/i18n/en.ts` (ключи `gta3`, `gtavc`, `gtasa`) → `packages/renderware/src/i18n.ts` (поле `EnginePlugin.i18n`).
-
 ## Не сделано
 
 - Анимации IFP
 - Расстановка IPL/IDE/COL
 - Консольные версии
+
+## Лицензия
+
+MIT

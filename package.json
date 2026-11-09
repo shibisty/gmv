@@ -17,7 +17,9 @@
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test && npm run build",
     "smoke": "vite-node tools/smoke.ts --",
-    "peek": "vite-node tools/peek.ts --"
+    "peek": "vite-node tools/peek.ts --",
+    "release:dry": "npm run build && node scripts/publish-packages.mjs --dry-run",
+    "release": "npm run check && node scripts/publish-packages.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -25,5 +27,6 @@
     "vite": "^7.3.0",
     "vitest": "^3.2.4",
     "vite-node": "^3.2.4"
-  }
+  },
+  "license": "MIT"
 }
