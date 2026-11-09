@@ -149,9 +149,12 @@ export default { preset, engine };
    - README и SPLIT из `docs/split` — в корень (`README.md`, `docs/SPLIT.md`);
    - перед фильтром в копию `ext-mv` добавлен коммит разбивки (этапы 1–2), чтобы `git log --follow` вёл новые пути к старым `packages/gmv/...`: 218 файлов распознаны как переименования;
    - коммит «ui fix» отфильтрован (только расширение); осталось 12 коммитов истории + разбивка + корневые файлы репозитория.
-4. **В `ext-mv` удалить `packages/*`.** Зависимости `apps/extension`:
-   - `@gmv/core`, `@gmv/renderer`, `@gmv/all`, `@gmv/assimp` (для `configureAssimp`);
-   - во время разработки — `npm link` или `file:../gmv/packages/*`.
+4. ✅ **`ext-mv` берёт библиотеку из соседней папки `../gmv`** (сделано 09.11.2026):
+   - из `ext-mv` удалены `packages/`, `tools/`, `scripts/` (библиотечные), `tsconfig.check.json`, `docs/split`;
+   - `workspaces` в `ext-mv`: `apps/*` и `../gmv/packages/*` — `npm install` связывает `node_modules/@gmv/*` с пакетами `gmv`;
+   - сборка расширения, typecheck и тесты берут пакеты из исходников (`@gmv/source`) и разрешают их через `node_modules` самого `ext-mv` (`preserveSymlinks` в TypeScript и Vite, `server.deps.inline` в Vitest) — `npm install` в `gmv` для расширения не нужен;
+   - `assimpjs` — явная зависимость `apps/extension` (расширение копирует его файлы в сборку);
+   - проверено на раскладке `<папка>/gmv` + `<папка>/ext-mv`: typecheck, 10 тестов расширения, сборка, Firefox lint 0/0, e2e 14.
 5. **Опубликовать `0.1.0`**, перевести `ext-mv` на версии из npm.
 
 Шаги 1–2 обратимы и проверяются существующими тестами. Шаг 3 — только перенос файлов.
