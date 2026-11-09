@@ -4,8 +4,9 @@
 //   node scripts/jsr-config.mjs --check  fail if any file is out of date (CI)
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url)); // not .pathname: on Windows that gives /C:/…
 const check = process.argv.includes('--check');
 const stale = [];
 
