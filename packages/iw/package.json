@@ -1,0 +1,52 @@
+{
+  "name": "@gmv/iw",
+  "version": "0.1.0",
+  "description": "gmv: IW Engine (Call of Duty), через экспорт Cast",
+  "keywords": [
+    "gmv",
+    "iw-engine",
+    "call-of-duty",
+    "cast"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/iw#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/iw"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cod": {
+      "gmv-source": "./src/games/cod.ts",
+      "types": "./dist/games/cod.d.ts",
+      "import": "./dist/games/cod.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

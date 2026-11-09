@@ -1,6 +1,6 @@
 # @gmv/gamebryo — Gamebryo (Bethesda)
 
-Gamebryo / Creation (Bethesda): NIF 20.2.0.7 со скинингом, поиск `skeleton.nif`, анимации `.kf` (в том числе B-сплайны), архивы BSA v103–105 (zlib, LZ4).
+Gamebryo (Bethesda; Fallout 3, New Vegas): NIF 20.2.0.7 со скинингом, поиск `skeleton.nif`, анимации `.kf` (в том числе B-сплайны), архивы BSA v103–105 (zlib, LZ4). Skyrim LE/SE — движок Creation, [`@gmv/creation`](../creation/README.md): он берёт отсюда разбор NIF/KF/BSA.
 
 Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
@@ -25,19 +25,17 @@ const session = new ViewerSession(createRegistry([gamebryoEngine]));
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmv/core';
-import fo3 from '@gmv/gamebryo/fo3';
+import fnv from '@gmv/gamebryo/fnv';
 
-const session = new ViewerSession(createRegistry([fo3.engine]), fo3.preset.id);
+const session = new ViewerSession(createRegistry([fnv.engine]), fnv.preset.id);
 ```
 
 ## Игры (подпути)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
 | `@gmv/gamebryo/fo3` | `fo3` | Fallout 3 | ✅ стабильно | — |
 | `@gmv/gamebryo/fnv` | `fnv` | Fallout: New Vegas | ✅ стабильно | — |
-| `@gmv/gamebryo/skyrim` | `skyrim` | The Elder Scrolls V: Skyrim (LE) | ✅ стабильно | — |
-| `@gmv/gamebryo/skyrimse` | `skyrimse` | The Elder Scrolls V: Skyrim Special Edition | ✅ стабильно | —; BSTriShape, BSA v105 (LZ4) |
 
 ## Форматы
 
@@ -49,6 +47,14 @@ const session = new ViewerSession(createRegistry([fo3.engine]), fo3.preset.id);
 
 - `bsa` — Bethesda BSA (v103–105) (`.bsa`)
 
+## Для других пакетов
+
+- `nifBsver(head)`, `isNif(head)`, `bsaVersion(head)` — версии из заголовков (для `sniff`).
+- `@gmv/gamebryo/load` — `loadNif(file, ctx)`: NIF → модель с подбором `skeleton.nif`.
+- `@gmv/gamebryo/bsa` — `openBsa(file)`.
+
+`gamebryo-nif` отдаёт NIF Skyrim и новее (bsver ≥ 83) формату `creation-nif` (уверенность 0.5 против 1), а без `@gmv/creation` читает их сам.
+
 ## Зависимости
 
 - `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
@@ -56,9 +62,7 @@ const session = new ViewerSession(createRegistry([fo3.engine]), fo3.preset.id);
 
 ## Не сделано
 
-- Скинированные `BSTriShape` (Skyrim SE)
-- Havok `.hkx`, FaceGen
-- Oblivion/Morrowind, `.ba2` Fallout 4
+- Oblivion/Morrowind (NIF до 20.2.0.7)
 
 ## Лицензия
 

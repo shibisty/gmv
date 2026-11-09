@@ -1,0 +1,25 @@
+// GoldSrc (Half-Life 1, Counter-Strike 1.6): MDL v10 со скелетом и анимациями, текстуры внутри модели или во внешнем *T.mdl.
+import { hasMagic, u32le } from '@gmv/core/binary';
+import { defineEngine } from '@gmv/core/plugin';
+import { EN } from './i18n';
+
+export const goldsrcEngine = defineEngine({
+  id: 'goldsrc',
+  title: 'GoldSrc (Valve)',
+  i18n: { en: EN },
+  formats: [
+    {
+      id: 'goldsrc-mdl', title: 'GoldSrc MDL (v10)', engine: 'goldsrc', extensions: ['mdl'], status: 'beta',
+      sniff: (h) => {
+        if (!hasMagic(h, 'IDST') || u32le(h, 4) !== 10) return 0;
+        // *T.mdl: только текстуры (частей тела нет) — это не модель, её подхватывает основной .mdl
+        return h.length >= 208 && u32le(h, 204) === 0 && u32le(h, 180) > 0 ? 0 : 1;
+      },
+      load: async (main, ctx) => (await import('./mdl')).loadGoldsrcMdl(main, ctx),
+    },
+  ],
+  games: [
+    { id: 'goldsrc', group: 'Игры', title: 'Half-Life 1 / Counter-Strike 1.6 (GoldSrc)', engine: 'goldsrc', formats: ['goldsrc-mdl'], ui: { zUp: true }, status: 'beta', markers: ['valve/liblist.gam'],
+      hint: 'MDL с анимациями. Текстуры во внешнем *T.mdl и анимации в *01.mdl подтянутся, если открыть «Папку игры…» (папка models). Карты BSP/WAD пока нет.' },
+  ],
+});

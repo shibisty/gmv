@@ -39,10 +39,22 @@ describe('целостность реестра', () => {
 });
 
 describe('автоопределение формата', () => {
-  it('.mdl: Quake (IDPO) против Valve (IDST)', async () => {
+  it('.mdl: Quake (IDPO) против GoldSrc / Source (IDST)', async () => {
     expect((await reg.detect(vfile(head('IDPO', [6, 0, 0, 0]), 'player.mdl')))!.format.id).toBe('idtech-mdl');
-    expect((await reg.detect(vfile(head('IDST', [10, 0, 0, 0]), 'scientist.mdl')))!.format.id).toBe('valve-mdl');
-    expect((await reg.detect(vfile(head('IDST', [48, 0, 0, 0]), 'barrel.mdl')))!.format.id).toBe('valve-mdl');
+    expect((await reg.detect(vfile(head('IDST', [10, 0, 0, 0]), 'scientist.mdl')))!.format.id).toBe('goldsrc-mdl');
+    expect((await reg.detect(vfile(head('IDST', [48, 0, 0, 0]), 'barrel.mdl')))!.format.id).toBe('source-mdl');
+  });
+  it('.nif и .bsa: Gamebryo (Fallout 3/NV) против Creation (Skyrim) — по bsver и версии архива', async () => {
+    const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
+    const nif = (bsver: number) => head('Gamebryo File Format, Version 20.2.0.7\n', [...u32(0x14020007), 1, ...u32(bsver ? 12 : 0), ...u32(1), ...u32(bsver)]);
+    expect((await reg.detect(vfile(nif(34), 'pipboy.nif')))!.format.id).toBe('gamebryo-nif');
+    expect((await reg.detect(vfile(nif(83), 'ironsword.nif')))!.format.id).toBe('creation-nif');
+    expect((await reg.detect(vfile(nif(100), 'ironsword.nif')))!.format.id).toBe('creation-nif');
+    const only = (await import('../src/index')).gamebryoEngine; // без Creation Skyrim-NIF читает Gamebryo
+    expect((await createRegistry([only]).detect(vfile(nif(83), 'a.nif')))!.format.id).toBe('gamebryo-nif');
+    const bsa = (v: number) => file(head('BSA\0', u32(v)), 'meshes.bsa');
+    expect((await reg.archiveFor(bsa(104)))?.id).toBe('bsa');
+    expect((await reg.archiveFor(bsa(105)))?.id).toBe('creation-bsa');
   });
   it('без расширения — по сигнатуре', async () => {
     const d = await reg.detect(file(makeMd2(), 'mystery'));
@@ -89,15 +101,15 @@ describe('архивы и кодеки', () => {
 
 describe('срезы движков по играм (pickGames) — подпути пакетов', () => {
   it('срез: пресеты игры и их форматы, архивы и выгрузка — все', async () => {
-    const { xrayEngine, valveEngine } = await import('../src/index');
+    const { xrayEngine, sourceEngine } = await import('../src/index');
     const { pickGames } = await import('@gmv/core');
     const cop = pickGames(xrayEngine, 'stalker-cop');
     expect(cop.id).toBe('xray');
     expect(cop.games!.map((g) => g.id)).toEqual(['stalker-cop']);
     expect(cop.archives).toEqual(xrayEngine.archives);
     expect(cop.exporters).toEqual(xrayEngine.exporters);
-    const vtmb = pickGames(valveEngine, 'vtmb');
-    expect(vtmb.formats!.map((f) => f.id).sort()).toEqual(['valve-bsp', 'valve-mdl']);
+    const vtmb = pickGames(sourceEngine, 'vtmb');
+    expect(vtmb.formats!.map((f) => f.id).sort()).toEqual(['source-bsp', 'source-mdl']);
     expect(() => pickGames(xrayEngine, 'nope')).toThrow(/nope/);
   });
 
@@ -111,18 +123,18 @@ describe('срезы движков по играм (pickGames) — подпут
   });
 
   it('пресет-мост с форматом другого движка без него недоступен, но реестр не ломается', async () => {
-    const { valveEngine, assimpEngine } = await import('../src/index');
-    const r = createRegistry([valveEngine]);
+    const { sourceEngine, source2Engine, assimpEngine } = await import('../src/index');
+    const r = createRegistry([sourceEngine, source2Engine]);
     const s2 = r.game('source2')!;
     expect(r.presetAvailable(s2)).toBe(false);
     expect(r.presetAvailable(r.game('vtmb')!)).toBe(true);
-    expect(createRegistry([valveEngine, assimpEngine]).presetAvailable(s2)).toBe(true);
+    expect(createRegistry([source2Engine, assimpEngine]).presetAvailable(s2)).toBe(true);
   });
 
   it('английские тексты приходят из подключённого движка', async () => {
-    const { metroEngine } = await import('../src/index');
+    const { fourAEngine } = await import('../src/index');
     const { presetText, setLocale } = await import('@gmv/core');
-    const r = createRegistry([metroEngine]);
+    const r = createRegistry([fourAEngine]);
     setLocale('en');
     try { expect(presetText(r.game('metro2033')!).group).toBe('Games'); } finally { setLocale('ru'); }
   });
@@ -137,8 +149,8 @@ describe('подпути игр (@gmv/<движок>/<игра>)', () => {
     for (const d of readdirSync(root)) {
       const f = resolve(root, d, 'package.json');
       if (!existsSync(f)) continue;
-      const j = JSON.parse(readFileSync(f, 'utf8')) as { name: string; exports: Record<string, unknown> };
-      if (existsSync(resolve(root, d, 'src/games'))) for (const k of Object.keys(j.exports)) if (k !== '.' && !k.includes('*')) subs.push(j.name + k.slice(1));
+      const j = JSON.parse(readFileSync(f, 'utf8')) as { name: string; exports: Record<string, Record<string, string>> };
+      for (const [k, v] of Object.entries(j.exports)) if (/\/games\//.test(v['gmv-source'] ?? '')) subs.push(j.name + k.slice(1));
     }
     expect(subs.length).toBeGreaterThan(40);
     const covered = new Set<string>();

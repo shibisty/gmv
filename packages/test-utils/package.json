@@ -7,7 +7,7 @@
   "private": true,
   "exports": {
     "./*": {
-      "@gmv/source": "./src/*.ts",
+      "gmv-source": "./src/*.ts",
       "default": "./src/*.ts"
     }
   },

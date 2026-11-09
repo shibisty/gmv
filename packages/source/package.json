@@ -1,0 +1,64 @@
+{
+  "name": "@gmv/source",
+  "version": "0.1.0",
+  "description": "gmv: Source (Valve, Troika)",
+  "keywords": [
+    "gmv",
+    "source-engine",
+    "valve",
+    "vtmb",
+    "mdl",
+    "bsp",
+    "vpk",
+    "vtf"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/source#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/source"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./hl2": {
+      "gmv-source": "./src/games/hl2.ts",
+      "types": "./dist/games/hl2.d.ts",
+      "import": "./dist/games/hl2.js"
+    },
+    "./vtmb": {
+      "gmv-source": "./src/games/vtmb.ts",
+      "types": "./dist/games/vtmb.d.ts",
+      "import": "./dist/games/vtmb.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

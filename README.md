@@ -6,7 +6,9 @@
 
 - `@gmv/core` — ядро;
 - `@gmv/<движок>` — движок со всеми его играми;
-- `@gmv/<движок>/<игра>` — подпуть пакета движка: одна игра (пресет и движок, ограниченный этой игрой). Например, `@gmv/xray/cop`, `@gmv/valve/vtmb`.
+- `@gmv/<движок>/<игра>` — подпуть пакета движка: одна игра (пресет и движок, ограниченный этой игрой). Например, `@gmv/xray/cop`, `@gmv/source/vtmb`.
+
+Пакет называется по движку, а не по издателю или серии: `@gmv/4a` (Metro), `@gmv/goldsrc` и `@gmv/source` (Valve), `@gmv/creation` (Skyrim). Версия движка входит в имя только там, где форматы различаются настолько, что разборщик не может определить их сам: `@gmv/eagl3` (NFS III / High Stakes) и `@gmv/eagl4` (NFS World) — номер по году, новее игра — старше версия. Мосты через экспорт (Cast, PSK, glTF, Collada) живут в пакете своего движка: `@gmv/iw/cod`, `@gmv/unreal/ue45`, `@gmv/source2/gltf`, `@gmv/cryengine/dae`.
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmv/core';
@@ -38,24 +40,28 @@ viewer.start();
 | Пакет | Игры (подпути) | Зависит от |
 |---|---|---|
 | [`@gmv/xray`](packages/xray/README.md) | `soc`, `cs`, `cop` — S.T.A.L.K.E.R.; `sdk` — выгрузка в X-Ray SDK 0.7 | core, codecs |
-| [`@gmv/metro`](packages/metro/README.md) | `2033` — Metro 2033 | core |
+| [`@gmv/4a`](packages/4a/README.md) | `metro2033` — Metro 2033 | core |
 | [`@gmv/vostok`](packages/vostok/README.md) | `survarium` | core |
-| [`@gmv/gamebryo`](packages/gamebryo/README.md) | `fo3`, `fnv`, `skyrim`, `skyrimse` | core, codecs |
+| [`@gmv/gamebryo`](packages/gamebryo/README.md) | `fo3`, `fnv` — Fallout 3 / New Vegas | core, codecs |
+| [`@gmv/creation`](packages/creation/README.md) | `skyrim`, `skyrimse` | core, gamebryo |
 | [`@gmv/renderware`](packages/renderware/README.md) | `gta3`, `gtavc`, `gtasa` | core |
 | [`@gmv/rage`](packages/rage/README.md) | `gta5` | core |
-| [`@gmv/valve`](packages/valve/README.md) | `goldsrc`, `source`, `vtmb`, `source2` | core; assimp (опц.) |
+| [`@gmv/goldsrc`](packages/goldsrc/README.md) | `hl1` — Half-Life 1 / CS 1.6 | core |
+| [`@gmv/source`](packages/source/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
+| [`@gmv/source2`](packages/source2/README.md) | `gltf` — Dota 2, CS2, HL: Alyx через экспорт glTF | core, assimp |
 | [`@gmv/idtech`](packages/idtech/README.md) | `quake`, `quake2`, `quake3`, `doom3`, `quake4` | core |
 | [`@gmv/unreal`](packages/unreal/README.md) | `lineage2`, `ue123`, `ue45` | core |
 | [`@gmv/cryengine`](packages/cryengine/README.md) | `farcry`, `cryengine3`, `dae` | core; assimp (опц.) |
 | [`@gmv/dunia`](packages/dunia/README.md) | `farcry2` | core, codecs |
-| [`@gmv/arma`](packages/arma/README.md) | `arma3`, `arma2` | core, codecs |
+| [`@gmv/real-virtuality`](packages/real-virtuality/README.md) | `arma3`, `arma2` | core, codecs |
 | [`@gmv/enfusion`](packages/enfusion/README.md) | `reforger` | core, codecs |
 | [`@gmv/lithtech`](packages/lithtech/README.md) | `fear-online` | core |
-| [`@gmv/ea`](packages/ea/README.md) | `nfs3` — NFS III / High Stakes, `nfsw` — NFS World | core |
+| [`@gmv/eagl3`](packages/eagl3/README.md) | `nfs3` — NFS III / High Stakes | core |
+| [`@gmv/eagl4`](packages/eagl4/README.md) | `nfsw` — NFS World | core |
 | [`@gmv/spintires`](packages/spintires/README.md) | `snowrunner`, `mudrunner` | core |
-| [`@gmv/beamng`](packages/beamng/README.md) | `drive` | core, collada |
+| [`@gmv/torque3d`](packages/torque3d/README.md) | `beamng` — BeamNG.drive | core, collada |
 | [`@gmv/hpl`](packages/hpl/README.md) | `penumbra`, `amnesia`, `amfp` | core, assimp |
-| [`@gmv/cast`](packages/cast/README.md) | `cod` — Call of Duty через экспорт Cast | core |
+| [`@gmv/iw`](packages/iw/README.md) | `cod` — Call of Duty через экспорт Cast | core |
 
 ```mermaid
 graph LR
@@ -64,16 +70,16 @@ graph LR
   collada["@gmv/collada"] --> core
   assimp["@gmv/assimp"] --> core
   renderer["@gmv/renderer"] --> core
-  xray & gamebryo & arma & dunia & enfusion --> codecs
-  xray & metro & vostok & gamebryo & renderware & rage & valve & idtech & unreal & cryengine & dunia & arma & enfusion & lithtech & ea & spintires & beamng & hpl & cast --> core
-  beamng --> collada
-  hpl --> assimp
-  valve -. опц. .-> assimp
+  xray & gamebryo & rv["real-virtuality"] & dunia & enfusion --> codecs
+  xray & fa["4a"] & vostok & gamebryo & renderware & rage & goldsrc & source & source2 & idtech & unreal & cryengine & dunia & rv & enfusion & lithtech & eagl3 & eagl4 & spintires & torque3d & hpl & iw --> core
+  creation --> gamebryo
+  torque3d --> collada
+  hpl & source2 --> assimp
   cryengine -. опц. .-> assimp
   all["@gmv/all"] --> renderer
 ```
 
-Движки друг от друга не зависят. Общий код (декодеры текстур, распаковщики, Collada, assimp) лежит в ядре или в отдельных служебных пакетах.
+Движки друг от друга не зависят; исключение — `@gmv/creation`, который берёт разбор NIF/BSA у `@gmv/gamebryo` (`@gmv/gamebryo/load`, `@gmv/gamebryo/bsa`). Общий код (декодеры текстур, распаковщики, Collada, assimp) лежит в ядре или в отдельных служебных пакетах.
 
 ## Соглашения пакета движка
 
@@ -89,13 +95,14 @@ graph LR
 gmv/
   packages/
     core/  renderer/  codecs/  collada/  assimp/  all/  test-utils/
-    xray/  metro/  vostok/  gamebryo/  renderware/  rage/  valve/  idtech/  unreal/
-    cryengine/  dunia/  arma/  enfusion/  lithtech/  ea/  spintires/  beamng/  hpl/  cast/
+    xray/  4a/  vostok/  gamebryo/  creation/  renderware/  rage/  goldsrc/  source/  source2/
+    idtech/  unreal/  cryengine/  dunia/  real-virtuality/  enfusion/  lithtech/  eagl3/  eagl4/
+    spintires/  torque3d/  hpl/  iw/
   scripts/             build-package.mjs (один пакет), build-packages.mjs (все, по зависимостям)
   tools/               smoke, peek, render-ppm, экспорт X-Ray, ретаргетинг и проверки на файлах игр
   docs/ARCHITECTURE.md устройство: слои, API плагинов, сессия, рендерер, как добавить движок
   docs/SPLIT.md        как библиотека выделялась из ext-mv
-  tsconfig.base.json   общие настройки TypeScript (customConditions: @gmv/source)
+  tsconfig.base.json   общие настройки TypeScript (customConditions: gmv-source)
   vite.config.ts       Vite/vite-node: пакеты из исходников
   vitest.config.ts     тесты всех пакетов
 ```
@@ -114,7 +121,7 @@ npm run peek -- <папка или архивы> --load <путь> --ppm out.ppm
 
 ### Разработка и сборка
 
-- В `exports` каждого пакета первое условие — `@gmv/source` → `src/*.ts`. Его включают `tsconfig.base.json`, `vite.config.ts` и `vitest.config.ts`, поэтому при разработке и в тестах пакеты берутся прямо из исходников, без сборки. Приложение, подключающее пакеты из рабочей копии (как `ext-mv`), включает то же условие в своём Vite (`resolve.conditions: ['@gmv/source', ...]`) и `tsconfig` (`customConditions`).
+- В `exports` каждого пакета первое условие — `gmv-source` → `src/*.ts`. Его включают `tsconfig.base.json`, `vite.config.ts` и `vitest.config.ts`, поэтому при разработке и в тестах пакеты берутся прямо из исходников, без сборки. Приложение, подключающее пакеты из рабочей копии (как `ext-mv`), включает то же условие в своём Vite (`resolve.conditions: ['gmv-source', ...]`) и `tsconfig` (`customConditions`).
 - `npm run build` собирает каждый публикуемый пакет: ES-модули по файлам (Vite, `preserveModules`, другие `@gmv/*` — внешние) и `.d.ts` (tsc по `dist` соседей). Опубликованный пакет отдаёт только `dist`.
 - Исходник пакета импортирует другой пакет только по имени. Тестам можно заглядывать в исходники соседа (`../../xray/src/ogf`): тесты не публикуются.
 

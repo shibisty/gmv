@@ -19,7 +19,7 @@
     "useDefineForClassFields": true,
     "forceConsistentCasingInFileNames": true,
     "customConditions": [
-      "@gmv/source"
+      "gmv-source"
     ]
   }
 }

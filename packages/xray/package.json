@@ -24,27 +24,27 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./cop": {
-      "@gmv/source": "./src/games/cop.ts",
+      "gmv-source": "./src/games/cop.ts",
       "types": "./dist/games/cop.d.ts",
       "import": "./dist/games/cop.js"
     },
     "./cs": {
-      "@gmv/source": "./src/games/cs.ts",
+      "gmv-source": "./src/games/cs.ts",
       "types": "./dist/games/cs.d.ts",
       "import": "./dist/games/cs.js"
     },
     "./sdk": {
-      "@gmv/source": "./src/games/sdk.ts",
+      "gmv-source": "./src/games/sdk.ts",
       "types": "./dist/games/sdk.d.ts",
       "import": "./dist/games/sdk.js"
     },
     "./soc": {
-      "@gmv/source": "./src/games/soc.ts",
+      "gmv-source": "./src/games/soc.ts",
       "types": "./dist/games/soc.d.ts",
       "import": "./dist/games/soc.js"
     }

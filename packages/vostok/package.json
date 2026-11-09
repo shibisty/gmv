@@ -22,12 +22,12 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./survarium": {
-      "@gmv/source": "./src/games/survarium.ts",
+      "gmv-source": "./src/games/survarium.ts",
       "types": "./dist/games/survarium.d.ts",
       "import": "./dist/games/survarium.js"
     }

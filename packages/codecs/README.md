@@ -4,10 +4,10 @@
 
 | Функция | Алгоритм | Кто использует |
 |---|---|---|
-| `lzo1xDecompress(src, sp, dst)` | LZO1X | `@gmv/xray` (файлы `.db`), `@gmv/arma` (PBO, ODOL), `@gmv/dunia` (FAT2) |
+| `lzo1xDecompress(src, sp, dst)` | LZO1X | `@gmv/xray` (файлы `.db`), `@gmv/real-virtuality` (PBO, ODOL), `@gmv/dunia` (FAT2) |
 | `lz4Block(src, sp, ep, dst, dp)`, `lz4Frame(src, size)` | LZ4 (блок и кадр) | `@gmv/gamebryo` (BSA v105), `@gmv/enfusion` (LODы `.xob`) |
 
-Распаковщики одного движка лежат в нём самом: LZHUF — в `@gmv/xray`, QuickLZ — в `@gmv/metro`, JDLZ и EA HUFF — в `@gmv/ea`. Когда такой распаковщик понадобится второму движку, он переезжает сюда.
+Распаковщики одного движка лежат в нём самом: LZHUF — в `@gmv/xray`, QuickLZ — в `@gmv/4a`, JDLZ и EA HUFF — в `@gmv/eagl4`. Когда такой распаковщик понадобится второму движку, он переезжает сюда.
 
 ## Установка
 

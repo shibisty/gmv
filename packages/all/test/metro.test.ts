@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { quicklzDecompress } from '../../metro/src/quicklz';
-import { openVfi, parseVfi } from '../../metro/src/vfs';
-import { metroLevelModel } from '../../metro/src/level';
-import { ddsFromPieces, pieceFormat } from '../../metro/src/texture';
+import { quicklzDecompress } from '../../4a/src/quicklz';
+import { openVfi, parseVfi } from '../../4a/src/vfs';
+import { metroLevelModel } from '../../4a/src/level';
+import { ddsFromPieces, pieceFormat } from '../../4a/src/texture';
 import { decodeDDS } from '@gmv/core/images/dds';
 import { createRegistry } from '@gmv/core';
 import { allEngines } from '../src/index';
 import { file } from '@gmv/test-utils/bin';
 import { makeMotion, makeMetroConfig, makeMetroLevel, makeSkinnedModel, makeStaticModel, makeVfi, metroEntity, packLevelBin, quicklzCompress, IDENT } from '@gmv/test-utils/metro';
-import { metroEntities, parseMetroConfig, cfgGet } from '../../metro/src/config';
-import { metroModelFromData, readMetroModel } from '../../metro/src/model';
-import { placeLevelObjects } from '../../metro/src/objects';
+import { metroEntities, parseMetroConfig, cfgGet } from '../../4a/src/config';
+import { metroModelFromData, readMetroModel } from '../../4a/src/model';
+import { placeLevelObjects } from '../../4a/src/objects';
 import { ViewerSession } from '@gmv/core';
 import { exportXraySdk } from '../../xray/src/export';
 import { applyPlacement } from '@gmv/core/scene';
@@ -32,7 +32,7 @@ describe('4A Engine (Metro 2033)', () => {
     const { vfi, vfs } = makeVfi([{ path: 'content\\maps\\test\\level', data: lvl, compress: true }, { path: 'content\\textures\\floor\\floor_01.512', data: tex }]);
     expect(parseVfi(vfi)[0]!.files.map((f) => f.path)).toEqual(['content\\maps\\test\\level', 'content\\textures\\floor\\floor_01.512']);
     const reg = createRegistry(allEngines);
-    expect((await reg.archiveFor(file(vfi, 'content.vfi')))?.id).toBe('metro-vfi');
+    expect((await reg.archiveFor(file(vfi, 'content.vfi')))?.id).toBe('4a-vfi');
     const a = await openVfi(file(vfi, 'content.vfi'), [file(vfs, 'data.vfs0')]);
     expect(a.entries.map((e) => e.path)).toEqual(['maps/test/level', 'textures/floor/floor_01.512']);
     expect(await a.read(a.lookup('maps/test/level')!)).toEqual(lvl);
@@ -205,7 +205,7 @@ describe('4A Engine (Metro 2033)', () => {
   });
 
   it('карты _bump: нормали из высоты (альфа, Y как в DirectX), блик из зелёного', async () => {
-    const { metroBumpMaps } = await import('../../metro/src/level');
+    const { metroBumpMaps } = await import('../../4a/src/level');
     // 4×4: высота растёт вправо (по X), блик 200
     const rgba = new Uint8Array(64);
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const o = (y * 4 + x) * 4; rgba[o + 1] = 200; rgba[o + 3] = [0, 85, 170, 255][x]!; }

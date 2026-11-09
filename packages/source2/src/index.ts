@@ -1,0 +1,13 @@
+// Source 2 (Dota 2, CS2, Half-Life: Alyx): пока только мост — модели, выгруженные в glTF/GLB, читает формат assimp (@gmv/assimp).
+import { defineEngine } from '@gmv/core/plugin';
+import { EN } from './i18n';
+
+export const source2Engine = defineEngine({
+  id: 'source2',
+  title: 'Source 2 (Valve), через экспорт glTF',
+  i18n: { en: EN },
+  games: [
+    { id: 'source2', group: 'Игры', title: 'Source 2: Dota 2, CS2, Half-Life: Alyx — через экспорт glTF', engine: 'source2', formats: ['assimp'], extensions: ['glb', 'gltf'], ui: { zUp: true }, status: 'bridge',
+      hint: 'Нативные vmdl_c/vtex_c пока не читаются. Экспортируйте модели в glTF/GLB в Source 2 Viewer (ValveResourceFormat) и откройте здесь.' },
+  ],
+});

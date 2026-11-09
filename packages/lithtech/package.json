@@ -22,12 +22,12 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./fear-online": {
-      "@gmv/source": "./src/games/fear-online.ts",
+      "gmv-source": "./src/games/fear-online.ts",
       "types": "./dist/games/fear-online.d.ts",
       "import": "./dist/games/fear-online.js"
     }

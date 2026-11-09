@@ -23,22 +23,22 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./cryengine3": {
-      "@gmv/source": "./src/games/cryengine3.ts",
+      "gmv-source": "./src/games/cryengine3.ts",
       "types": "./dist/games/cryengine3.d.ts",
       "import": "./dist/games/cryengine3.js"
     },
     "./dae": {
-      "@gmv/source": "./src/games/dae.ts",
+      "gmv-source": "./src/games/dae.ts",
       "types": "./dist/games/dae.d.ts",
       "import": "./dist/games/dae.js"
     },
     "./farcry": {
-      "@gmv/source": "./src/games/farcry.ts",
+      "gmv-source": "./src/games/farcry.ts",
       "types": "./dist/games/farcry.d.ts",
       "import": "./dist/games/farcry.js"
     }

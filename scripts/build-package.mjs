@@ -1,5 +1,5 @@
 // Сборка одного пакета @gmv/*: ES-модули по файлам (Vite, preserveModules; другие @gmv/* — внешние) и объявления типов (tsc).
-// Точки входа — из поля exports (условие «@gmv/source»), шаблон «./*» — все файлы src. Запуск из папки пакета.
+// Точки входа — из поля exports (условие «gmv-source»), шаблон «./*» — все файлы src. Запуск из папки пакета.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -12,7 +12,7 @@ const src = join(dir, 'src');
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.ts') ? [join(d, e.name)] : []));
 const entries = {};
 for (const v of Object.values(pkg.exports)) {
-  const s = typeof v === 'object' ? v['@gmv/source'] : null;
+  const s = typeof v === 'object' ? v['gmv-source'] : null;
   if (!s) continue;
   if (s.includes('*')) for (const f of walk(src)) entries[relative(src, f).slice(0, -3)] = f;
   else entries[relative(src, join(dir, s)).slice(0, -3)] = join(dir, s);

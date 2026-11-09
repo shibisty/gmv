@@ -23,17 +23,17 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./mudrunner": {
-      "@gmv/source": "./src/games/mudrunner.ts",
+      "gmv-source": "./src/games/mudrunner.ts",
       "types": "./dist/games/mudrunner.d.ts",
       "import": "./dist/games/mudrunner.js"
     },
     "./snowrunner": {
-      "@gmv/source": "./src/games/snowrunner.ts",
+      "gmv-source": "./src/games/snowrunner.ts",
       "types": "./dist/games/snowrunner.d.ts",
       "import": "./dist/games/snowrunner.js"
     }

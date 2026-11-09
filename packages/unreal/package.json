@@ -23,22 +23,22 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./lineage2": {
-      "@gmv/source": "./src/games/lineage2.ts",
+      "gmv-source": "./src/games/lineage2.ts",
       "types": "./dist/games/lineage2.d.ts",
       "import": "./dist/games/lineage2.js"
     },
     "./ue123": {
-      "@gmv/source": "./src/games/ue123.ts",
+      "gmv-source": "./src/games/ue123.ts",
       "types": "./dist/games/ue123.d.ts",
       "import": "./dist/games/ue123.js"
     },
     "./ue45": {
-      "@gmv/source": "./src/games/ue45.ts",
+      "gmv-source": "./src/games/ue45.ts",
       "types": "./dist/games/ue45.d.ts",
       "import": "./dist/games/ue45.js"
     }

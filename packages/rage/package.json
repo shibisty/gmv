@@ -23,12 +23,12 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./gta5": {
-      "@gmv/source": "./src/games/gta5.ts",
+      "gmv-source": "./src/games/gta5.ts",
       "types": "./dist/games/gta5.d.ts",
       "import": "./dist/games/gta5.js"
     }

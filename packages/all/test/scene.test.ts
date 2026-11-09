@@ -69,7 +69,7 @@ describe('сцена: слои, видимость, поворот, выбор �
 
   it('варианты экспорта: X-Ray SDK рекомендован для Metro и X-Ray, OBJ — для любых; поле «ссылками» только у сцен', () => {
     const reg = createRegistry(allEngines), m = scene();
-    const forMetro = reg.exportersFor(m, 'metro');
+    const forMetro = reg.exportersFor(m, '4a');
     expect(forMetro[0]).toMatchObject({ exporter: { id: 'xray-sdk' }, recommended: true });
     expect(forMetro.map((x) => x.exporter.id)).toContain('obj');
     const forQuake = reg.exportersFor(m, 'idtech');
@@ -83,7 +83,7 @@ describe('сцена: слои, видимость, поворот, выбор �
     const m = { ...scene(), flipZ: true };
     m.instances!.placements[1]!.hidden = true;
     const reg = createRegistry(allEngines);
-    const ctx: ExportContext = { preset: reg.games[0]!, sourceEngine: 'metro', baseName: 'Test Level', hidden: new Set([0]), texture: async () => ({ name: 'box.png', image: { width: 1, height: 1, rgba: Uint8Array.of(255, 0, 0, 255) } }) };
+    const ctx: ExportContext = { preset: reg.games[0]!, sourceEngine: '4a', baseName: 'Test Level', hidden: new Set([0]), texture: async () => ({ name: 'box.png', image: { width: 1, height: 1, rgba: Uint8Array.of(255, 0, 0, 255) } }) };
     const r = await exportObj(m, { name: '' }, ctx);
     expect(r.name).toBe('test_level_obj');
     const obj = new TextDecoder().decode(r.files.get('test_level.obj'));

@@ -1,0 +1,51 @@
+{
+  "name": "@gmv/4a",
+  "version": "0.1.0",
+  "description": "gmv: 4A Engine",
+  "keywords": [
+    "gmv",
+    "4a-engine",
+    "metro-2033"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/4a#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/4a"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./metro2033": {
+      "gmv-source": "./src/games/metro2033.ts",
+      "types": "./dist/games/metro2033.d.ts",
+      "import": "./dist/games/metro2033.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

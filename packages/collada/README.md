@@ -22,7 +22,7 @@ const scene = parseCollada(text);
 
 - `@gmv/core` — типы и геометрия
 
-Кто использует: `@gmv/beamng`.
+Кто использует: `@gmv/torque3d`.
 
 ## Лицензия
 

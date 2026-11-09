@@ -8,6 +8,8 @@
 
 README каждого пакета — в [`packages/`](../packages/), корневой README — [README.md](../README.md).
 
+> Разделы 1–8 описывают разбивку как она шла, со старыми именами пакетов. После неё пакеты переименованы по движкам — см. [§9](#9-перестройка-по-движкам).
+
 ## 1. Пакеты
 
 | Пакет | Откуда (`packages/gmv/src/…`) | Файлов | ~КБ | Зависит от |
@@ -139,7 +141,7 @@ export default { preset, engine };
 2. ✅ **Там же разложить `packages/gmv` на `packages/<пакет>`** (сделано 09.11.2026):
    - 26 пакетов в `packages/` (25 публикуемых + `@gmv/test-utils`); `packages/gmv` удалён;
    - импорты переписаны автоматически: между пакетами только по имени, глубоких импортов в исходниках нет; тестам можно заглядывать в исходники соседей;
-   - `exports` с условием `@gmv/source` → `src/*.ts` (для разработки, тестов и сборки расширения) и `types`/`import` → `dist`;
+   - `exports` с условием `gmv-source` → `src/*.ts` (для разработки, тестов и сборки расширения) и `types`/`import` → `dist`;
    - `scripts/build-package.mjs` и `build-packages.mjs` собирают каждый пакет отдельно, в порядке зависимостей;
    - расширение и `tools/` перешли на `@gmv/*`;
    - проверено: typecheck, 298 тестов, сборка 25 пакетов и расширения, Firefox lint 0/0, e2e 14, `smoke` на образцах VTMB (тот же результат, что до переноса);
@@ -152,10 +154,11 @@ export default { preset, engine };
 4. ✅ **`ext-mv` берёт библиотеку из соседней папки `../gmv`** (сделано 09.11.2026):
    - из `ext-mv` удалены `packages/`, `tools/`, `scripts/` (библиотечные), `tsconfig.check.json`, `docs/split`;
    - `workspaces` в `ext-mv`: `apps/*` и `../gmv/packages/*` — `npm install` связывает `node_modules/@gmv/*` с пакетами `gmv`;
-   - сборка расширения, typecheck и тесты берут пакеты из исходников (`@gmv/source`) и разрешают их через `node_modules` самого `ext-mv` (`preserveSymlinks` в TypeScript и Vite, `server.deps.inline` в Vitest) — `npm install` в `gmv` для расширения не нужен;
+   - сборка расширения, typecheck и тесты берут пакеты из исходников (`gmv-source`) и разрешают их через `node_modules` самого `ext-mv` (`preserveSymlinks` в TypeScript и Vite, `server.deps.inline` в Vitest) — `npm install` в `gmv` для расширения не нужен;
    - `assimpjs` — явная зависимость `apps/extension` (расширение копирует его файлы в сборку);
    - проверено на раскладке `<папка>/gmv` + `<папка>/ext-mv`: typecheck, 10 тестов расширения, сборка, Firefox lint 0/0, e2e 14.
-5. **Опубликовать `0.1.0`**, перевести `ext-mv` на версии из npm.
+5. ✅ **Перестройка по движкам** (09.11.2026) — см. §9.
+6. **Опубликовать `0.1.0`**, перевести `ext-mv` на версии из npm.
 
 Шаги 1–2 обратимы и проверяются существующими тестами. Шаг 3 — только перенос файлов.
 
@@ -171,3 +174,29 @@ export default { preset, engine };
 2. **Лицензия** — нужна до первой публикации.
 3. **Имена подпутей.** Предложены короткие имена (`cop`, `nfsw`, `2033`, `cryengine3`), а `id` пресетов остаются прежними (`stalker-cop`, `nfsworld`, `metro2033`, `cryengine`): сохранённые настройки расширения не ломаются.
 4. **Мета-пакет:** `@gmv/all` или пакет без scope `gmv` (сейчас так называется пакет в `ext-mv`).
+
+## 9. Перестройка по движкам
+
+Сделано 09.11.2026, до первой публикации. Верхний уровень — только движок; версия движка — только там, где разборщик не может различить форматы сам; затем игра. Издателей и серий в именах нет. Мосты через экспорт — внутри пакета своего движка.
+
+| Было | Стало | Подпути | Комментарий |
+|---|---|---|---|
+| `@gmv/metro` | `@gmv/4a` | `metro2033` (был `2033`) | |
+| `@gmv/valve` | `@gmv/goldsrc` | `hl1` (был `valve/goldsrc`) | MDL v10 — свой загрузчик |
+| | `@gmv/source` | `hl2` (был `valve/source`), `vtmb` | Source 1 + Troika Source |
+| | `@gmv/source2` | `gltf` (был `valve/source2`) | мост glTF, peer `@gmv/assimp` |
+| `@gmv/gamebryo` | `@gmv/gamebryo` | `fo3`, `fnv` | экспортирует `nifBsver`, `isNif`, `bsaVersion`, подпути `load`, `bsa` |
+| | `@gmv/creation` | `skyrim`, `skyrimse` | разбор NIF/KF/BSA — из `@gmv/gamebryo` |
+| `@gmv/ea` | `@gmv/eagl3` | `nfs3` | FCE + BIGF |
+| | `@gmv/eagl4` | `nfsw` | Black Box, JDLZ, EA HUFF |
+| `@gmv/arma` | `@gmv/real-virtuality` | `arma3`, `arma2` | |
+| `@gmv/beamng` | `@gmv/torque3d` | `beamng` (был `drive`) | |
+| `@gmv/cast` | `@gmv/iw` | `cod` | мост Cast |
+
+Остальные пакеты движков уже назывались по движку и не менялись. Версий движка в именах, кроме EAGL, не понадобилось: CryEngine 1 / 3, HPL 1 / 2, id Tech 1–4, Unreal 1–5 разборщики различают сами по заголовкам.
+
+- **`id`.** `id` движков и префиксы форматов совпадают с пакетом: `goldsrc-mdl`, `source-mdl`, `source-bsp`, `creation-nif`, `creation-bsa`, `eagl3-fce`, `4a-level`, `4a-model`, `4a-vfi`, `rv-p3d`, `rv-class`, `torque3d-pc`. Без префикса остались общие имена: `vpk`, `vpk-troika`, `vtf`, `bsa`, `bigf`, `pbo`, `paa`, `cast`, `nfsw-car`, `nfsw-track`. **`id` пресетов не менялись** (`goldsrc`, `source`, `vtmb`, `skyrim`, `nfs34`, `nfsworld`, `metro2033`, `beamng`, `cod`…): расширение хранит в настройках только `id` пресета и выгрузки.
+- **Автоопределение.** `.mdl` с `IDST`: v10 → `goldsrc-mdl`, v44–49 и 2531 → `source-mdl`. `.nif`: bsver ≥ 83 → `creation-nif` (1), `gamebryo-nif` даёт таким 0.5 и читает их, если Creation не подключён. `.bsa`: v103–104 → `bsa` (Gamebryo), v105 → `creation-bsa`; v104 Skyrim LE без Gamebryo открывает `creation-bsa` (0.5).
+- **Условие сборки из исходников** переименовано `@gmv/source` → `gmv-source`, чтобы не путать его с пакетом `@gmv/source`. В `ext-mv` обновлены `vite.config.ts` и `apps/extension/vite.config.ts`.
+- `cryengine/dae` теперь пресет движка `cryengine` (был `assimp`), как и `source2` — движка `source2`.
+- Проверено: typecheck, 289 тестов gmv и 10 тестов расширения (новый — NIF/BSA Gamebryo против Creation), сборка 29 пакетов, `release:dry` 29/29, `npm pack` → чистый проект: Node загружает подпути всех новых пакетов, `.d.ts` проходят tsc (`moduleResolution: bundler`, `skipLibCheck: false`).

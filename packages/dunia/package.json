@@ -23,12 +23,12 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@gmv/source": "./src/index.ts",
+      "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./farcry2": {
-      "@gmv/source": "./src/games/farcry2.ts",
+      "gmv-source": "./src/games/farcry2.ts",
       "types": "./dist/games/farcry2.d.ts",
       "import": "./dist/games/farcry2.js"
     }

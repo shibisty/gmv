@@ -78,7 +78,7 @@ export const cryengineEngine = defineEngine({
     { id: 'cryengine', group: 'Игры', title: 'CryEngine 3/5 (Crysis 2/3, Hunt, KCD…) — .cgf/.cga/.skin, статика', engine: 'cryengine', formats: ['cry-cgf'], status: 'beta',
       ui: { archives: true, archiveExts: ['pak'], archiveLabel: 'Открыть .pak (ZIP)…', zUp: true },
       hint: 'Нативно читается только контейнер CrCh с потоковой геометрией (LOD0, без скелета и трансформов узлов); материалы .mtl → текстуры DDS. Проверено лишь на синтетике.' },
-    { id: 'cryengine-dae', group: 'Игры', title: 'CryEngine (Far Cry 1, Crysis, MWO, ArcheAge, Star Citizen…) — через Cryengine Converter (Collada)', engine: 'assimp', formats: ['assimp'], extensions: ['dae'], ui: { zUp: true }, status: 'bridge',
+    { id: 'cryengine-dae', group: 'Игры', title: 'CryEngine (Far Cry 1, Crysis, MWO, ArcheAge, Star Citizen…) — через Cryengine Converter (Collada)', engine: 'cryengine', formats: ['assimp'], extensions: ['dae'], ui: { zUp: true }, status: 'bridge',
       hint: 'Распакуйте .pak (это ZIP), сконвертируйте модели: cgf-converter <файл.cgf> -objectdir <папка данных> (Collada со скелетом), затем «Папка игры…» с папкой данных (Textures/…dds подхватятся).' },
   ],
 });
