@@ -1,4 +1,4 @@
-// MudRunner / Spintires — подпуть `@gmvjs/spintires/mudrunner`: пресет игры и движок только с ней.
+// MudRunner / Spintires — subpath `@gmvjs/spintires/mudrunner`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { spintiresEngine } from '../index';
 

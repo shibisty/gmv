@@ -1,11 +1,11 @@
-// Пакеты Unreal Engine 2 (.usx, .utx, .ukx, .unr, .u): заголовок, таблицы имён, импорта и экспорта, свойства объектов.
-// Lineage II шифрует пакеты: заголовок UTF-16 «Lineage2VerNNN» (28 байт), дальше — XOR одним байтом: Ver111 — 0xAC,
-// Ver121 — байт зависит от имени файла, но восстанавливается по сигнатуре пакета 0x9E2A83C1 (первый байт C1).
-// Шифрование RSA (Ver41x, поздние хроники) не поддерживается.
+// Unreal Engine 2 packages (.usx, .utx, .ukx, .unr, .u): header, name, import and export tables, object properties.
+// Lineage II encrypts packages: a UTF-16 "Lineage2VerNNN" header (28 bytes), then a single-byte XOR: Ver111 = 0xAC,
+// Ver121 = a byte that depends on the file name but is recovered from the package signature 0x9E2A83C1 (first byte C1).
+// RSA encryption (Ver41x, late chronicles) is not supported.
 
 export const UE_PKG_MAGIC = 0x9e2a83c1;
 
-/** Lineage2VerNNN → номер или 0. */
+/** Lineage2VerNNN → number or 0. */
 export function l2Version(u: Uint8Array): number {
   if (u.length < 28) return 0;
   let s = '';
@@ -14,7 +14,7 @@ export function l2Version(u: Uint8Array): number {
   return m ? +m[1]! : 0;
 }
 
-/** Расшифровка пакета Lineage II (или сам пакет, если он не зашифрован). */
+/** Decrypt a Lineage II package (or return the package itself if it is not encrypted). */
 export function decodeL2(u: Uint8Array, name = ''): Uint8Array {
   const v = l2Version(u);
   if (!v) return u;
@@ -37,7 +37,7 @@ export class UReader {
   i32(): number { this.need(4); const v = this.dv.getInt32(this.pos, true); this.pos += 4; return v; }
   u32(): number { this.need(4); const v = this.dv.getUint32(this.pos, true); this.pos += 4; return v; }
   f32(): number { this.need(4); const v = this.dv.getFloat32(this.pos, true); this.pos += 4; return v; }
-  /** FCompactIndex: знак и 6 бит в первом байте, дальше по 7 бит. */
+  /** FCompactIndex: a sign and 6 bits in the first byte, then 7 bits each. */
   idx(): number {
     let b = this.u8v();
     const neg = b & 0x80;
@@ -49,7 +49,7 @@ export class UReader {
     return neg ? -v : v;
   }
   vec(): [number, number, number] { return [this.f32(), this.f32(), this.f32()]; }
-  /** FString: compact-длина (отрицательная — UTF-16), с нулём в конце. */
+  /** FString: compact length (negative = UTF-16), null-terminated. */
   str(): string {
     const n = this.idx();
     if (!n) return '';
@@ -61,7 +61,7 @@ export class UReader {
     return s;
   }
   bytes(n: number): Uint8Array { this.need(n); const b = this.u8.subarray(this.pos, this.pos + n); this.pos += n; return b; }
-  /** TArray: compact-число и элементы. */
+  /** TArray: a compact count and the elements. */
   arr<T>(fn: (r: UReader) => T, max = 1 << 24): T[] {
     const n = this.idx();
     if (n < 0 || n > max) throw new Error(`Unreal: неверная длина массива ${n} @${this.pos}`);
@@ -74,16 +74,16 @@ export class UReader {
 export interface UImport { classPackage: string; className: string; outer: number; name: string }
 export interface UExport { classIndex: number; superIndex: number; outer: number; name: string; flags: number; size: number; offset: number; className: string }
 
-/** Чтение расшифрованного диапазона [off, end) пакета (смещения — без заголовка Lineage). */
+/** Read a decrypted range [off, end) of the package (offsets exclude the Lineage header). */
 export type RangeReader = (off: number, end: number) => Promise<Uint8Array>;
 
-/** Доступ к пакету по диапазонам: XOR одним байтом позволяет расшифровывать любой кусок отдельно. */
+/** Package access by ranges: a single-byte XOR allows decrypting any piece separately. */
 export function packageRanges(read: (off: number, end: number) => Promise<Uint8Array>, head: Uint8Array, name = ''): { size: (n: number) => number; read: RangeReader } {
   const v = l2Version(head), skip = v ? 28 : 0;
   let key = 0;
   if (v === 111) key = 0xac;
   else if (v >= 120 && v <= 121) key = head[28]! ^ 0xc1;
-  else if (v) decodeL2(head, name); // бросит понятную ошибку
+  else if (v) decodeL2(head, name); // throws a clear error
   return {
     size: (n) => n - skip,
     read: async (off, end) => { const u = await read(off + skip, end + skip); if (!key) return u; const o = new Uint8Array(u.length); for (let i = 0; i < u.length; i++) o[i] = u[i]! ^ key; return o; },
@@ -97,14 +97,14 @@ export class UPackage {
   exports: UExport[] = [];
   private constructor(public readonly fileName: string, private readonly readRange: RangeReader) {}
 
-  /** Пакет целиком в памяти (расшифрованный). */
+  /** The whole package in memory (decrypted). */
   static fromBytes(data: Uint8Array, fileName = ''): UPackage {
     const p = new UPackage(fileName, async (o, e) => data.subarray(o, e));
     p.parseTables(data, 0, data, 0, data.length);
     return p;
   }
 
-  /** Пакет по диапазонам: читаются только заголовок, таблица имён и таблицы импорта/экспорта (обычно в конце файла). */
+  /** Package by ranges: only the header, the name table and the import/export tables are read (usually at the end of the file). */
   static async open(read: RangeReader, size: number, fileName = ''): Promise<UPackage> {
     const p = new UPackage(fileName, read);
     const h = await read(0, Math.min(size, 64));
@@ -112,7 +112,7 @@ export class UPackage {
     if (h.length < 36 || dv.getUint32(0, true) !== UE_PKG_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
     const no = dv.getInt32(16, true), eo = dv.getInt32(24, true), io = dv.getInt32(32, true), nn = dv.getInt32(12, true);
     if (no < 0 || no > size || eo < 0 || eo > size || io < 0 || io > size) throw new Error(`${fileName}: повреждённый заголовок пакета`);
-    // имена: по оценке длины, с дочитыванием
+    // names: by an estimated length, reading more if needed
     let nEnd = Math.min(size, no + Math.max(4096, nn * 48));
     let names = await read(no, nEnd);
     for (let k = 0; k < 6; k++) {
@@ -143,9 +143,9 @@ export class UPackage {
     for (const e of this.exports) e.className = e.classIndex === 0 ? 'Class' : this.objName(e.classIndex);
   }
 
-  /** Имя объекта по ссылке (>0 — экспорт, <0 — импорт). */
+  /** Object name by reference (>0 = export, <0 = import). */
   objName(ref: number): string { return ref > 0 ? this.exports[ref - 1]?.name ?? '' : ref < 0 ? this.imports[-ref - 1]?.name ?? '' : ''; }
-  /** Путь объекта по ссылке: Пакет.Группа.Имя (для экспорта — без имени своего пакета). */
+  /** Object path by reference: Package.Group.Name (for exports, without the own package name). */
   objPath(ref: number): string {
     const parts: string[] = [];
     for (let k = 0; ref && k < 16; k++) {
@@ -154,9 +154,9 @@ export class UPackage {
     }
     return parts.join('.');
   }
-  /** Класс объекта по ссылке. */
+  /** Object class by reference. */
   objClass(ref: number): string { return ref > 0 ? this.exports[ref - 1]?.className ?? '' : ref < 0 ? this.imports[-ref - 1]?.className ?? '' : ''; }
-  /** Только начало объекта (до n байт) — для быстрых проверок. */
+  /** Only the start of an object (up to n bytes), for quick checks. */
   async readerHead(e: UExport, n: number): Promise<UReader> { return new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + Math.min(e.size, n)) : new Uint8Array(0), this.ver, this.lic); }
   async reader(e: UExport): Promise<UReader> { return new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + e.size) : new Uint8Array(0), this.ver, this.lic); }
   name(i: number): string { return this.names[i] ?? `name#${i}`; }
@@ -167,7 +167,7 @@ export interface UProp { name: string; type: number; index: number; value: UProp
 
 const PT = { BYTE: 1, INT: 2, BOOL: 3, FLOAT: 4, OBJECT: 5, NAME: 6, STRING: 7, CLASS: 8, ARRAY: 9, STRUCT: 10, VECTOR: 11, ROTATOR: 12, STR: 13, MAP: 14, FIXED: 15 } as const;
 
-/** Свойства объекта (UE2 с тегами) до «None». Объекты — ссылками пакета, имена — строками. */
+/** Object properties (tagged UE2) up to "None". Objects as package references, names as strings. */
 export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
   const out = new Map<string, UProp>();
   for (let guard = 0; guard < 4096; guard++) {
@@ -204,7 +204,7 @@ export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
   return out;
 }
 
-/** Кадр состояния перед свойствами у объектов с RF_HasStack (акторы карт): Node, StateNode, ProbeMask (u64), LatentAction, [Offset]. */
+/** The state frame before properties of objects with RF_HasStack (map actors): Node, StateNode, ProbeMask (u64), LatentAction, [Offset]. */
 export function skipStateFrame(e: UExport, r: UReader): void {
   if (!(e.flags & 0x02000000)) return;
   const node = r.idx(); r.idx(); r.u32(); r.u32(); r.i32();

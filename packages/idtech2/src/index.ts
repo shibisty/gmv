@@ -1,4 +1,4 @@
-// id Tech 2: Quake (MDL), Quake II (MD2), архивы PAK.
+// id Tech 2: Quake (MDL), Quake II (MD2), PAK archives.
 import { hasMagic } from '@gmvjs/core/binary';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';

@@ -1,15 +1,15 @@
-// Бинарный конфиг 4A Engine (Metro 2033): level.bin, *.bin из content/config.
-// Файл: u8 тип (5 — «с отладочными именами»), чанк 1 — данные, чанк 2 — таблица строк (u32 число, строки с нулём).
-// Поле данных: u32 индекс имени, u32 индекс типа («u32», «fp32», «stringz», «pose, matrix»…), значение.
-// Строки (stringz) записаны индексом в таблице. Тип вида «particles, str_shared» без значения — подсказка редактору,
-// за ней идёт то же поле с базовым типом. Секция: u32 crc32 имени, u32 размер, u8 флаги, u32 индекс имени, поля.
-// Массив — поле типа «array» с секцией внутри: «count» u32 (−1 — до конца) и секции-элементы.
-// Формат разобран по самому файлу (он самоописывающий); смысл полей сверен со схемами редактора уровней 4A (js/2033/levelbin.js).
+// 4A Engine binary config (Metro 2033): level.bin, *.bin from content/config.
+// File: u8 type (5 = "with debug names"), chunk 1 = data, chunk 2 = string table (u32 count, null-terminated strings).
+// Data field: u32 name index, u32 type index ("u32", "fp32", "stringz", "pose, matrix"…), value.
+// Strings (stringz) are stored as a table index. A type like "particles, str_shared" without a value is an editor hint,
+// followed by the same field with its base type. Section: u32 name crc32, u32 size, u8 flags, u32 name index, fields.
+// Array: a field of type "array" with a section inside: "count" u32 (−1 = to the end) and element sections.
+// The format was worked out from the file itself (it is self-describing); field meanings were checked against the 4A level editor schemas (js/2033/levelbin.js).
 
 export interface CfgNode {
   name: string;
   type: string;
-  /** Число, строка, массив чисел или, для секции/массива, дочерние узлы. */
+  /** A number, string, array of numbers or, for a section/array, child nodes. */
   value: number | string | number[] | CfgNode[] | null;
 }
 
@@ -58,7 +58,7 @@ export function parseMetroConfig(u: Uint8Array): MetroConfig {
     const out: CfgNode[] = [];
     while (p + 8 <= end) {
       const a = dv.getUint32(p, true), b = dv.getUint32(p + 4, true);
-      if (a >= S.length) { // секция: crc32 имени, размер
+      if (a >= S.length) { // section: name crc32, size
         const s = p + 8;
         const nm = str(dv.getUint32(s + 1, true));
         trail.push(nm);
@@ -69,7 +69,7 @@ export function parseMetroConfig(u: Uint8Array): MetroConfig {
       }
       p += 8;
       const name = str(a), type = str(b);
-      if (type === 'array' && p + 4 <= end && dv.getUint32(p, true) < S.length) { out.push({ name, type: 'array-hint', value: null }); continue; } // «массив без ключа»: дальше count и секции в этой же секции
+      if (type === 'array' && p + 4 <= end && dv.getUint32(p, true) < S.length) { out.push({ name, type: 'array-hint', value: null }); continue; } // "keyless array": count and sections follow within the same section
       if (type === 'array') {
         const size = dv.getUint32(p + 4, true), s = p + 8;
         out.push({ name, type, value: fields(s + 5, s + size) });
@@ -84,9 +84,9 @@ export function parseMetroConfig(u: Uint8Array): MetroConfig {
       }
       let base = BASE[type] ? type : type.split(',').pop()!.trim();
       if (!BASE[type]) {
-        // подсказка без значения: следом то же поле
+        // hint without a value: the same field follows
         if (p + 4 > end || dv.getUint32(p, true) === a) { out.push({ name, type, value: null }); continue; }
-        // тип-подсказка со значением («entity_link, uobject_link» = u16): размер подбирается по следующему полю
+        // hint type with a value ("entity_link, uobject_link" = u16): size is inferred from the next field
         if (!BASE[base]) {
           let t = hintBase.get(type);
           if (!t) {
@@ -123,7 +123,7 @@ export function parseMetroConfig(u: Uint8Array): MetroConfig {
   return { strings, root: fields(data[0], data[1]) };
 }
 
-/** Первое поле с именем (и, если задан, типом). Подсказки (value === null) пропускаются. */
+/** First field with the name (and type, if given). Hints (value === null) are skipped. */
 export function cfgGet(nodes: CfgNode[], name: string): CfgNode | undefined {
   return nodes.find((n) => n.name === name && n.value !== null);
 }
@@ -136,14 +136,14 @@ export interface MetroEntity {
   staticData: string;
   id: number;
   parent: number;
-  /** Матрица 4×4 по строкам (вектор-строка × M, перенос в последней строке), как в файле. */
+  /** 4×4 matrix by rows (row vector × M, translation in the last row), as in the file. */
   pose: number[] | null;
-  /** Модель: «static\…», «dynamic\…» относительно content/meshes, без расширения. */
+  /** Model: "static\…", "dynamic\…" relative to content/meshes, without extension. */
   visual: string;
   fields: CfgNode[];
 }
 
-/** Объекты уровня (level.bin / level.add.bin). */
+/** Level objects (level.bin / level.add.bin). */
 export function metroEntities(cfg: MetroConfig): MetroEntity[] {
   const arr = cfgGet(cfg.root, 'entities');
   if (!arr || !Array.isArray(arr.value)) return [];
@@ -151,7 +151,7 @@ export function metroEntities(cfg: MetroConfig): MetroEntity[] {
   for (const e of arr.value as CfgNode[]) {
     if (e.type !== 'section' || !Array.isArray(e.value)) continue;
     const f = e.value as CfgNode[];
-    // первая матрица — att_offset (смещение от родителя), вторая (без имени) — положение объекта
+    // first matrix is att_offset (offset from the parent), the second (unnamed) is the object pose
     const mats = f.filter((x) => x.type === 'pose, matrix' && Array.isArray(x.value));
     const pose = (mats.find((x) => x.name !== 'att_offset') ?? null)?.value as number[] | null;
     out.push({

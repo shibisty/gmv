@@ -1,5 +1,5 @@
-// Сборка одного пакета @gmvjs/*: ES-модули по файлам (Vite, preserveModules; другие @gmvjs/* — внешние) и объявления типов (tsc).
-// Точки входа — из поля exports (условие «gmv-source»), шаблон «./*» — все файлы src. Запуск из папки пакета.
+// Building one @gmvjs/* package: per-file ES modules (Vite, preserveModules; other @gmvjs/* are external) and type declarations (tsc).
+// Entry points come from the exports field (the "gmv-source" condition), the "./*" pattern means all src files. Run from the package folder.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';

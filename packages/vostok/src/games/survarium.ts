@@ -1,4 +1,4 @@
-// Survarium (2015) — подпуть `@gmvjs/vostok/survarium`: пресет игры и движок только с ней.
+// Survarium (2015) — subpath `@gmvjs/vostok/survarium`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { vostokEngine } from '../index';
 

@@ -1,8 +1,8 @@
-// Уровень Metro 2033 (4A): maps/<уровень>/level + level.geom_pc. Устроен как скомпилированный уровень X-Ray:
-// level: 1 версия (16), 2 шейдеры (u16 число; «шейдер», «текстура», «материал», 4 байта флагов), 3 визуалы, 8 секторы;
-// визуал: 0x15 — [формат, начало и число вершин, начало и число индексов], 1 — заголовок (u16 версия, u16 шейдер, AABB, сфера);
-// level.geom_pc: 9 — вершины (32 байта: позиция, нормаль/касательная/бинормаль D3DCOLOR, UV × 1024 и лайтмап в short), 10 — индексы u16.
-// Система координат — как у X-Ray: левосторонняя, Y вверх, внешняя нормаль = (b − a) × (c − a) (сверено с нормалями вершин).
+// Metro 2033 level (4A): maps/<level>/level + level.geom_pc. Structured like a compiled X-Ray level:
+// level: 1 version (16), 2 shaders (u16 count; "shader", "texture", "material", 4 bytes of flags), 3 visuals, 8 sectors;
+// visual: 0x15 = [format, first vertex and count, first index and count], 1 = header (u16 version, u16 shader, AABB, sphere);
+// level.geom_pc: 9 = vertices (32 bytes: position, normal/tangent/binormal D3DCOLOR, UV × 1024 and lightmap UV as short), 10 = u16 indices.
+// Coordinate system as in X-Ray: left-handed, Y up, outward normal = (b − a) × (c − a) (checked against vertex normals).
 import { boundsOf } from '@gmvjs/core/geometry';
 import { decodeDDS } from '@gmvjs/core/images/dds';
 import type { LoadContext } from '@gmvjs/core/plugin';
@@ -57,7 +57,7 @@ export function metroLevelModel(level: Uint8Array, geom: Uint8Array, name: strin
       const nx = (V.getUint8(o + 14) / 255) * 2 - 1, ny = (V.getUint8(o + 13) / 255) * 2 - 1, nz = (V.getUint8(o + 12) / 255) * 2 - 1, l = Math.hypot(nx, ny, nz) || 1;
       gr.nor.push(nx / l, ny / l, nz / l);
       gr.uv.push(V.getInt16(o + 24, true) / 1024, V.getInt16(o + 26, true) / 1024);
-      // UV карты освещения: s16 / 32768 по всей карте level.lmap_pc
+      // lightmap UV: s16 / 32768 across the whole level.lmap_pc
       gr.uv2.push(V.getInt16(o + 28, true) / 32768, V.getInt16(o + 30, true) / 32768);
     }
     for (let i = 0; i < icnt; i++) gr.idx.push(base + I.getUint16((ioff + i) * 2, true));
@@ -86,7 +86,7 @@ export async function loadMetroLevel(main: VFile, ctx: LoadContext): Promise<Mod
   if (!geom) throw new Error('Рядом с level нет level.geom_pc');
   const dir = (main.path ?? '').split('/').slice(-2, -1)[0] ?? main.name;
   const model = metroLevelModel(new Uint8Array(await main.arrayBuffer()), new Uint8Array(geom), dir);
-  // карта освещения: 4096 × 4096, 1 байт (яркость); занята верхняя часть — UV уровня указывают в неё
+  // lightmap: 4096 × 4096, 1 byte (brightness); the upper part is used, level UVs point into it
   const lm = await ctx.sibling('level.lmap_pc');
   if (lm && lm.byteLength === 4096 * 4096) {
     model.lightmap = { width: 4096, height: 4096, data: new Uint8Array(lm), scale: 2.5 };
@@ -114,8 +114,8 @@ export async function loadMetroLevel(main: VFile, ctx: LoadContext): Promise<Mod
 }
 
 /**
- * Текстура 4A по имени («metal\\metal_list_drez»): куски textures/<имя>.2048/.1024/.512 -> DDS.
- * Для показа декодируется только кусок 512 (с mip-уровнями); полный DDS (для экспорта) собирается при чтении файла.
+ * 4A texture by name ("metal\\metal_list_drez"): pieces textures/<name>.2048/.1024/.512 -> DDS.
+ * Only the 512 piece (with mip levels) is decoded for display; the full DDS (for export) is assembled when the file is read.
  */
 export async function resolveMetroTexture(name: string, lib: TextureLibrary): Promise<TextureSource | null> {
   if (!name) return null;
@@ -138,9 +138,9 @@ export async function resolveMetroTexture(name: string, lib: TextureLibrary): Pr
 }
 
 /**
- * Карты по «<текстура>_bump» (Metro 2033): DXT5, альфа — высота, зелёный — сила блика, красный и синий пусты.
- * Нормали в касательном пространстве считаются из высоты (центральные разности с переносом по краям, Y как в DirectX);
- * поверхность PBR: R — AO 1, G — шероховатость (1 − 0.7 × блик), B — металл 0, A — блик.
+ * Maps from "<texture>_bump" (Metro 2033): DXT5, alpha = height, green = specular strength, red and blue are empty.
+ * Tangent-space normals are computed from height (central differences, wrapping at edges, Y as in DirectX);
+ * PBR surface: R = AO 1, G = roughness (1 − 0.7 × specular), B = metal 0, A = specular.
  */
 export async function resolveMetroMaps(texture: string, lib: TextureLibrary): Promise<EngineMaps | null> {
   if (!texture) return null;
@@ -148,12 +148,12 @@ export async function resolveMetroMaps(texture: string, lib: TextureLibrary): Pr
   return src?.decoded?.rgba ? metroBumpMaps(src.decoded) : null;
 }
 
-/** Нормали и поверхность из декодированной «_bump» (альфа — высота, зелёный — блик). */
+/** Normals and surface from a decoded "_bump" (alpha = height, green = specular). */
 export function metroBumpMaps(img: DecodedImage): EngineMaps | null {
   if (!img.rgba) return null;
   const { width: w, height: h, rgba: px } = img, n = w * h;
   const nor = new Uint8Array(n * 4), surf = new Uint8Array(n * 4);
-  // сила рельефа: перепад высоты 0..1 на 1/64 ширины текстуры даёт наклон ~45°
+  // relief strength: a height step of 0..1 over 1/64 of the texture width gives a ~45° slope
   const k = w / 64, H = (x: number, y: number) => px[(((y + h) % h) * w + ((x + w) % w)) * 4 + 3]! / 255;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const dx = (H(x + 1, y) - H(x - 1, y)) * 0.5 * k, dy = (H(x, y + 1) - H(x, y - 1)) * 0.5 * k, l = Math.hypot(dx, dy, 1), o = (y * w + x) * 4;

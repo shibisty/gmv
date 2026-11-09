@@ -1,18 +1,20 @@
 # @gmvjs/lithtech — LithTech Jupiter EX
 
-LithTech Jupiter EX (F.E.A.R. Online): архивы LTAR `.arch01`, модели `.mdl` + `.mesh`, текстуры `.tex`, материалы из базы `Loki.gamedb`, анимации `.anim`, уровни `.wld`.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+LithTech Jupiter EX (F.E.A.R. Online): LTAR `.arch01` archives, `.mdl` + `.mesh` models, `.tex` textures, materials from the `Loki.gamedb` database, `.anim` animations, `.wld` levels.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/lithtech
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { lithtechEngine } from '@gmvjs/lithtech';
 const session = new ViewerSession(createRegistry([lithtechEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,36 +32,40 @@ import fear_online from '@gmvjs/lithtech/fear-online';
 const session = new ViewerSession(createRegistry([fear_online.engine]), fear_online.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/lithtech/fear-online` | `fear-online` | F.E.A.R. Online (2014) | 🟡 бета | — |
+| `@gmvjs/lithtech/fear-online` | `fear-online` | F.E.A.R. Online (2014) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `lithtech-mdl` | LithTech: модель (.mdl + .mesh, F.E.A.R. Online) | `.mdl`, `.mesh` + анимации `.mdl` | 🟡 бета |
-| `lithtech-world` | LithTech: уровень (.wld + .wldclnt + .wldmsh, F.E.A.R. Online) | `.wld` | 🟡 бета |
+| `lithtech-mdl` | LithTech: model (.mdl + .mesh, F.E.A.R. Online) | `.mdl`, `.mesh` + `.mdl` animations | 🟡 beta |
+| `lithtech-world` | LithTech: level (.wld + .wldclnt + .wldmsh, F.E.A.R. Online) | `.wld` | 🟡 beta |
 
-## Архивы
+## Archives
 
-- `lithtech-ltar` — LithTech: архив LTAR (.arch00, .arch01) (`.arch01`, `.arch00`)
+- `lithtech-ltar` — LithTech: LTAR archive (.arch00, .arch01) (`.arch01`, `.arch00`)
 
-## Текстуры
+## Textures
 
 - `lithtech-tex` — `.tex`
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Подвижные объекты уровня (WorldModel)
-- Свет, лайтмапы, BSP/физика `.wld`
+- Movable level objects (WorldModel)
+- Lights, lightmaps, `.wld` BSP/physics
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

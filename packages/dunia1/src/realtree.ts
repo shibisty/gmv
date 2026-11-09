@@ -1,14 +1,14 @@
-// Деревья и кусты RealTree (Far Cry 2): в архиве — по хешу пути, имени нет; внутри — путь «…\Realtrees\RT_*.rta».
-// Файл: u32 размер, u32 размер Havok-части, u32 136 (начало данных), 0, 0, u32 размер данных; с 24 — путь; с 136 — дамп
-// памяти редактора (указатели — адреса; база — наименьший указатель − 0x360), после данных — список материалов (.mlm,
-// читаются как .xbm: кора «RealtreeTrunk» и листва), затем — Havok (коллизия).
-// Заголовок в 0x118: u32, u32, f32, u32 уровней ветвей, u32 узлов, ptr узлов, ptr, u32 ветвей, ptr, ptr параметров,
-// u32 карточек листвы, ptr карточек.
-// Узел (76 байт; поля со смещением 52 от начала записи): позиция f32×3, u32 — узлов до конца ветви (у начала ветви
-// больше, чем у предыдущего узла — так ветви делятся), f32 масштаб уровня (ствол 1 или 2, ветви 0.5).
-// Карточка листвы (92 байта): f32 размер с 16, нормаль с 20, касательная с 32, ось полукарточки с 68 (её длина = размер).
-// Сетку дерева игра строит сама по параметрам ветвей — здесь приближение: ветви — трубки по узлам, листва — карточки
-// шаблонов у концов ветвей.
+// RealTree trees and bushes (Far Cry 2): stored in the archive by path hash, no name; inside is the path "…\Realtrees\RT_*.rta".
+// File: u32 size, u32 Havok part size, u32 136 (data start), 0, 0, u32 data size; from 24 the path; from 136 a dump
+// of editor memory (pointers are addresses; the base is the smallest pointer − 0x360), after the data a list of materials (.mlm,
+// read as .xbm: "RealtreeTrunk" bark and foliage), then Havok (collision).
+// Header at 0x118: u32, u32, f32, u32 branch levels, u32 nodes, ptr nodes, ptr, u32 branches, ptr, ptr parameters,
+// u32 foliage cards, ptr cards.
+// Node (76 bytes; fields at offset 52 from the record start): position f32×3, u32 = nodes to the branch end (at a branch start
+// it is larger than at the previous node; that is how branches split), f32 level scale (trunk 1 or 2, branches 0.5).
+// Foliage card (92 bytes): f32 size at 16, normal at 20, tangent at 32, half-card axis at 68 (its length = size).
+// The game builds the tree mesh itself from branch parameters; here is an approximation: branches as tubes along the nodes, foliage as
+// template cards at the branch ends.
 import type { Mesh } from '@gmvjs/core/types';
 
 export interface RealTree { path: string; branches: Array<{ pts: number[][]; tips: number[]; scale: number }>; cards: Array<{ n: number[]; a: number[] }>; materials: string[]; height: number }
@@ -27,7 +27,7 @@ export function parseRealTree(u: Uint8Array): RealTree {
   let e = u.indexOf(0, 24); if (e < 0 || e > 136) e = 136;
   const path = new TextDecoder('latin1').decode(u.subarray(24, e));
   const dataEnd = Math.min(u.length, 136 + dl);
-  // база указателей: наименьший указатель-адрес в данных − 0x360 (первая структура после заголовка)
+  // pointer base: the smallest address pointer in the data − 0x360 (the first structure after the header)
   let minPtr = Infinity;
   const hdr = Array.from({ length: 12 }, (_, i) => dv.getUint32(0x118 + i * 4, true));
   for (const i of [5, 6, 8, 9, 11]) if (hdr[i]! > 0x10000) minPtr = Math.min(minPtr, hdr[i]!);
@@ -55,21 +55,21 @@ export function parseRealTree(u: Uint8Array): RealTree {
     if (![...n, ...a].every(Number.isFinite) || Math.hypot(...a) > 50) continue;
     if (Math.hypot(...a) > 1e-3) cards.push({ n, a });
   }
-  // материалы: строки «…\.mlm» после данных
+  // materials: "…\.mlm" strings after the data
   const materials: string[] = [];
   const tail = new TextDecoder('latin1').decode(u.subarray(dataEnd, Math.min(u.length, dataEnd + 4096)));
   for (const m of tail.matchAll(/graphics\\[\w\\ .-]+?\.mlm/gi)) materials.push(m[0]);
   return { path, branches: branches.filter((b) => b.pts.length >= 2), cards, materials, height };
 }
 
-/** Масштаб карточек листвы и показатель сужения ветвей (подобраны на глаз по кустам и фикусу). */
+/** Foliage card scale and branch taper exponent (eyeballed on bushes and a ficus). */
 const LEAF_SCALE = 0.7, TAPER = 1.1;
 
 const sub = (a: number[], b: number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
 const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
 const norm = (a: number[]) => { const l = Math.hypot(a[0]!, a[1]!, a[2]!) || 1; return [a[0]! / l, a[1]! / l, a[2]! / l]; };
 
-/** Приближённая сетка: ветви — трубки (sides граней), листва — карточки у концов ветвей; bark/leaf — пути материалов .xbm. */
+/** Approximate mesh: branches as tubes (`sides` faces), foliage as cards at branch ends; bark/leaf are .xbm material paths. */
 export function realTreeMeshes(t: RealTree, bark: { material?: string; texture: string; normal?: string }, leaf: { material?: string; texture: string; normal?: string }, sides = 4): Mesh[] {
   const R0 = Math.max(0.02, t.height * 0.025);
   const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = [];
@@ -98,14 +98,14 @@ export function realTreeMeshes(t: RealTree, bark: { material?: string; texture: 
     bone: new Float32Array(0), weight: new Float32Array(0), indices: p.length / 3 > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), skinned: false, ...(alpha ? { alphaTest: true } : {}),
   });
   if (I.length) out.push(mk('RealTree · ветви (приближённо)', bark, P, N, U, I, false));
-  // листва: у конца каждой ветви (кроме ствола) и у её середины — карточка шаблона (по кругу)
+  // foliage: a template card at the end of every branch (except the trunk) and at its middle (in a circle)
   if (t.cards.length) {
     const LP: number[] = [], LN: number[] = [], LU: number[] = [], LI: number[] = [];
     let k = 0;
     t.branches.forEach((b, bi) => {
       if (bi === 0 && t.branches.length > 1) return;
       for (const at of [b.pts.length - 1, Math.floor(b.pts.length / 2)]) {
-        // карточка сужена (шаблон — полуразмер облака листвы, у концов ветвей оно меньше)
+        // the card is narrowed (the template is half the foliage cloud size, which is smaller at branch ends)
         const c = b.pts[at]!, card = t.cards[k++ % t.cards.length]!, A = card.a.map((v) => v * LEAF_SCALE), n = norm(card.n), B = cross(n, A);
         const v0 = LP.length / 3;
         for (const [sa, sb, u, v] of [[-1, -1, 0, 1], [1, -1, 1, 1], [1, 1, 1, 0], [-1, 1, 0, 0]] as const) {

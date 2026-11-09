@@ -1,4 +1,4 @@
-// ZIP (pk3/pk4 id Tech, .pak CryEngine, .zip): читается центральный каталог, данные — по требованию (store / deflate).
+// ZIP (id Tech pk3/pk4, CryEngine .pak, .zip): the central directory is read, data on demand (store / deflate).
 import { normPath } from '../binary';
 import { inflateRaw } from '../codecs/zlib';
 import type { Archive, ArchiveEntry, BlobFile } from '../types';

@@ -4,7 +4,7 @@ import { convertNif, hasSkin, parseSkin, parseHeader } from '../src/nif';
 import { bspline, parseSequences } from '../src/kf';
 import { skeletonNif, skinnedNif, turnKf } from '@gmvjs/test-utils/nif';
 
-/** Вершины меша в текущей позе скелета. */
+/** Mesh vertices in the current skeleton pose. */
 function posed(m: Model, mi = 0): number[][] {
   const me = m.meshes[mi]!, sk = m.skeleton!, out: number[][] = [];
   for (let v = 0; v < me.vertexCount; v++) {
@@ -30,7 +30,7 @@ describe('Gamebryo NIF: скининг и анимации', () => {
     expect(skin.weights.map((l) => l.length)).toEqual([4, 4]);
     const m = convertNif(buf);
     expect(m.meshes).toHaveLength(1);
-    expect(Array.from(m.meshes[0]!.weight.slice(8, 10))).toEqual([0.5, 0.5]); // вершина 2 — на стыке
+    expect(Array.from(m.meshes[0]!.weight.slice(8, 10))).toEqual([0.5, 0.5]); // vertex 2 is at the joint
     m.skeleton!.pose(null, 0, false);
     close(posed(m), [[-1, 0, 0], [1, 0, 0], [-1, 0, 10], [1, 0, 10], [-1, 0, 20], [1, 0, 20]]);
     expect(m.bounds.max[2]).toBeCloseTo(20);
@@ -50,7 +50,7 @@ describe('Gamebryo NIF: скининг и анимации', () => {
     expect(mo!.duration).toBe(2);
     expect(mo!.chan.size).toBe(2);
     m.skeleton!.pose(mo!, 2, false);
-    // Bip01 сдвинут по X на 5; Spine повёрнут на 90° вокруг Z: верхние вершины (x = ±1) уходят в y = ±1
+    // Bip01 moved along X by 5; Spine rotated 90° about Z: the top vertices (x = ±1) go to y = ±1
     const p = posed(m);
     expect(p[0]![0]).toBeCloseTo(4, 3);
     expect(p[4]![0]).toBeCloseTo(5, 3);
@@ -78,6 +78,6 @@ describe('Gamebryo NIF: скининг и анимации', () => {
     expect(bspline((i) => pts[i]!, 5, 1, 0)[0]).toBeCloseTo(0);
     expect(bspline((i) => pts[i]!, 5, 1, 1)[0]).toBeCloseTo(9);
     expect(bspline(() => 4, 6, 1, 0.37)[0]).toBeCloseTo(4);
-    expect(bspline((i) => i, 2, 1, 0.5)[0]).toBeCloseTo(0.5); // меньше 4 точек — линейно
+    expect(bspline((i) => i, 2, 1, 0.5)[0]).toBeCloseTo(0.5); // fewer than 4 points: linear
   });
 });

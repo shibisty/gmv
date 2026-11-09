@@ -1,4 +1,4 @@
-// Мост через assimp (WASM): glTF, FBX, OBJ, Collada и ещё ~25 форматов. Используется и как «мост» для экспортов из утилит движков.
+// Bridge through assimp (WASM): glTF, FBX, OBJ, Collada and ~25 more formats. Also used as a "bridge" for exports from engine tools.
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 

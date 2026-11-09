@@ -1,4 +1,4 @@
-// Quake III Arena — MD3 — подпуть `@gmvjs/idtech3/quake3`: пресет игры и движок только с ней.
+// Quake III Arena — MD3 — subpath `@gmvjs/idtech3/quake3`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { idtech3Engine } from '../index';
 

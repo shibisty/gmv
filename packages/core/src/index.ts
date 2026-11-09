@@ -1,5 +1,5 @@
-// gmv — ядро просмотрщика игровых моделей: типы, реестр плагинов, автоопределение, архивы, кодеки, сессия.
-// Движки — отдельные пакеты: `import { xrayV1Engine } from '@gmvjs/xray-v1'`, одна игра — `@gmvjs/xray-v1/cop`, все — `@gmvjs/all`.
+// gmv: core of the game model viewer — types, plugin registry, format detection, archives, codecs, session.
+// Engines are separate packages: `import { xrayV1Engine } from '@gmvjs/xray-v1'`, one game: `@gmvjs/xray-v1/cop`, all: `@gmvjs/all`.
 export * from './types';
 export * from './plugin';
 export { setLocale, getLocale, tr, presetText, engineTitle, exporterText, type Locale } from './i18n';
@@ -31,7 +31,7 @@ import { Registry } from './registry';
 import { coreEngine } from './builtin';
 import type { EnginePlugin } from './plugin';
 
-/** Реестр с встроенным ядром и переданными движками. */
+/** Registry with the built-in core and the given engines. */
 export function createRegistry(engines: readonly EnginePlugin[] = []): Registry {
   return new Registry([coreEngine, ...engines.filter((e) => e.id !== 'core')]);
 }

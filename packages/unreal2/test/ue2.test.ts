@@ -1,5 +1,5 @@
-// Unreal Engine 2 (Lineage II): расшифровка, таблицы пакета, текстура RGBA8 с хвостом материала Lineage (лиц. ≥ 16),
-// Shader → базовая текстура, StaticMesh из другого пакета с материалом по импорту.
+// Unreal Engine 2 (Lineage II): decryption, package tables, an RGBA8 texture with the Lineage material tail (licensee ≥ 16),
+// Shader → base texture, a StaticMesh from another package with a material via import.
 import { describe, expect, it } from 'vitest';
 import { decodeL2, l2Version, UPackage } from '../src/ue2pkg';
 import { openUe2Package, unpackRgba } from '../src/ue2archive';
@@ -10,14 +10,14 @@ const blob = (u: Uint8Array, name: string) => Object.assign(new Blob([u.slice().
 
 function texPackage(): Uint8Array {
   const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'Texture', 'Shader', 'Format', 'USize', 'VSize', 'Diffuse', 'TwoSided', 'Wall', 'Wall_m', 'Walls'];
-  // импорт классов: Engine (пакет), Texture и Shader из Engine
+  // class imports: Engine (package), Texture and Shader from Engine
   const imports: Array<[string, string, number, string]> = [['Core', 'Package', 0, 'Engine'], ['Core', 'Class', -1, 'Texture'], ['Core', 'Class', -1, 'Shader'], ['Core', 'Class', -1, 'Package']];
   return makeUe2Package(names, imports, [
     { cls: -4, name: 'Walls', body: (ni) => new W().idx(ni('None')).u },
     { cls: -2, name: 'Wall', outer: 1, body: (ni) => {
       const w = props(ni, [['Format', 1, 5], ['USize', 2, 2], ['VSize', 2, 2]]);
-      w.i32(0); // Lineage II: поле после свойств материала
-      w.idx(1).i32(0).idx(16).bytes([0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 128]).i32(2).i32(2).u8(1).u8(1); // мип BGRA
+      w.i32(0); // Lineage II: a field after the material properties
+      w.idx(1).i32(0).idx(16).bytes([0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 128]).i32(2).i32(2).u8(1).u8(1); // BGRA mip
       return w.u;
     } },
     { cls: -3, name: 'Wall_m', outer: 1, body: (ni) => props(ni, [['Diffuse', 5, 2], ['TwoSided', 3, true]]).i32(0).u },
@@ -31,7 +31,7 @@ function meshPackage(): Uint8Array {
     const mats = new W().idx(1); mats.bytes(props(ni, [['Material', 5, -5]]).u);
     const w = props(ni, [['Materials', 9, mats.u]]);
     w.bytes(new Uint8Array(25 + 16));
-    w.idx(1).i32(0).u16(0).u16(0).u16(2).u16(1).u16(1); // секция: 1 треугольник с индекса 0
+    w.idx(1).i32(0).u16(0).u16(0).u16(2).u16(1).u16(1); // section: 1 triangle from index 0
     w.bytes(new Uint8Array(25));
     w.idx(3); for (const p of [[0, 0, 0], [100, 0, 0], [0, 100, 0]]) { for (const c of p) w.f32(c); w.f32(0).f32(0).f32(1); } w.i32(0);
     w.idx(0).i32(0).idx(0).i32(0);
@@ -78,7 +78,7 @@ describe('Unreal Engine 2: карта (.unr)', () => {
   it('TerrainInfo с кадром состояния: высоты G16 из другого пакета, слой с текстурой; StaticMeshActor с поворотом и масштабом', async () => {
     const { vec3, rot3 } = await import('@gmvjs/test-utils/ue2');
     const { loadUe2Map, actorMatrix } = await import('../src/ue2map');
-    // пакет высот: Height.1_1, G16 2×2, все высоты 32768 + 256 (одна «ступень» TerrainScale.Z)
+    // height package: Height.1_1, G16 2×2, all heights 32768 + 256 (one TerrainScale.Z "step")
     const hn = ['None', 'Core', 'Engine', 'Package', 'Class', 'Texture', 'Format', 'USize', 'VSize', 'Height', '1_1'];
     const hpkg = makeUe2Package(hn, [['Core', 'Package', 0, 'Engine'], ['Core', 'Class', -1, 'Texture'], ['Core', 'Class', -1, 'Package']], [
       { cls: -3, name: 'Height', body: (ni) => new W().idx(ni('None')).u },
@@ -94,14 +94,14 @@ describe('Unreal Engine 2: карта (.unr)', () => {
     ];
     const map = makeUe2Package(mn, imports, [
       { cls: -2, name: 'Terrain0', flags: 0x02070001, body: (ni) => {
-        const w = new W().idx(0).idx(0).i32(-1).i32(-1).i32(0); // кадр состояния (Node = 0 — без смещения)
+        const w = new W().idx(0).idx(0).i32(-1).i32(-1).i32(0); // state frame (Node = 0, no offset)
         const layer = props(ni, [['Texture', 5, -9], ['UScale', 4, 1], ['VScale', 4, 1]]).u;
         w.bytes(props(ni, [['TerrainMap', 5, -6], ['TerrainScale', 10, { struct: 'Vector', data: vec3(100, 100, 256) }], ['Location', 10, { struct: 'Vector', data: vec3(0, 0, 0) }], ['Layers', 10, { struct: 'TerrainLayer', data: layer }]]).u);
         return w.u;
       } },
       { cls: -3, name: 'Actor0', body: (ni) => props(ni, [['StaticMesh', 5, -11], ['Location', 10, { struct: 'Vector', data: vec3(1000, 2000, 300) }], ['Rotation', 10, { struct: 'Rotator', data: rot3(0, 16384, 0) }], ['DrawScale', 4, 2]]).u },
     ]);
-    // имена StaticMesh в таблице карты
+    // StaticMesh names in the map's table
     expect(mn).toContain('StaticMesh');
     await openUe2Package(blob(l2Encrypt(hpkg, 121, 0x22), 'T_1_1.utx'));
     await openUe2Package(blob(l2Encrypt(texPackage(), 121, 0x91), 'L2Tex.utx'));
@@ -113,7 +113,7 @@ describe('Unreal Engine 2: карта (.unr)', () => {
     expect(Array.from(terrain.pos).map((v) => Math.round(v * 100) / 100 + 0)).toEqual([-1, 1, 2.56, 0, 1, 2.56, -1, 0, 2.56, 0, 0, 2.56]);
     expect(terrain.image?.width).toBe(2);
     const obj = m.meshes.find((x) => x.name.startsWith('объекты'))!;
-    // треугольник (0,0,0) (100,0,0) (0,100,0) uu: поворот на 90° (Yaw 16384), масштаб 2, сдвиг (1000, 2000, 300) → отражение Y, метры
+    // triangle (0,0,0) (100,0,0) (0,100,0) uu: a 90° rotation (Yaw 16384), scale 2, offset (1000, 2000, 300) → Y mirrored, metres
     expect(Array.from(obj.pos).map((v) => Math.round(v * 100) / 100 + 0)).toEqual([10, -20, 3, 10, -22, 3, 8, -20, 3]);
     expect(m.instances?.placements).toHaveLength(1);
     expect(actorMatrix([0, 0, 0], [0, 0, 0], [1, 1, 1]).map((v) => v + 0)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);

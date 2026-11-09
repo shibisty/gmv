@@ -1,24 +1,24 @@
-// Быстрый разбор Collada (.dae) без DOM: только статическая геометрия, узлы с матрицами, материалы и текстуры.
-// Нужен там, где assimp слишком медленный (BeamNG: dae на 80+ МБ) или где нужна выборка узлов по имени.
-// Скин и анимации Collada по-прежнему читает мост assimp.
+// Fast Collada (.dae) parsing without a DOM: static geometry only, nodes with matrices, materials and textures.
+// Needed where assimp is too slow (BeamNG: 80+ MB dae files) or where nodes must be picked by name.
+// Collada skins and animations are still read by the assimp bridge.
 import { computeNormals, makeIndices } from '@gmvjs/core/geometry';
 import { identity, mulCol, transpose } from '@gmvjs/core/math';
 import type { Mesh } from '@gmvjs/core/types';
 
 export interface ColladaMesh extends Mesh {
-  /** Имя узла сцены (name, иначе id). */
+  /** Scene node name (name, otherwise id). */
   nodeName: string;
-  /** Мировая матрица узла (column-major); вершины уже переведены в мировые координаты. */
+  /** Node world matrix (column-major); vertices are already transformed to world coordinates. */
   world: Float64Array;
 }
 export interface ColladaScene {
   upAxis: 'Y_UP' | 'Z_UP' | 'X_UP';
   meshes: ColladaMesh[];
-  /** Все имена узлов с геометрией. */
+  /** All node names that have geometry. */
   nodeNames: string[];
 }
 export interface ColladaOptions {
-  /** Брать только узлы с этими именами (регистр не важен). */
+  /** Take only nodes with these names (case-insensitive). */
   nodes?: ReadonlySet<string>;
 }
 
@@ -32,7 +32,7 @@ const nums = (s: string): number[] => {
   return out;
 };
 
-/** Найти парный закрывающий тег с учётом вложенности одноимённых тегов. */
+/** Find the matching closing tag, taking nesting of same-named tags into account. */
 function closeOf(xml: string, name: string, from: number): number {
   const open = new RegExp(`<${name}[\\s>/]|</${name}>`, 'g');
   open.lastIndex = from;
@@ -48,7 +48,7 @@ function closeOf(xml: string, name: string, from: number): number {
   return xml.length;
 }
 
-/** Все элементы <name ...>…</name> внутри [a, b) верхнего уровня. */
+/** All top-level <name ...>…</name> elements inside [a, b). */
 function elements(xml: string, name: string, a = 0, b = xml.length): Array<{ tag: string; body: string; start: number }> {
   const out: Array<{ tag: string; body: string; start: number }> = [], re = new RegExp(`<${name}[\\s>/]`, 'g');
   re.lastIndex = a;
@@ -86,7 +86,7 @@ function readGeometry(body: string): { sources: Map<string, Source>; vertices: M
         semantic: attr(i.tag, 'semantic') ?? '', source: (attr(i.tag, 'source') ?? '').replace(/^#/, ''), offset: +(attr(i.tag, 'offset') ?? 0), set: +(attr(i.tag, 'set') ?? 0),
       }));
       const vc = kind === 'polylist' ? first(t.body, 'vcount') : undefined;
-      // <polygons> — по одному <p> на многоугольник
+      // <polygons>: one <p> per polygon
       const ps = elements(t.body, 'p');
       const p: number[] = [], vcount: number[] | null = kind === 'triangles' ? null : [];
       const stride = Math.max(...inputs.map((i) => i.offset)) + 1;
@@ -99,7 +99,7 @@ function readGeometry(body: string): { sources: Map<string, Source>; vertices: M
 }
 
 function nodeMatrix(body: string): Float64Array {
-  // учитываем только собственные трансформации узла (до первого вложенного <node>)
+  // only the node's own transforms count (up to the first nested <node>)
   const own = body.slice(0, (() => { const i = body.search(/<node[\s>]/); return i < 0 ? body.length : i; })());
   let m = identity();
   const re = /<(matrix|translate|rotate|scale)[^>]*>([^<]*)<\/\1>/g;
@@ -125,7 +125,7 @@ function nodeMatrix(body: string): Float64Array {
 
 export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScene {
   const upAxis = ((/<up_axis>\s*(\w+)\s*<\/up_axis>/.exec(xml)?.[1] ?? 'Y_UP') as ColladaScene['upAxis']);
-  // материалы -> имя и текстура (material -> effect -> sampler/surface -> image)
+  // materials -> name and texture (material -> effect -> sampler/surface -> image)
   const images = new Map<string, string>();
   const libImg = first(xml, 'library_images');
   if (libImg) for (const im of elements(libImg.body, 'image')) {
@@ -138,7 +138,7 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
     const diffuse = first(fx.body, 'diffuse') ?? first(fx.body, 'emission');
     const tex = diffuse ? /<texture\s[^>]*texture="([^"]*)"/.exec(diffuse.body)?.[1] : undefined;
     if (!tex) continue;
-    // texture -> newparam sampler -> surface -> image (Collada 1.4) или сразу image
+    // texture -> newparam sampler -> surface -> image (Collada 1.4) or image directly
     let img = tex;
     const samp = new RegExp(`<newparam sid="${tex}">[\\s\\S]*?<source>([^<]*)</source>`).exec(fx.body)?.[1];
     if (samp) img = new RegExp(`<newparam sid="${samp}">[\\s\\S]*?<init_from>([^<]*)</init_from>`).exec(fx.body)?.[1] ?? img;
@@ -150,7 +150,7 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
     const fx = (/<instance_effect url="#([^"]*)"/.exec(m.body)?.[1]) ?? '';
     materials.set(attr(m.tag, 'id') ?? '', { name: attr(m.tag, 'name') ?? attr(m.tag, 'id') ?? '', texture: effectTex.get(fx) ?? '' });
   }
-  // геометрия: индекс положения <geometry id> в тексте; читаем лениво, только нужные
+  // geometry: position index of <geometry id> in the text; read lazily, only what is needed
   const geomAt = new Map<string, { tag: string; body: string }>();
   const libGeo = first(xml, 'library_geometries');
   if (libGeo) for (const g of elements(libGeo.body, 'geometry')) geomAt.set(attr(g.tag, 'id') ?? '', g);
@@ -160,7 +160,7 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
   const walk = (body: string, parent: Float64Array) => {
     for (const n of elements(body, 'node')) {
       const name = attr(n.tag, 'name') ?? attr(n.tag, 'id') ?? '', world = mulCol(parent, nodeMatrix(n.body));
-      const take = !want || want.has(name.toLowerCase()); // только узлы с этим именем (дочерние — отдельные детали)
+      const take = !want || want.has(name.toLowerCase()); // only nodes with this name (children are separate parts)
       const own = n.body.slice(0, (() => { const i = n.body.search(/<node[\s>]/); return i < 0 ? n.body.length : i; })());
       for (const ig of elements(own, 'instance_geometry')) {
         nodeNames.push(name);
@@ -181,7 +181,7 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
 
 function buildMeshes(geo: ReturnType<typeof readGeometry>, nodeName: string, world: Float64Array, mat: (sym: string) => { name: string; texture: string }): ColladaMesh[] {
   const out: ColladaMesh[] = [];
-  const nm = mulCol(world, identity()); // нормали: без масштаба-сдвига достаточно верхней 3×3
+  const nm = mulCol(world, identity()); // normals: without scale/shear the upper 3×3 is enough
   for (const pr of geo.prims) {
     const vin = pr.inputs.find((i) => i.semantic === 'VERTEX'), nin = pr.inputs.find((i) => i.semantic === 'NORMAL');
     const tin = pr.inputs.filter((i) => i.semantic === 'TEXCOORD').sort((a, b) => a.set - b.set)[0];
@@ -189,7 +189,7 @@ function buildMeshes(geo: ReturnType<typeof readGeometry>, nodeName: string, wor
     const posSrc = geo.sources.get(geo.vertices.get(vin.source) ?? vin.source), norSrc = nin && geo.sources.get(nin.source), uvSrc = tin && geo.sources.get(tin.source);
     if (!posSrc) continue;
     const stride = Math.max(...pr.inputs.map((i) => i.offset)) + 1;
-    // многоугольники -> треугольники веером
+    // polygons -> triangles as a fan
     const corners: number[] = [];
     if (!pr.vcount) for (let i = 0; i < pr.p.length / stride; i++) corners.push(i);
     else {

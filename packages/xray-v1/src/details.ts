@@ -1,11 +1,11 @@
-// Трава и мелкие детали X-Ray: модели .dm и карта level.details (ТЧ, ЧН, ЗП).
-// .dm: шейдер, текстура (строки), u32 флаги, f32 мин./макс. масштаб, u32 вершин, u32 индексов, вершины {f32 x,y,z,u,v}, индексы u16.
-// level.details — чанки: 0 заголовок (u32 версия 3, объектов, offs_x, offs_z, size_x, size_z), 1 модели (вложенные чанки .dm),
-// 2 ячейки 2×2 м по 16 байт: u32 y_base:12 (×0.2 − 200 м), y_height:8 (×0.1 м), id0:6, id1:6; u32 id2:6, id3:6, свет…;
-// 4×u16 плотности (по 4 бита на угол ячейки). Ячейка (x, z) лежит в мире с ((x − offs_x)·2, (z − offs_z)·2).
-// Расстановку игра считает сама при показе (CDetailManager::cache_Decompress): сетка точек с дрожанием, выбор модели
-// по интерполированной плотности с упорядоченным дизерингом, высота — луч вниз по коллизии уровня (level.cform),
-// поворот вокруг Y и масштаб — случайные. Здесь тот же порядок; при большом числе треугольников трава прореживается.
+// X-Ray grass and small details: .dm models and the level.details map (SoC, CS, CoP).
+// .dm: shader, texture (strings), u32 flags, f32 min/max scale, u32 vertices, u32 indices, vertices {f32 x,y,z,u,v}, u16 indices.
+// level.details is chunks: 0 header (u32 version 3, objects, offs_x, offs_z, size_x, size_z), 1 models (nested .dm chunks),
+// 2 cells of 2×2 m, 16 bytes each: u32 y_base:12 (×0.2 − 200 m), y_height:8 (×0.1 m), id0:6, id1:6; u32 id2:6, id3:6, light…;
+// 4×u16 densities (4 bits per cell corner). Cell (x, z) lies in the world at ((x − offs_x)·2, (z − offs_z)·2).
+// The game computes placement itself at display time (CDetailManager::cache_Decompress): a jittered point grid, model choice
+// by interpolated density with ordered dithering, height by a ray down onto the level collision (level.cform),
+// rotation about Y and scale are random. The same order is used here; with too many triangles the grass is thinned.
 import type { Mesh } from '@gmvjs/core/types';
 
 export interface DetailModel { shader: string; texture: string; flags: number; minScale: number; maxScale: number; pos: Float32Array; uv: Float32Array; indices: Uint16Array }
@@ -38,7 +38,7 @@ export function parseDM(u: Uint8Array): DetailModel {
   return { shader, texture, flags, minScale, maxScale, pos, uv, indices };
 }
 
-/** Меш модели .dm (нормали вверх — как освещается трава). */
+/** .dm model mesh (normals up, as grass is lit). */
 export function dmMesh(m: DetailModel, name: string): Mesh {
   const n = m.pos.length / 3, nor = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) nor[i * 3 + 1] = 1;
@@ -57,7 +57,7 @@ export function parseDetails(u: Uint8Array): DetailsMap {
   return { version, offsX, offsZ, sizeX, sizeZ, models, slots: dvOf(sl) };
 }
 
-/** Коллизия уровня (level.cform): u32 версия 4, вершин, треугольников, рамка (6×f32); вершины f32×3; треугольники {u32×3, u32 материал}. */
+/** Level collision (level.cform): u32 version 4, vertices, triangles, box (6×f32); vertices f32×3; triangles {u32×3, u32 material}. */
 export interface CForm { verts: Float32Array; tris: Uint32Array }
 export function parseCForm(u: Uint8Array): CForm {
   const d = dvOf(u), ver = d.getUint32(0, true), nv = d.getUint32(4, true), nt = d.getUint32(8, true);
@@ -68,7 +68,7 @@ export function parseCForm(u: Uint8Array): CForm {
   return { verts, tris };
 }
 
-/** CRandom движка (как rand() MSVC). */
+/** The engine's CRandom (like MSVC rand()). */
 class CRandom {
   constructor(private s: number) {}
   next() { this.s = (Math.imul(this.s, 214013) + 2531011) >>> 0; return (this.s >>> 16) & 0x7fff; }
@@ -77,26 +77,26 @@ class CRandom {
   randFs(r: number) { return this.randF(-r, r); }
 }
 
-/** Упорядоченный дизеринг 16×16 (матрица Байера, пороги 0..255). */
+/** 16×16 ordered dithering (a Bayer matrix, thresholds 0..255). */
 const DITHER = (() => {
   let m = [[0]];
   for (let n = 1; n < 16; n *= 2) m = Array.from({ length: n * 2 }, (_, y) => Array.from({ length: n * 2 }, (_, x) => 4 * m[y % n]![x % n]! + [[0, 2], [3, 1]][+(y >= n)]![+(x >= n)]!));
   return Uint8Array.from(m.flat());
 })();
 export const DETAIL_TRI_BUDGET = 1_500_000;
-/** Плотность травы по умолчанию (r__detail_density): шаг сетки точек в метрах. */
+/** Default grass density (r__detail_density): the point grid step in metres. */
 const DENSITY = 0.3, SLOT = 2;
 
 export interface DetailsResult { meshes: Mesh[]; items: number; candidates: number; keep: number }
 
 /**
- * Расстановка деталей по карте и коллизии; budget — предел треугольников (лишнее прореживается равномерно).
- * Координаты — как у геометрии уровня (левосторонние, Y вверх).
+ * Detail placement from the map and collision; budget is the triangle limit (the excess is thinned uniformly).
+ * Coordinates are as for the level geometry (left-handed, Y up).
  */
 export function buildDetails(map: DetailsMap, cf: CForm, budget = DETAIL_TRI_BUDGET): DetailsResult {
   const { sizeX, sizeZ, offsX, offsZ, slots, models } = map, nObj = models.length;
   const dSize = Math.ceil(SLOT / DENSITY), jitter = DENSITY / 1.7;
-  // непустые ячейки и их высоты
+  // non-empty cells and their heights
   const slotOk = new Uint8Array(sizeX * sizeZ), yLo = new Float32Array(sizeX * sizeZ), yHi = new Float32Array(sizeX * sizeZ);
   for (let i = 0; i < sizeX * sizeZ; i++) {
     const a = slots.getUint32(i * 16, true), b = slots.getUint32(i * 16 + 4, true);
@@ -106,7 +106,7 @@ export function buildDetails(map: DetailsMap, cf: CForm, budget = DETAIL_TRI_BUD
     if (!any) continue;
     slotOk[i] = 1; yLo[i] = (a & 0xfff) * 0.2 - 200; yHi[i] = yLo[i]! + ((a >>> 12) & 0xff) * 0.1;
   }
-  // треугольники коллизии по ячейкам (только непустые)
+  // collision triangles per cell (non-empty cells only)
   const { verts: V, tris: T } = cf, nt = T.length / 3;
   const cnt = new Uint32Array(sizeX * sizeZ + 1);
   const forCells = (t: number, f: (cell: number) => void) => {
@@ -124,7 +124,7 @@ export function buildDetails(map: DetailsMap, cf: CForm, budget = DETAIL_TRI_BUD
   const fill = cnt.slice(0, sizeX * sizeZ), list = new Uint32Array(cnt[sizeX * sizeZ]!);
   for (let t = 0; t < nt; t++) forCells(t, (cell) => { list[fill[cell]!++] = t; });
 
-  // проход по ячейкам: kind 0 — подсчёт треугольников, 1 — постановка
+  // pass over cells: kind 0 = counting triangles, 1 = placement
   const triOf = models.map((m) => m.indices.length / 3);
   const alpha = new Float32Array(16), ids = new Int32Array(4), sel: number[] = [];
   const walk = (emit: (obj: number, x: number, y: number, z: number, scale: number, yaw: number, cell: number) => void, needY: boolean) => {
@@ -154,7 +154,7 @@ export function buildDetails(map: DetailsMap, cf: CForm, budget = DETAIL_TRI_BUD
         if (needY) {
           for (let i = cnt[cell]!; i < cnt[cell + 1]!; i++) {
             const t = list[i]!, A = T[t * 3]! * 3, B = T[t * 3 + 1]! * 3, C = T[t * 3 + 2]! * 3;
-            // вертикальный луч: барицентрические координаты в плоскости XZ
+            // a vertical ray: barycentric coordinates in the XZ plane
             const ax = V[A]!, az = V[A + 2]!, e1x = V[B]! - ax, e1z = V[B + 2]! - az, e2x = V[C]! - ax, e2z = V[C + 2]! - az;
             const det = e1x * e2z - e2x * e1z;
             if (Math.abs(det) < 1e-9) continue;
@@ -182,7 +182,7 @@ export function buildDetails(map: DetailsMap, cf: CForm, budget = DETAIL_TRI_BUD
     if (base + m.pos.length / 3 > 4_000_000) return;
     for (let i = 0; i < m.pos.length; i += 3) {
       const vx = m.pos[i]! * s, vy = m.pos[i + 1]! * s, vz = m.pos[i + 2]! * s;
-      p.push(x + vx * c + vz * sn, y + vy, z - vx * sn + vz * c); // поворот вокруг Y (как Fmatrix::rotateY)
+      p.push(x + vx * c + vz * sn, y + vy, z - vx * sn + vz * c); // rotation about Y (like Fmatrix::rotateY)
     }
     for (let i = 0; i < m.uv.length; i++) U[obj]!.push(m.uv[i]!);
     for (let i = 0; i < m.indices.length; i++) I[obj]!.push(base + m.indices[i]!);

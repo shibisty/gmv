@@ -1,11 +1,11 @@
-// VPK v1/v2 (Source 1, Source 2): каталог *_dir.vpk + части *_000.vpk (или всё в одном файле).
+// VPK v1/v2 (Source 1, Source 2): the *_dir.vpk directory + *_000.vpk parts (or everything in one file).
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface VpkEntry extends ArchiveEntry { crc: number; preloadOff: number; preload: number; archive: number; offset: number; length: number }
 
-/** Имя части VPK: [база, 'dir' | номер] или null. */
+/** VPK part name: [base, 'dir' | number] or null. */
 export function vpkPart(name: string): [string, string] | null {
   const m = /^(.*)_(dir|\d{3})\.vpk$/i.exec(name);
   return m ? [m[1]!.toLowerCase(), m[2]!.toLowerCase()] : null;

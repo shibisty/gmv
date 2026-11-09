@@ -1,4 +1,4 @@
-// Синтетические пакеты Unreal Engine 2 (Lineage II): таблицы имён/импорта/экспорта, свойства с тегами, шифрование Ver111/121.
+// Synthetic Unreal Engine 2 packages (Lineage II): name/import/export tables, tagged properties, Ver111/121 encryption.
 
 export class W {
   b: number[] = [];
@@ -21,7 +21,7 @@ export class W {
 
 export interface PkgObj { cls: number; name: string; outer?: number; flags?: number; body: (names: (s: string) => number) => Uint8Array }
 
-/** Пакет: names — все имена (None обязательно), imports — [пакет класса, класс, outer, имя], exports — объекты. */
+/** Package: names = all names (None is required), imports = [class package, class, outer, name], exports = objects. */
 export function makeUe2Package(names: string[], imports: Array<[string, string, number, string]>, exports: PkgObj[], ver = 123, lic = 16): Uint8Array {
   const ni = (s: string) => { const i = names.indexOf(s); if (i < 0) throw new Error('нет имени ' + s); return i; };
   const bodies = exports.map((e) => e.body(ni));
@@ -43,7 +43,7 @@ export function makeUe2Package(names: string[], imports: Array<[string, string, 
   return u;
 }
 
-/** Шифрование Lineage II: заголовок UTF-16 «Lineage2VerNNN» + XOR (Ver111 — 0xAC, Ver121 — key). */
+/** Lineage II encryption: a UTF-16 "Lineage2VerNNN" header + XOR (Ver111 = 0xAC, Ver121 = key). */
 export function l2Encrypt(u: Uint8Array, ver: 111 | 121 = 111, key = 0x5a): Uint8Array {
   const tag = `Lineage2Ver${ver}`, out = new Uint8Array(28 + u.length), k = ver === 111 ? 0xac : key;
   for (let i = 0; i < tag.length; i++) out[i * 2] = tag.charCodeAt(i);
@@ -51,7 +51,7 @@ export function l2Encrypt(u: Uint8Array, ver: 111 | 121 = 111, key = 0x5a): Uint
   return out;
 }
 
-/** Свойства: [имя, тип, значение] (2 int, 3 bool, 5 object, 9 array — байты как есть), затем None. */
+/** Properties: [name, type, value] (2 int, 3 bool, 5 object, 9 array as raw bytes), then None. */
 export function props(ni: (s: string) => number, list: Array<[string, number, number | boolean | Uint8Array | { struct: string; data: Uint8Array; index?: number }]>): W {
   const w = new W();
   for (const [n, t, v] of list) {

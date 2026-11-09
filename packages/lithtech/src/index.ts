@@ -1,5 +1,5 @@
-// LithTech Jupiter EX (F.E.A.R. Online): архивы LTAR (.arch00/.arch01), модели .mdl + .mesh, уровни .wld + .wldclnt + .wldmsh, префабы .inst, текстуры .tex, материалы .mat,
-// база игры .gamedb (материалы моделей).
+// LithTech Jupiter EX (F.E.A.R. Online): LTAR archives (.arch00/.arch01), .mdl + .mesh models, .wld + .wldclnt + .wldmsh levels, .inst prefabs, .tex textures, .mat materials,
+// the .gamedb game database (model materials).
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 

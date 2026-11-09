@@ -1,5 +1,5 @@
-// Сборка машины BeamNG.drive по конфигурации .pc: дерево слотов jbeam -> выбранные детали -> flexbody-меши из .dae.
-// Положение мешей: pos/rot/scale flexbody + nodeOffset слота (смещение узлов детали; X зеркалится по стороне меша).
+// Assembling a BeamNG.drive vehicle from a .pc configuration: the jbeam slot tree -> chosen parts -> flexbody meshes from .dae.
+// Mesh placement: flexbody pos/rot/scale + the slot's nodeOffset (part node offset; X is mirrored by the mesh side).
 import { decodeText } from '@gmvjs/core/binary';
 import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
@@ -15,7 +15,7 @@ interface Slot { type: string; def: string; opts: Obj | null }
 interface Chosen { part: JPart; offsets: Obj[] }
 export interface Flexbody { mesh: string; part: string; opts: Obj | null; offsets: Obj[] }
 
-/** Строки таблицы jbeam: первая — заголовок, словари между строками — модификаторы (пропускаем). */
+/** jbeam table rows: the first is the header, dictionaries between rows are modifiers (skipped). */
 function rows(v: JValue | undefined): JValue[][] {
   if (!Array.isArray(v)) return [];
   return v.slice(1).filter((r): r is JValue[] => Array.isArray(r));
@@ -33,7 +33,7 @@ export function slotsOf(part: JPart): Slot[] {
   return out;
 }
 
-/** Все детали из jbeam-файлов архивов (папка vehicles/ мода и, если открыта, игры). */
+/** All parts from jbeam files in the archives (the mod's vehicles/ folder and, if open, the game's). */
 export async function collectParts(archives: readonly Archive[]): Promise<Map<string, JPart>> {
   const parts = new Map<string, JPart>();
   for (const a of archives)
@@ -49,7 +49,7 @@ export async function collectParts(archives: readonly Archive[]): Promise<Map<st
 
 export interface Assembly { chosen: Chosen[]; flexbodies: Flexbody[]; missing: string[]; substituted: string[]; vars: Vars }
 
-/** Обход дерева слотов от главной детали. pcParts: slotType -> имя детали ("" — пусто). */
+/** Walk the slot tree from the main part. pcParts: slotType -> part name ("" = empty). */
 export function assemble(parts: Map<string, JPart>, mainPart: string, pcParts: Record<string, string>, pcVars: Record<string, JValue> = {}): Assembly {
   const chosen: Chosen[] = [], missing: string[] = [], substituted: string[] = [], seen = new Set<string>();
   const bySlot = new Map<string, string[]>();
@@ -63,8 +63,8 @@ export function assemble(parts: Map<string, JPart>, mainPart: string, pcParts: R
     for (const s of slotsOf(part)) {
       const pick = Object.prototype.hasOwnProperty.call(pcParts, s.type) ? pcParts[s.type]! : s.def;
       const off = s.opts && isObj(s.opts.nodeOffset) ? [...offsets, s.opts.nodeOffset as Obj] : offsets;
-      // деталь из .pc не найдена (общая деталь игры) — берём деталь слота по умолчанию из мода
-      // а если и её нет — первую деталь мода с тем же slotType (колёса, шины из общих файлов игры)
+      // the part from .pc is not found (a shared game part): take the slot's default part from the mod
+      // and if that is missing too, the mod's first part with the same slotType (wheels, tires from shared game files)
       if (pick && !parts.has(pick)) {
         const alt = parts.has(s.def) ? s.def : bySlot.get(s.type)?.[0];
         if (alt) { substituted.push(`${pick} → ${alt}`); visit(alt, off); continue; }
@@ -73,7 +73,7 @@ export function assemble(parts: Map<string, JPart>, mainPart: string, pcParts: R
     }
   };
   visit(mainPart, []);
-  // переменные: значения по умолчанию из выбранных деталей, затем из .pc
+  // variables: defaults from the chosen parts, then from .pc
   const vars: Vars = new Map();
   for (const c of chosen) {
     const tbl = c.part.data.variables;
@@ -94,15 +94,15 @@ export function assemble(parts: Map<string, JPart>, mainPart: string, pcParts: R
 const vec = (o: JValue | undefined, vars: Vars, def: number): [number, number, number] =>
   isObj(o) ? [evalNumber(o.x, vars, def), evalNumber(o.y, vars, def), evalNumber(o.z, vars, def)] : [def, def, def];
 
-/** Поворот в градусах: сначала X, затем Y, затем Z. */
+/** Rotation in degrees: X first, then Y, then Z. */
 function rotMat([rx, ry, rz]: number[]): number[] {
   const [a, b, c] = [rx!, ry!, rz!].map((d) => (d * Math.PI) / 180) as [number, number, number];
   const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c);
-  // Rz·Ry·Rx, строки
+  // Rz·Ry·Rx, rows
   return [cc * cb, cc * sb * sa - sc * ca, cc * sb * ca + sc * sa, sc * cb, sc * sb * sa + cc * ca, sc * sb * ca - cc * sa, -sb, cb * sa, cb * ca];
 }
 
-/** Копия меша с преобразованием flexbody и смещением узлов. */
+/** Copy of a mesh with the flexbody transform and node offset applied. */
 export function placeMesh(src: ColladaMesh, fb: Flexbody, vars: Vars): Mesh {
   const o = fb.opts, pos = vec(o?.pos, vars, 0), rot = vec(o?.rot, vars, 0), scl = vec(o?.scale, vars, 1), R = rotMat(rot);
   const n = src.vertexCount, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
@@ -114,8 +114,8 @@ export function placeMesh(src: ColladaMesh, fb: Flexbody, vars: Vars): Mesh {
     const a = src.nor[v * 3]!, b = src.nor[v * 3 + 1]!, c = src.nor[v * 3 + 2]!;
     N[v * 3] = R[0]! * a + R[1]! * b + R[2]! * c; N[v * 3 + 1] = R[3]! * a + R[4]! * b + R[5]! * c; N[v * 3 + 2] = R[6]! * a + R[7]! * b + R[8]! * c;
   }
-  // nodeOffset слотов: X — наружу по стороне вершины (узлы смещаются на x·sign(x узла)), Y/Z — как есть.
-  // Меш ступиц часто один на обе стороны, поэтому знак берётся по каждой вершине.
+  // slot nodeOffset: X points outward by the vertex side (nodes move by x·sign(node x)), Y/Z as is.
+  // A hub mesh often serves both sides, so the sign is taken per vertex.
   let ox = 0, oy = 0, oz = 0;
   for (const off of fb.offsets) { const [x, y, z] = vec(off, vars, 0); ox += x; oy += y; oz += z; }
   if (ox || oy || oz) for (let v = 0; v < n; v++) { const x = P[v * 3]!; P[v * 3] = x + Math.sign(x) * ox; P[v * 3 + 1] += oy; P[v * 3 + 2] += oz; }
@@ -138,12 +138,12 @@ export async function loadVehicle(main: VFile, ctx: LoadContext): Promise<Model>
   const asm = assemble(parts, mainPart, pc.parts, pc.vars ?? {});
   const wanted = new Set(asm.flexbodies.map((f) => f.mesh.toLowerCase()));
 
-  // меши: .dae из тех же архивов, где встречаются нужные имена узлов
+  // meshes: .dae files from the same archives where the needed node names occur
   const byName = new Map<string, ColladaMesh[]>();
   const daes: Array<[Archive, ArchiveEntry]> = [];
   for (const a of archives) for (const e of a.entries) if (e.path.endsWith('.dae')) daes.push([a, e]);
   const vehDir = `/vehicles/${model.toLowerCase()}/`;
-  daes.sort((x, y) => +y[1].path.includes(vehDir) - +x[1].path.includes(vehDir)); // сначала папка машины
+  daes.sort((x, y) => +y[1].path.includes(vehDir) - +x[1].path.includes(vehDir)); // the vehicle folder first
   for (const [a, e] of daes) {
     if ([...wanted].every((w) => byName.has(w))) break;
     const xml = decodeText(await a.read(e)), low = xml.toLowerCase();
@@ -163,7 +163,7 @@ export async function loadVehicle(main: VFile, ctx: LoadContext): Promise<Model>
     if (!src) { noMesh.add(fb.mesh); continue; }
     for (const m of src) {
       const pm = placeMesh(m, fb, asm.vars), mt = mats.get((m.material ?? '').toLowerCase());
-      // без карты цвета: множитель материала, иначе цвет покраски из .pc
+      // without a color map: the material multiplier, otherwise the paint color from .pc
       if (mt?.normal) pm.normalMap = mt.normal;
       if (mt?.surface) pm.surface = mt.surface;
       if (mt?.color) pm.texture = mt.color;
@@ -183,8 +183,8 @@ export async function loadVehicle(main: VFile, ctx: LoadContext): Promise<Model>
     meta: { beamng: { model, parts: asm.chosen.map((c) => c.part.name) } } };
 }
 
-// ---------- материалы (*.materials.json, materials.cs) ----------
-/** color — карта цвета (пусто, если только цвет-множитель или заглушка generic_*); factor — baseColorFactor слоя 0. */
+// ---------- materials (*.materials.json, materials.cs) ----------
+/** color = the color map (empty if only a color multiplier or a generic_* placeholder); factor = baseColorFactor of layer 0. */
 export interface MaterialTex { color: string; factor?: number[]; normal?: string; surface?: SurfaceInfo }
 const PLACEHOLDER = /(^|\/)(null|generic_[a-z]*|white)(\.[a-z]+)*\.(dds|png|jpe?g|tga)$/i;
 const putMat = (out: Map<string, MaterialTex>, names: Array<string | undefined>, t: MaterialTex) => {
@@ -214,14 +214,14 @@ export function readMaterialsJson(text: string, out: Map<string, MaterialTex>): 
     putMat(out, [key, typeof v.mapTo === 'string' ? v.mapTo : '', typeof v.name === 'string' ? v.name : ''], { color, factor, ...(normal ? { normal } : {}), ...(surface ? { surface } : {}) });
   }
 }
-/** PBR стадии материала BeamNG (v1.5): отдельные одноканальные карты и множители. */
+/** PBR of a BeamNG material stage (v1.5): separate single-channel maps and multipliers. */
 function pbrOf(s: Obj): SurfaceInfo | undefined {
   const map = (k: string) => (typeof s[k] === 'string' && s[k] && !/null\./i.test(s[k] as string) ? { map: s[k] as string, channel: 0 as const } : undefined);
   const num = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : undefined);
   const out: SurfaceInfo = { roughness: map('roughnessMap'), metallic: map('metallicMap'), ao: map('ambientOcclusionMap'), roughnessFactor: num('roughnessFactor'), metallicFactor: num('metallicFactor'), source: 'BeamNG' };
   return out.roughness || out.metallic || out.ao || out.roughnessFactor !== undefined || out.metallicFactor !== undefined ? out : undefined;
 }
-/** Старый формат TorqueScript: singleton Material(name) { mapTo = "x"; diffuseMap[0] = "…"; } */
+/** The old TorqueScript format: singleton Material(name) { mapTo = "x"; diffuseMap[0] = "…"; } */
 export function readMaterialsCs(text: string, out: Map<string, MaterialTex>): void {
   const re = /(?:singleton|new)\s+Material\s*\(\s*([\w.]+)\s*\)\s*\{([\s\S]*?)\n\s*\};?/g;
   let m: RegExpExecArray | null;
@@ -241,7 +241,7 @@ export function readMaterialsCs(text: string, out: Map<string, MaterialTex>): vo
   }
 }
 
-/** Все материалы из открытых архивов (json важнее cs: читаем json первым). */
+/** All materials from the open archives (json takes precedence over cs: json is read first). */
 export async function collectMaterials(archives: readonly Archive[]): Promise<Map<string, MaterialTex>> {
   const out = new Map<string, MaterialTex>();
   for (const pass of ['json', 'cs'] as const)

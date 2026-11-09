@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/iw",
-  "version": "0.1.0",
-  "description": "gmv: IW Engine (Call of Duty), через экспорт Cast",
+  "version": "0.1.1",
+  "description": "gmv: IW Engine (Call of Duty), via Cast export",
   "keywords": [
     "gmv",
     "iw-engine",
@@ -44,7 +44,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.1"
   },
   "publishConfig": {
     "access": "public"

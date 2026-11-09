@@ -1,24 +1,24 @@
-// Анимации Dunia (Far Cry 2) .mab — разобрано по файлам игры (заголовок и упаковка кватернионов — как в заметках
-// PY-DuniaAnimationExtractor для Far Cry 3; раскладка разделов Far Cry 2, маски костей и блоки ключей — по образцам).
-//   0x00: u8 0x4c (Far Cry 2), u8 0, u8 версия (2 — 15 ключей/с, 3 — 30), u8 0; u32 CRC; 8 байт.
-//   0x10: четыре маски костей по 160 бит (5 × u32): 0 — постоянный поворот, 1 — анимированный поворот,
-//         2 — постоянное смещение, 3 — анимированное смещение. Номер бита — номер кости в списке O2BM модели.
-//   0x84: f32 длительность (с); 0x88: 10 × u32 смещений разделов (от 0x10): 0 — смещение корня по ключам, 1 — поворот
-//         корня по ключам, 2 — постоянные повороты, 3 — повороты по ключам, 4 — постоянные смещения, 5 — смещения по ключам,
-//         дальше — события (PlaySound…) и прочее.
-//   Корень: u16 1, u16 ключей, u32; затем ключи (кватернион 6 байт / f32×3).
-//   Постоянные: u32 n, u32 0, n × (кватернион 6 байт / f32×3) — по костям маски в порядке битов.
-//   Смещения по ключам: u16 дорожек, u16 ключей, u32; по дорожке — все ключи f32×3.
-//   Повороты по ключам: u16 дорожек, u16 ключей, u32; u32 смещения блоков (по 8 ключей; последнее — конец);
-//     блок: первый ключ блока у всех дорожек (6 байт), по байту-маске на дорожку (бит k — есть ключ 8·b+1+k),
-//     выравнивание до 2, затем по дорожкам их ключи по маске. Пропущенные ключи — интерполяция.
-//   Кватернион 6 байт: три u16, компонента = (v & 0x7fff) · 4.315969e-5 − 0.7071068, четвёртая — из нормы;
-//     старшие биты первых двух слов — какая компонента пропущена (как «три меньших»).
+// Dunia (Far Cry 2) .mab animations, worked out from game files (header and quaternion packing as in the notes of
+// PY-DuniaAnimationExtractor for Far Cry 3; the Far Cry 2 section layout, bone masks and key blocks from samples).
+//   0x00: u8 0x4c (Far Cry 2), u8 0, u8 version (2 = 15 keys/s, 3 = 30), u8 0; u32 CRC; 8 bytes.
+//   0x10: four 160-bit bone masks (5 × u32): 0 = constant rotation, 1 = animated rotation,
+//         2 = constant translation, 3 = animated translation. The bit number is the bone number in the model's O2BM list.
+//   0x84: f32 duration (s); 0x88: 10 × u32 section offsets (from 0x10): 0 = keyed root translation, 1 = keyed root
+//         rotation, 2 = constant rotations, 3 = keyed rotations, 4 = constant translations, 5 = keyed translations,
+//         then events (PlaySound…) and the rest.
+//   Root: u16 1, u16 keys, u32; then keys (6-byte quaternion / f32×3).
+//   Constants: u32 n, u32 0, n × (6-byte quaternion / f32×3), for the mask's bones in bit order.
+//   Keyed translations: u16 tracks, u16 keys, u32; per track, all keys as f32×3.
+//   Keyed rotations: u16 tracks, u16 keys, u32; u32 block offsets (8 keys each; the last is the end);
+//     block: the block's first key for every track (6 bytes), a mask byte per track (bit k = key 8·b+1+k is present),
+//     alignment to 2, then each track's keys per its mask. Missing keys are interpolated.
+//   6-byte quaternion: three u16, component = (v & 0x7fff) · 4.315969e-5 − 0.7071068, the fourth comes from the norm;
+//     the top bits of the first two words tell which component was dropped (like "smallest three").
 import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 const K = 4.315969e-5, H = 0.7071068;
 
-/** Кватернион из 6 байт -> [w, x, y, z]. */
+/** Quaternion from 6 bytes -> [w, x, y, z]. */
 export function unpackQuat(a: number, b: number, c: number): number[] {
   const f1 = (a & 0x7fff) * K - H, f2 = (b & 0x7fff) * K - H, f3 = (c & 0x7fff) * K - H;
   const f4 = Math.sqrt(Math.max(0, 1 - f1 * f1 - f2 * f2 - f3 * f3));
@@ -59,14 +59,14 @@ export function parseMab(u: Uint8Array): MabAnim {
   if (!sec[3]) throw new Error('.mab: нет поворотов по ключам');
   const nb = dv.getUint16(sec[3], true), keys = dv.getUint16(sec[3] + 2, true);
   if (nb !== masks[1]!.length) throw new Error(`.mab: дорожек ${nb}, а в маске ${masks[1]!.length}`);
-  // ключей в секунду: по длительности (близкое к 15/30 — округляется), без неё — по версии (2 — 15, 3 — 30)
+  // keys per second: from the duration (close to 15/30 is rounded), without it from the version (2 = 15, 3 = 30)
   const raw = duration > 0 && keys > 1 ? (keys - 1) / duration : version >= 3 ? 30 : 15;
   const rate = [15, 30].find((r) => Math.abs(raw - r) < r * 0.02) ?? raw;
   const anim: MabAnim = { version, duration, rate, keys, rootRot: null, rootPos: null, constRot: new Map(), rotKeys: new Map(), constPos: new Map(), posKeys: new Map() };
-  // корень
+  // root
   if (sec[1]) { const n = dv.getUint16(sec[1] + 2, true); check(sec[1] + 8, n * 6); anim.rootRot = Array.from({ length: n }, (_, k) => q6(sec[1]! + 8 + k * 6)); }
   if (sec[0]) { const n = dv.getUint16(sec[0] + 2, true); check(sec[0] + 8, n * 12); anim.rootPos = Array.from({ length: n }, (_, k) => v3(sec[0]! + 8 + k * 12)); }
-  // постоянные
+  // constants
   if (sec[2]) { const n = dv.getUint32(sec[2], true); check(sec[2] + 8, n * 6); masks[0]!.slice(0, n).forEach((b, i) => anim.constRot.set(b, q6(sec[2]! + 8 + i * 6))); }
   if (sec[4]) { const n = dv.getUint32(sec[4], true); check(sec[4] + 8, n * 12); masks[2]!.slice(0, n).forEach((b, i) => anim.constPos.set(b, v3(sec[4]! + 8 + i * 12))); }
   if (sec[5]) {
@@ -74,8 +74,8 @@ export function parseMab(u: Uint8Array): MabAnim {
     check(sec[5] + 8, nt * nk * 12);
     masks[3]!.slice(0, nt).forEach((b, t) => anim.posKeys.set(b, Array.from({ length: nk }, (_, k) => v3(sec[5]! + 8 + (t * nk + k) * 12))));
   }
-  // повороты по ключам: блоки по 8
-  const nblk = nb ? Math.ceil(keys / 8) : 0; // без анимированных поворотов (только постоянные позы) блоков нет
+  // keyed rotations: blocks of 8
+  const nblk = nb ? Math.ceil(keys / 8) : 0; // without animated rotations (constant poses only) there are no blocks
   check(sec[3] + 8, (nblk + 1) * 4);
   const offs = Array.from({ length: nblk + 1 }, (_, i) => dv.getUint32(sec[3]! + 8 + i * 4, true));
   const tracks: Array<Array<number[] | null>> = Array.from({ length: nb }, () => new Array(keys).fill(null));
@@ -97,7 +97,7 @@ export function parseMab(u: Uint8Array): MabAnim {
     }
   }
   tracks.forEach((tr, t) => {
-    // пропуски: интерполяция между соседними ключами (последний — держится)
+    // gaps: interpolation between neighbouring keys (the last one is held)
     let last = -1;
     for (let k = 0; k < keys; k++) {
       if (!tr[k]) continue;
@@ -115,7 +115,7 @@ const qmul = (p: number[], q: number[]) => [
   p[0]! * q[2]! - p[1]! * q[3]! + p[2]! * q[0]! + p[3]! * q[1]!, p[0]! * q[3]! + p[1]! * q[2]! - p[2]! * q[1]! + p[3]! * q[0]!,
 ];
 
-/** Кватернион [w,x,y,z] поворотной части матрицы (column-major). */
+/** Quaternion [w,x,y,z] of a matrix's rotation part (column-major). */
 export function matQuat(m: ArrayLike<number>): number[] {
   const m00 = m[0]!, m11 = m[5]!, m22 = m[10]!, tr = m00 + m11 + m22;
   let q: number[];
@@ -128,8 +128,8 @@ export function matQuat(m: ArrayLike<number>): number[] {
 }
 
 /**
- * Анимация для узлов модели: bones[i] — узел для кости i (список O2BM). fix — для костей, чей родитель в модели не кость
- * (таз): матрица C = (мировая поза родителя)⁻¹ · T, переводящая позу кости из кадра анимации в пространство родителя-узла.
+ * Animation for model nodes: bones[i] is the node for bone i (O2BM list). fix: for bones whose parent in the model is not a bone
+ * (pelvis), the matrix C = (parent world pose)⁻¹ · T that maps the bone pose from the animation frame into the parent node's space.
  */
 export function buildMabMotion(name: string, a: MabAnim, bones: readonly number[], fix: ReadonlyMap<number, ArrayLike<number>> = new Map(),
   root?: { bone: number; rot: number[]; pos: number[] }): NodeMotion {
@@ -141,8 +141,8 @@ export function buildMabMotion(name: string, a: MabAnim, bones: readonly number[
   for (const [b, list] of a.rotKeys) { const c = get(b); if (c) c.rot = list.map((q, k) => [k, rotOf(b, q)]); }
   for (const [b, v] of a.constPos) { const c = get(b); if (c) c.pos = [[0, posOf(b, v)]]; }
   for (const [b, list] of a.posKeys) { const c = get(b); if (c) c.pos = list.map((p, k) => [k, posOf(b, p)]); }
-  // движение корня: D(k) = M(0)⁻¹ · M(k) (в осях первого ключа: персонаж стартует на месте и идёт «вперёд»),
-  // кость-корень скелета (таз) = D(k) · своя поза
+  // root motion: D(k) = M(0)⁻¹ · M(k) (in the axes of the first key: the character starts in place and walks "forward"),
+  // the skeleton's root bone (pelvis) = D(k) · its own pose
   const n = Math.max(a.rootPos?.length ?? 0, a.rootRot?.length ?? 0);
   if (root && n > 1 && bones[root.bone] !== undefined && bones[root.bone]! >= 0) {
     const r0 = a.rootRot?.[0] ?? [1, 0, 0, 0], p0 = a.rootPos?.[0] ?? [0, 0, 0], inv0 = conj(r0);
@@ -173,10 +173,10 @@ const conj = (q: number[]) => [q[0]!, -q[1]!, -q[2]!, -q[3]!];
 const qrot = (q: number[], v: number[]) => qmul(qmul(q, [0, v[0]!, v[1]!, v[2]!]), conj(q)).slice(1);
 
 /**
- * Скелет анимаций .skeleton («LKS\0» — SKL наоборот; u32 0x12, u32 хеш скелета, u32 7, u16 число костей, u16).
- * Запись: u32 хеш скелета, u32 7, кватернион xyzw, позиция f32×3, f32, u16 номер, u16 родитель (0xffff — корень),
- * u16 первый ребёнок, u16 следующий, флаги (у костей-«твистов» — ещё ведущая кость и доля), u32 хеш имени, u32 длина,
- * имя, 0, хвост. Номер кости в масках .mab — номер записи. Записи ищутся по метке «хеш скелета + 7».
+ * Animation skeleton .skeleton ("LKS\0", SKL backwards; u32 0x12, u32 skeleton hash, u32 7, u16 bone count, u16).
+ * Record: u32 skeleton hash, u32 7, quaternion xyzw, position f32×3, f32, u16 number, u16 parent (0xffff = root),
+ * u16 first child, u16 next, flags (twist bones also have a driver bone and a fraction), u32 name hash, u32 length,
+ * name, 0, tail. The bone number in .mab masks is the record number. Records are found by the "skeleton hash + 7" marker.
  */
 export interface DuniaSkelBone { name: string; parent: number; rot: number[]; pos: number[] }
 
@@ -191,7 +191,7 @@ export function parseSkeleton(u: Uint8Array): DuniaSkelBone[] {
     if (p + 58 > u.length) throw new Error('.skeleton: записей меньше, чем объявлено');
     const f = (k: number) => dv.getFloat32(p + 8 + k * 4, true);
     const parent = dv.getUint16(p + 42, true);
-    // имя: u32 длина, печатные символы (за ними — 0, у корня — флаги)
+    // name: u32 length, printable characters (followed by 0, flags for the root)
     let name = '';
     for (let o = p + 50; o + 4 < Math.min(u.length, p + 80); o++) {
       const len = dv.getUint32(o, true);

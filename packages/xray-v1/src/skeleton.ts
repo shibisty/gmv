@@ -1,4 +1,4 @@
-// Скелет X-Ray: углы bind-позы из IK-данных, анимации — квантованные кватернионы (row-vector матрицы, как в движке).
+// X-Ray skeleton: bind pose angles from IK data, animations as quantized quaternions (row-vector matrices, as in the engine).
 import type { Mesh, Motion, SkeletonRuntime } from '@gmvjs/core/types';
 import type { XrayMotion, XrayTrack } from './motion';
 import { FPS, type OgfBone } from './ogf';
@@ -6,7 +6,7 @@ import { FPS, type OgfBone } from './ogf';
 const Q = 1 / 32767;
 type M16 = Float32Array;
 
-function mulRow(a: M16, b: M16, o: M16): void { // строки-векторы: сначала a, затем b
+function mulRow(a: M16, b: M16, o: M16): void { // row vectors: a first, then b
   for (let r = 0; r < 4; r++)
     for (let c = 0; c < 4; c++)
       o[r * 4 + c] = a[r * 4]! * b[c]! + a[r * 4 + 1]! * b[4 + c]! + a[r * 4 + 2]! * b[8 + c]! + a[r * 4 + 3]! * b[12 + c]!;
@@ -17,8 +17,8 @@ function rigidInv(a: M16, o: M16): void {
   o[3] = o[7] = o[11] = 0; o[15] = 1;
 }
 function eulerLocal(rot: number[], pos: number[], o: M16, transpose: boolean): void {
-  // Fmatrix::setXYZi(x, y, z) = setHPB(−y, −x, −z): для вектора-строки сначала поворот вокруг Z, затем X, затем Y
-  // (крен, тангаж, курс). Проверено по скинингу ЗП: длины рёбер меша в анимациях сохраняются только при таком порядке.
+  // Fmatrix::setXYZi(x, y, z) = setHPB(−y, −x, −z): for a row vector, rotation about Z first, then X, then Y
+  // (roll, pitch, heading). Verified on CoP skinning: mesh edge lengths are preserved in animations only with this order.
   const cx = Math.cos(rot[0]!), sx = Math.sin(rot[0]!), cy = Math.cos(rot[1]!), sy = Math.sin(rot[1]!), cz = Math.cos(rot[2]!), sz = Math.sin(rot[2]!);
   const m = [cz * cy + sz * sx * sy, sz * cx, -cz * sy + sz * sx * cy, -sz * cy + cz * sx * sy, cz * cx, sz * sy + cz * sx * cy, cx * sy, -sx, cx * cy];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 4 + c] = transpose ? m[c * 3 + r]! : m[r * 3 + c]!;
@@ -84,10 +84,10 @@ export class XraySkeleton implements SkeletonRuntime {
     this.world.set(this.bindWorld);
   }
 
-  /** Матрица кости по углам setXYZi и позиции — в той же трактовке, что bind-поза (для анимаций SDK). */
+  /** Bone matrix from setXYZi angles and position, interpreted the same way as the bind pose (for SDK animations). */
   local(rot: number[], pos: number[], o: Float32Array): void { eulerLocal(rot, pos, o, this.transposeBind); }
 
-  /** Выбор варианта трактовки углов: вершины должны лежать рядом со своими костями. */
+  /** Choose the angle interpretation: vertices must lie near their bones. */
   static auto(bones: OgfBone[], meshes: readonly Mesh[]): XraySkeleton {
     const a = new XraySkeleton(bones, false);
     if (!a.n) return a;
@@ -117,7 +117,7 @@ export class XraySkeleton implements SkeletonRuntime {
   pose(motion: Motion | null, time: number, loop: boolean, invQ = false): void {
     if (!this.n) return;
     const m = motion && motion.kind === 'xray' ? motion : null;
-    // кадры основной анимации и слоёв (у каждого своя длина; слои всегда по кругу)
+    // frames of the main animation and of the layers (each has its own length; layers always loop)
     const frame = (x: XrayMotion, lp: boolean): [number, number, number] => {
       const F = x.frames;
       let fr = time * FPS;
@@ -137,13 +137,13 @@ export class XraySkeleton implements SkeletonRuntime {
     }
   }
 
-  /** Автоподбор знака кватерниона: у верного варианта длины рёбер меша почти не меняются. */
+  /** Automatic quaternion sign selection: with the right variant, mesh edge lengths barely change. */
   detectInvert(meshes: readonly Mesh[], motion: XrayMotion): boolean {
     const s0 = this.motionError(meshes, motion, false), s1 = this.motionError(meshes, motion, true);
     return s1 < s0 * 0.9;
   }
 
-  /** Искажение меша анимацией: средняя относительная ошибка длин рёбер на трёх кадрах (0 — рёбра не тянутся). */
+  /** Mesh distortion by an animation: the mean relative edge length error over three frames (0 = edges do not stretch). */
   motionError(meshes: readonly Mesh[], motion: XrayMotion, inv: boolean): number {
     const edges: Array<[Mesh, number, number]> = [];
     for (const m of meshes) {

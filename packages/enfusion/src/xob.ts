@@ -1,9 +1,9 @@
-// Модели Enfusion (.xob, «FORM»/«XOB9»): HEAD — строки, материалы (.emat), кости, описания LOD; LODS — данные LOD цепочками
-// LZ4 (блоки {u24 размер, u8 флаг: бит 7 — последний}, словарь — предыдущий вывод).
-// Секция LOD (один материал): индексы u16 ×3T, ещё раз те же треугольники по «касательным» вершинам, позиции float×3
-// (+ u32 индекс веса у скиннинга), нормали 11:11:10, цвета BGRA (флаг 0x20000000), UV snorm16 в границах набора,
-// касательные вершины {u32 вершина, по 8 байт на набор UV}, веса {4×u8 кость палитры, 3×f32}.
-// Раскладка — по открытому разбору arma-file-formats-rs (как справке), код свой. Оси: Y вверх, левая система → flipZ.
+// Enfusion models (.xob, "FORM"/"XOB9"): HEAD = strings, materials (.emat), bones, LOD descriptions; LODS = LOD data as
+// LZ4 chains (blocks {u24 size, u8 flag: bit 7 = last}, the dictionary is the previous output).
+// LOD section (one material): u16 indices ×3T, the same triangles again over "tangent" vertices, float×3 positions
+// (+ u32 weight index with skinning), 11:11:10 normals, BGRA colors (flag 0x20000000), snorm16 UVs within the set bounds,
+// tangent vertices {u32 vertex, 8 bytes per UV set}, weights {4×u8 palette bone, 3×f32}.
+// The layout follows the open analysis in arma-file-formats-rs (as a reference); the code is our own. Axes: Y up, left-handed → flipZ.
 import { boundsOf, skinnedBounds, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { NodeSkeleton } from '@gmvjs/core/skeleton';
 import type { NodeLayer, NodeMotion } from '@gmvjs/core/types';
@@ -16,14 +16,14 @@ import { loadEmat, type EnfMaterial } from './emat';
 export const XOB_SKINNED = 0x10000000, XOB_COLORS = 0x20000000;
 
 export interface XobSection {
-  /** Имя секции (объекта) из таблицы строк: младшие 16 бит первого поля (Basebody_Torso, Body_NoSkin, Barrel). */
+  /** Section (object) name from the string table: the low 16 bits of the first field (Basebody_Torso, Body_NoSkin, Barrel). */
   name: string;
   format: number; tris: number; verts: number; tverts: number; weights: number; material: number;
   uvSets: Array<{ u0: number; u1: number; v0: number; v1: number }>; palette: number[];
 }
 export interface XobLod { factor: number; offset: number; csize: number; size: number; sections: XobSection[] }
 export interface XobBone { name: string; t: [number, number, number]; q: [number, number, number, number]; next: number; child: number }
-export interface XobHead { /** радиус модели (из заголовка) */ radius: number; strings: string[]; materials: Array<{ name: string; path: string }>; bones: XobBone[]; lods: XobLod[] }
+export interface XobHead { /** model radius (from the header) */ radius: number; strings: string[]; materials: Array<{ name: string; path: string }>; bones: XobBone[]; lods: XobLod[] }
 
 const tag4 = (u: Uint8Array, p: number) => String.fromCharCode(u[p]!, u[p + 1]!, u[p + 2]!, u[p + 3]!);
 const be32 = (u: Uint8Array, p: number) => ((u[p]! << 24) | (u[p + 1]! << 16) | (u[p + 2]! << 8) | u[p + 3]!) >>> 0;
@@ -59,7 +59,7 @@ export function parseXobHead(u: Uint8Array, off: number): XobHead {
   p += nPoint * 12;
   const lods: XobLod[] = [];
   for (let l = 0; l < nLod; l++) {
-    // у немногих моделей перед описаниями LOD есть ещё несколько байт (неизвестное поле) — ищем метку рядом
+    // a few models have some extra bytes before the LOD descriptions (an unknown field): search for the marker nearby
     if (tag4(u, p) !== 'LZO4' && l === 0) { for (let k = 1; k <= 64; k++) if (tag4(u, p + k) === 'LZO4') { p += k; break; } }
     if (tag4(u, p) !== 'LZO4') throw new Error(`XOB: описание LOD ${l} не найдено`);
     const nSec = dv.getUint32(p + 4, true), factor = dv.getFloat32(p + 12, true), nBB = dv.getUint32(p + 16, true);
@@ -85,7 +85,7 @@ export function parseXobHead(u: Uint8Array, off: number): XobHead {
   return { radius: Number.isFinite(radius) && radius > 0 ? radius : 1, strings, materials, bones, lods };
 }
 
-/** Размер секции в распакованных данных LOD. */
+/** Section size in the unpacked LOD data. */
 export function sectionSize(s: XobSection): number {
   const sk = (s.format & XOB_SKINNED) !== 0, uv = s.uvSets.length;
   return s.tris * 12 + s.verts * ((sk ? 16 : 12) + 4 + (s.format & XOB_COLORS ? 4 : 0) + 4 * uv) + s.tverts * (4 + 8 * Math.max(1, uv)) + (sk ? s.weights * 16 : 0);
@@ -99,7 +99,7 @@ const unpackN = (v: number, out: Float32Array, o: number) => {
   out[o] = x; out[o + 1] = y; out[o + 2] = z;
 };
 
-/** Распаковать LOD и разобрать секции. */
+/** Unpack a LOD and parse its sections. */
 export function readXobLod(u: Uint8Array, lod: XobLod): XobGeometry[] {
   const data = new Uint8Array(lod.size);
   lz4Chain(u, lod.offset, data, 0x80);
@@ -110,7 +110,7 @@ export function readXobLod(u: Uint8Array, lod: XobLod): XobGeometry[] {
     const start = p, sk = (s.format & XOB_SKINNED) !== 0, nUv = s.uvSets.length, n = s.verts;
     const idx = new Uint16Array(s.tris * 3);
     for (let i = 0; i < idx.length; i++) idx[i] = dv.getUint16(p + i * 2, true);
-    p += s.tris * 12; // оба набора индексов
+    p += s.tris * 12; // both index sets
     const pos = new Float32Array(n * 3), wIdx = sk ? new Uint32Array(n) : null;
     for (let i = 0; i < n; i++) {
       pos[i * 3] = dv.getFloat32(p, true); pos[i * 3 + 1] = dv.getFloat32(p + 4, true); pos[i * 3 + 2] = dv.getFloat32(p + 8, true);
@@ -145,9 +145,9 @@ export function readXobLod(u: Uint8Array, lod: XobLod): XobGeometry[] {
   return out;
 }
 
-export interface XobMeshes { head: XobHead; meshes: Mesh[]; noTexture: string[]; lodCount: number; /** имена секций, по мешам */ sections: string[] }
+export interface XobMeshes { head: XobHead; meshes: Mesh[]; noTexture: string[]; lodCount: number; /** section names, per mesh */ sections: string[] }
 
-/** Меши старшего LOD с материалами. remap — замена материала по имени (MeshObject.Materials префаба). */
+/** Meshes of the top LOD with materials. remap: material replacement by name (the prefab's MeshObject.Materials). */
 export async function xobMeshes(u: Uint8Array, ctx: LoadContext, remap?: Map<string, string>, lodIndex = 0): Promise<XobMeshes> {
   const ch = xobChunks(u), head = ch.get('HEAD');
   if (!head) throw new Error('XOB: нет чанка HEAD');
@@ -176,9 +176,9 @@ export async function xobMeshes(u: Uint8Array, ctx: LoadContext, remap?: Map<str
     if (mat?.normal) mesh.normalImage = mat.normal;
     if (mat?.surface) mesh.surface = mat.surface;
     if (mat?.alphaTest) mesh.alphaTest = true;
-    // служебные материалы и наклейки без текстуры закрыли бы поверхность сплошным цветом
+    // service materials and decals without a texture would cover the surface with a solid color
     if (mat?.hidden || (!mat?.image && (/Decal/.test(mat?.cls ?? '') || /decal|graffiti/i.test(path ?? '')))) mesh.defaultHidden = true;
-    // ранения тела: «Basebody_Torso_wound» рядом с «Basebody_Torso» — показывается целая версия
+    // body wounds: "Basebody_Torso_wound" next to "Basebody_Torso"; the intact version is shown
     if (/_wound$/i.test(s.name) && secNames.has(s.name.toLowerCase().replace(/_wound$/, ''))) mesh.defaultHidden = true;
     meshes.push(mesh);
     sections.push(s.name);
@@ -192,7 +192,7 @@ export async function loadXob(main: VFile, ctx: LoadContext): Promise<Model> {
   const info: string[] = [];
   if (!meshes.some((m) => !m.defaultHidden)) for (const m of meshes) delete m.defaultHidden;
   const shown = meshes.filter((m) => !m.defaultHidden);
-  // скелет и анимации — у моделей со скинингом
+  // skeleton and animations for skinned models
   let skeleton: NodeSkeleton | null = null, motions: NodeMotion[] = [];
   if (h.bones.length && meshes.some((m) => m.skinned)) {
     try { skeleton = xobSkeleton(h); motions = listAnms(ctx, skeleton, main.path ?? ''); } catch (e) { info.push(`Скелет не построен: ${(e as Error).message}`); }
@@ -204,20 +204,20 @@ export async function loadXob(main: VFile, ctx: LoadContext): Promise<Model> {
 }
 
 /**
- * Анимации .anm для скелета (читаются при выборе). Имена в игре: p_* — анимации персонажа (лежат и в папках оружия,
- * техники, предметов), m_* / i_* — самого оружия / предмета (кости w_* / i_*), животные — anims/anm/animals/<вид>.
- * У людей (кости Hips/Spine1/Head): anims/anm/** кроме животных и w_/v_/m_/i_*, и p_*.anm из assets/**; у остального — .anm из папки
- * ассета (Assets/<раздел>/<вид>/<модель>/…) кроме p_*; у животных — ещё anims/anm/animals/**.
- * При загрузке проверяется, что кости анимации есть в скелете (иначе — ошибка вместо «разваленной» позы).
+ * .anm animations for the skeleton (read on selection). Names in the game: p_* are character animations (also found in weapon,
+ * vehicle and item folders), m_* / i_* belong to the weapon / item itself (w_* / i_* bones), animals use anims/anm/animals/<species>.
+ * For humans (Hips/Spine1/Head bones): anims/anm/** except animals and w_/v_/m_/i_*, plus p_*.anm from assets/**; for the rest, .anm from the
+ * asset folder (Assets/<section>/<kind>/<model>/…) except p_*; for animals also anims/anm/animals/**.
+ * On load the animation bones are checked against the skeleton (an error instead of a "fallen apart" pose).
  */
 export function anmFits(path: string, human: boolean, animal: boolean, prefix: string): boolean {
   const base = path.slice(path.lastIndexOf('/') + 1);
-  // *_ADD — аддитивные слои (дыхание, наклоны): сами по себе дают «разваленную» позу
+  // *_ADD are additive layers (breathing, leaning): on their own they give a "fallen apart" pose
   if (/_add\.anm$/i.test(base)) return false;
-  // *_offset — опорные точки IK движка в координатах модели, не анимации
+  // *_offset are the engine's IK reference points in model coordinates, not animations
   if (/_offset\.anm$/i.test(base)) return false;
   if (human) {
-    if (/^[wvmi]_/.test(base)) return false; // анимации оружия, техники, предметов, лежащие рядом с анимациями персонажа
+    if (/^[wvmi]_/.test(base)) return false; // weapon, vehicle and item animations lying next to the character animations
     if (path.startsWith('anims/anm/')) return !path.startsWith('anims/anm/animals/');
     return path.startsWith('assets/') && !path.startsWith('assets/animals/') && base.startsWith('p_');
   }
@@ -225,7 +225,7 @@ export function anmFits(path: string, human: boolean, animal: boolean, prefix: s
   return path.startsWith(prefix) && !base.startsWith('p_');
 }
 
-/** Доля костей анимации, найденных в скелете (служебные Scene_Root/EntityPosition/Collision/*_IK_Target не считаются). */
+/** Share of animation bones found in the skeleton (service Scene_Root/EntityPosition/Collision/*_IK_Target do not count). */
 export function anmCoverage(a: Anm, boneIndex: Map<string, number>): { hit: number; total: number } {
   let hit = 0, total = 0;
   for (const t of a.tracks) {
@@ -238,14 +238,14 @@ export function anmCoverage(a: Anm, boneIndex: Map<string, number>): { hit: numb
 }
 
 /**
- * Служебные позы IK («*_offset»: голова и кисть в координатах модели, 1,5 м над землёй) — не анимации:
- * у не корневой кости перенос намного длиннее её собственной кости.
+ * Service IK poses ("*_offset": head and hand in model coordinates, 1.5 m above the ground) are not animations:
+ * for a non-root bone the translation is much longer than the bone itself.
  */
 export function anmIsModelSpace(a: Anm, sk: NodeSkeleton, boneIndex: Map<string, number>): string | null {
   for (const t of a.tracks) {
     if (t.additive || !t.pos.length) continue;
     const n = t.name.toLowerCase(), i = boneIndex.get(n);
-    // служебные кости (опоры предметов, цели IK, камера, коллизия, корни) законно уходят далеко — смотрим только кожу
+    // service bones (item supports, IK targets, camera, collision, roots) legitimately go far away: only skin bones are checked
     if (i === undefined || /^(scene_root|entityposition|hips|root)$|prop|ik|target|camera|collision|weapon/.test(n)) continue;
     const node = sk.nodes[i]!, L = node.local, bind = Math.hypot(L[12]!, L[13]!, L[14]!), v = t.pos[0]![1];
     if (Math.hypot(v[0]!, v[1]!, v[2]!) > Math.max(0.5, bind * 4)) return t.name;
@@ -253,7 +253,7 @@ export function anmIsModelSpace(a: Anm, sk: NodeSkeleton, boneIndex: Map<string,
   return null;
 }
 
-/** Слои игрока: сетки прицеливания (aimspace), дыхание, аддитивные `_ADD`. */
+/** Player layers: aim grids (aimspace), breathing, additive `_ADD`. */
 const LAYER_RE = /aimspace|breath|_add\.anm$|\/layered\//i;
 
 export function listAnms(ctx: LoadContext, sk: NodeSkeleton, modelPath: string, grip?: string): NodeMotion[] {
@@ -263,14 +263,14 @@ export function listAnms(ctx: LoadContext, sk: NodeSkeleton, modelPath: string, 
   const prefix = human ? 'anims/anm/' : parts.slice(0, Math.min(parts.length - 1, 4)).join('/') + '/';
   if (!human && parts.length < 3) return [];
   const boneIndex = new Map(sk.nodes.map((n, i) => [n.name.toLowerCase(), i]));
-  // верх тела — Spine1 и всё, что ниже его по дереву (слой прицеливания не трогает ноги и таз основной анимации)
+  // upper body = Spine1 and everything below it in the tree (the aim layer does not touch the legs and pelvis of the main animation)
   const upper = new Set<number>(), s1 = boneIndex.get('spine1');
   if (s1 !== undefined) sk.nodes.forEach((_, i) => { for (let k = i, g = 0; k >= 0 && g < 256; k = sk.nodes[k]!.parent, g++) if (k === s1) { upper.add(i); break; } });
-  // сетка прицеливания 3×3: строки — наклон (0 вниз, 2 вверх), столбцы — поворот корпуса (0 вправо, 2 влево);
-  // полная поза стойки (ноги и таз тоже: при повороте ноги перекрещиваются), середина — прицел прямо
+  // 3×3 aim grid: rows are pitch (0 down, 2 up), columns are torso yaw (0 right, 2 left);
+  // a full stance pose (legs and pelvis too: when turning, the legs cross), the middle is aiming straight ahead
   const asLayer = (m: NodeMotion): Omit<NodeLayer, 'motion'> => (/aimspace/i.test(m.name)
     ? (m.frames === 9 ? { grid: { cols: 3, rows: 3, x: 1, y: 1 } } : { frame: Math.max(0, Math.floor(((m.frames ?? 1) - 1) / 2)), mask: upper })
-    : /_ik$/i.test(m.name) ? { frame: 0, fill: true } : {}); // хват оружия: RightHandProp и пальцы, если их нет в анимации
+    : /_ik$/i.test(m.name) ? { frame: 0, fill: true } : {}); // weapon grip: RightHandProp and fingers, if the animation does not have them
   const mk = (a: LoadContext['archives'][number], e: LoadContext['archives'][number]['entries'][number], layer: boolean): NodeMotion => {
     const name = (e.path.startsWith('anims/anm/') ? e.path.slice(10) : e.path).replace(/\.anm$/, '');
     return {
@@ -278,7 +278,7 @@ export function listAnms(ctx: LoadContext, sk: NodeSkeleton, modelPath: string, 
       ...(layer ? { asLayer } : {}),
       load: async () => {
         const anm = parseAnm(await a.read(e)), c = anmCoverage(anm, boneIndex);
-        // животное на человеке, анимация оружия на персонаже и т. п.: костей скелета в анимации почти нет
+        // an animal animation on a human, a weapon animation on a character and the like: almost none of the skeleton's bones are in the animation
         if (!c.total || c.hit < c.total * 0.6) throw new Error(`анимация не для этого скелета: найдено костей ${c.hit} из ${c.total}`);
         if (anmIsModelSpace(anm, sk, boneIndex)) throw new Error('это служебная поза для IK движка (точки в координатах модели), а не анимация');
         const r = anmMotion(anm, name, boneIndex, sk);
@@ -297,7 +297,7 @@ export function listAnms(ctx: LoadContext, sk: NodeSkeleton, modelPath: string, 
     if (fits) out.push(mk(a, e, false));
     if (isLayer) pool.push(mk(a, e, true));
   }
-  // свои анимации персонажа (anims/anm/…) — первыми, анимации из папок предметов, оружия и техники — после
+  // the character's own animations (anims/anm/…) first, animations from item, weapon and vehicle folders after
   const rank = (m: NodeMotion) => (m.name.startsWith('assets/') ? 1 : 0);
   out.sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name));
   pool.sort((x, y) => x.name.localeCompare(y.name));
@@ -314,8 +314,8 @@ export function listAnms(ctx: LoadContext, sk: NodeSkeleton, modelPath: string, 
 }
 
 /**
- * Слой прицеливания для позы игрока: p_<оружие>_<стойка>_…_<ras|ads|low> → p_<оружие>_<стойка>_aimspace_body_<режим>
- * или p_<оружие>_<стойка>_aimspace_<режим> (Reforger держит корпус к цели этим слоем).
+ * Aim layer for a player pose: p_<weapon>_<stance>_…_<ras|ads|low> → p_<weapon>_<stance>_aimspace_body_<mode>
+ * or p_<weapon>_<stance>_aimspace_<mode> (Reforger keeps the torso on target with this layer).
  */
 export function autoAimLayer(name: string, byBase: Map<string, string>): string[] {
   const b = name.slice(name.lastIndexOf('/') + 1).toLowerCase(), m = /^p_([a-z0-9]+)_(erc|cro|pne)_.*?(ras|ads|low)(?:_|$)/.exec(b);

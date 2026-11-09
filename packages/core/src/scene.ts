@@ -1,15 +1,15 @@
-// Сцена модели для интерфейса: дерево слоёв, видимость и поворот экземпляров, выбор треугольника лучом.
+// Model scene for the UI: layer tree, instance visibility and rotation, ray picking of triangles.
 import { tr } from './i18n';
 import type { InstancePlacement, Model } from './types';
 
 export interface SceneNode {
   id: string;
   name: string;
-  /** group — папка; mesh — меш модели; instance — экземпляр объекта сцены. */
+  /** group: a folder; mesh: a model mesh; instance: a scene object instance. */
   kind: 'group' | 'mesh' | 'instance';
   mesh?: number;
   instance?: number;
-  /** Подпись справа (число треугольников, модель экземпляра). */
+  /** Right-hand label (triangle count, instance model). */
   note?: string;
   children?: SceneNode[];
 }
@@ -17,8 +17,8 @@ export interface SceneNode {
 const tris = (model: Model, i: number) => Math.floor(model.meshes[i]!.indices.length / 3);
 
 /**
- * Дерево слоёв: для сцены с экземплярами — «Геометрия» (меши без экземпляров) и «Объекты» по группам (классам);
- * для обычной модели — меши.
+ * Layer tree: for a scene with instances, "Geometry" (meshes without instances) and "Objects" by group (class);
+ * for a regular model, the meshes.
  */
 export function sceneTree(model: Model): SceneNode[] {
   const inst = model.instances, instMeshes = new Set(inst?.meshes ?? []);
@@ -43,14 +43,14 @@ export function sceneTree(model: Model): SceneNode[] {
   ];
 }
 
-/** Все узлы-листья под узлом (меши и экземпляры). */
+/** All leaf nodes under a node (meshes and instances). */
 export function sceneLeaves(n: SceneNode): SceneNode[] {
   return n.kind === 'group' ? (n.children ?? []).flatMap(sceneLeaves) : [n];
 }
 
 /**
- * Переписать вершины и индексы экземпляра в слитых мешах по его позе (после поворота).
- * Возвращает изменённые диапазоны вершин — их нужно перезалить в рендерер.
+ * Rewrite an instance's vertices and indices in the merged meshes from its pose (after rotation).
+ * Returns the changed vertex ranges; they must be re-uploaded to the renderer.
  */
 export function applyPlacement(model: Model, index: number): Array<{ mesh: number; vStart: number; vCount: number; iStart: number; iCount: number }> {
   const inst = model.instances, p = inst?.placements[index];
@@ -79,21 +79,21 @@ export function applyPlacement(model: Model, index: number): Array<{ mesh: numbe
   return p.ranges.map((r) => ({ mesh: r.mesh, vStart: r.vStart, vCount: r.vCount, iStart: r.iStart, iCount: r.iCount }));
 }
 
-/** Повернуть экземпляр вокруг вертикали модели (ось Y) через его начало координат: R' = R·Ry(угол). */
+/** Rotate an instance about the model's vertical axis (Y) through its origin: R' = R·Ry(angle). */
 export function rotatePlacement(model: Model, index: number, angle: number): ReturnType<typeof applyPlacement> {
   const p = model.instances?.placements[index];
   if (!p) return [];
   const c = Math.cos(angle), s = Math.sin(angle), M = p.pose;
   for (let row = 0; row < 3; row++) {
     const x = M[row * 4]!, z = M[row * 4 + 2]!;
-    // строка × Ry: x' = x·c − z·s, z' = x·s + z·c
+    // row × Ry: x' = x·c − z·s, z' = x·s + z·c
     M[row * 4] = x * c - z * s;
     M[row * 4 + 2] = x * s + z * c;
   }
   return applyPlacement(model, index);
 }
 
-/** Сдвинуть экземпляр на (dx, dy, dz) в координатах модели. */
+/** Move an instance by (dx, dy, dz) in model coordinates. */
 export function translatePlacement(model: Model, index: number, d: ArrayLike<number>): ReturnType<typeof applyPlacement> {
   const p = model.instances?.placements[index];
   if (!p) return [];
@@ -101,7 +101,7 @@ export function translatePlacement(model: Model, index: number, d: ArrayLike<num
   return applyPlacement(model, index);
 }
 
-/** Индексы меша без скрытых экземпляров (для экспорта и выбора). */
+/** Mesh indices without hidden instances (for export and picking). */
 export function visibleIndices(model: Model, mesh: number): Uint32Array {
   const src = model.meshes[mesh]!.indices, hidden = model.instances?.placements.filter((p) => p.hidden && p.ranges?.some((r) => r.mesh === mesh));
   if (!hidden?.length) return Uint32Array.from(src);
@@ -112,7 +112,7 @@ export function visibleIndices(model: Model, mesh: number): Uint32Array {
   return Uint32Array.from(out);
 }
 
-/** Экземпляр, которому принадлежит треугольник (по первому индексу треугольника), или −1. */
+/** Instance a triangle belongs to (by the triangle's first index), or −1. */
 export function instanceAt(model: Model, mesh: number, index: number): number {
   const pl = model.instances?.placements;
   if (!pl) return -1;
@@ -120,11 +120,11 @@ export function instanceAt(model: Model, mesh: number, index: number): number {
   return -1;
 }
 
-export interface RayHit { mesh: number; /** Номер первого индекса треугольника. */ index: number; t: number }
+export interface RayHit { mesh: number; /** Index of the triangle's first index. */ index: number; t: number }
 
 /**
- * Ближайший треугольник на луче (в координатах модели, без скелетной позы).
- * skip — меши, которые не участвуют (скрытые); clipY — срез сверху (по высоте в координатах модели, если задано).
+ * Nearest triangle along a ray (in model coordinates, without the skeletal pose).
+ * skip: meshes that do not take part (hidden); clipY: a cut from above (by height in model coordinates, if set).
  */
 export function pickRay(model: Model, origin: ArrayLike<number>, dir: ArrayLike<number>, opts: { skip?: (mesh: number) => boolean; indices?: (mesh: number) => ArrayLike<number>; clip?: (x: number, y: number, z: number) => boolean } = {}): RayHit | null {
   const [ox, oy, oz] = [origin[0]!, origin[1]!, origin[2]!], [dx, dy, dz] = [dir[0]!, dir[1]!, dir[2]!];
@@ -134,7 +134,7 @@ export function pickRay(model: Model, origin: ArrayLike<number>, dir: ArrayLike<
     const P = m.pos, I = opts.indices?.(mi) ?? m.indices;
     for (let t = 0; t + 2 < I.length; t += 3) {
       const a = I[t]! * 3, b = I[t + 1]! * 3, c = I[t + 2]! * 3;
-      if (a === b && b === c) continue; // скрытый (вырожденный) треугольник
+      if (a === b && b === c) continue; // hidden (degenerate) triangle
       const ax = P[a]!, ay = P[a + 1]!, az = P[a + 2]!;
       const e1x = P[b]! - ax, e1y = P[b + 1]! - ay, e1z = P[b + 2]! - az, e2x = P[c]! - ax, e2y = P[c + 1]! - ay, e2z = P[c + 2]! - az;
       const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;

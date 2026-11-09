@@ -1,7 +1,7 @@
-// Синтетика 4A (Metro 2033): упаковщик QuickLZ уровня 3 (литералы + короткие совпадения), индекс .vfi + .vfs, уровень.
+// 4A synthetics (Metro 2033): a level-3 QuickLZ packer (literals + short matches), a .vfi + .vfs index, a level.
 import { Bin } from './bin';
 
-/** QuickLZ, уровень 3: совпадения длины 3 со смещением 1..63 (1-байтовый код), остальное — литералы. */
+/** QuickLZ level 3: matches of length 3 with offset 1..63 (a 1-byte code), the rest as literals. */
 export function quicklzCompress(data: Uint8Array): Uint8Array {
   const items: Array<{ m: boolean; bytes: number[] }> = [], last = data.length - 11;
   for (let i = 0; i < data.length;) {
@@ -21,10 +21,10 @@ export function quicklzCompress(data: Uint8Array): Uint8Array {
   return out.toU8();
 }
 
-/** Индекс .vfi (имя архива data.vfs0) и файл данных: files — путь (с «content\\») -> содержимое; сжатые — QuickLZ. */
+/** .vfi index (archive name data.vfs0) and the data file: files maps a path (with "content\\") -> contents; compressed ones use QuickLZ. */
 export function makeVfi(files: Array<{ path: string; data: Uint8Array; compress?: boolean }>): { vfi: Uint8Array; vfs: Uint8Array } {
   const vfs = new Bin(), recs = new Bin();
-  vfs.u32(0).u32(0); // как в игре: данные с 8-го байта
+  vfs.u32(0).u32(0); // as in the game: data from byte 8
   files.forEach((f, i) => {
     const stored = f.compress ? quicklzCompress(f.data) : f.data, key = 0x5a + i, off = vfs.pos;
     vfs.bytes(stored);
@@ -38,7 +38,7 @@ export function makeVfi(files: Array<{ path: string; data: Uint8Array; compress?
   return { vfi: vfi.toU8(), vfs: vfs.toU8() };
 }
 
-/** Уровень 4A: квадрат 2×2 в плоскости XZ (нормаль +Y) с одной текстурой. */
+/** 4A level: a 2×2 square in the XZ plane (normal +Y) with one texture. */
 export function makeMetroLevel(): { level: Uint8Array; geom: Uint8Array } {
   const chunk = (b: Bin, id: number, body: Bin) => { b.u32(id).u32(body.length).bytes(body.toU8()); };
   const level = new Bin();
@@ -50,7 +50,7 @@ export function makeMetroLevel(): { level: Uint8Array; geom: Uint8Array } {
   chunk(vis, 0, v0);
   chunk(level, 3, vis);
   const vb = new Bin();
-  // (b − a) × (c − a) = +Y для обхода 0,2,1 / 0,3,2 в левой системе
+  // (b − a) × (c − a) = +Y for windings 0,2,1 / 0,3,2 in a left-handed system
   for (const [x, z, u, v] of [[0, 0, 0, 0], [2, 0, 2048, 0], [2, 2, 2048, 2048], [0, 2, 0, 2048]]) vb.f32s(x!, 0, z!).u8(127).u8(255).u8(127).u8(0).u32(0).u32(0).i16(u!).i16(v!).u32(0);
   const geom = new Bin();
   chunk(geom, 1, new Bin().u32(16));
@@ -61,14 +61,14 @@ export function makeMetroLevel(): { level: Uint8Array; geom: Uint8Array } {
 
 const chunkOf = (b: Bin, id: number, body: Bin | Uint8Array) => { const u = body instanceof Bin ? body.toU8() : body; b.u32(id).u32(u.length).bytes(u); return b; };
 
-/** Поле бинарного конфига 4A: [имя, тип, значение]; значение секции/массива — вложенные поля. */
+/** 4A binary config field: [name, type, value]; a section/array value holds nested fields. */
 export type CfgSpec = [string, string, unknown];
 
-/** Бинарный конфиг 4A (тип 5): данные + таблица строк. Массив: count и секции rec_NNNN. */
+/** 4A binary config (type 5): data + string table. Array: count and rec_NNNN sections. */
 export function makeMetroConfig(fields: CfgSpec[]): Uint8Array {
   const strings: string[] = [], idx = (s: string) => { let i = strings.indexOf(s); if (i < 0) { i = strings.length; strings.push(s); } return i; };
   const crc = (s: string) => { let c = ~0; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i); for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
-  // имена заранее в таблицу, чтобы crc секций (крупные числа) не совпали с индексами
+  // names go into the table in advance so that section crcs (large numbers) do not collide with indices
   const section = (name: string, list: CfgSpec[]): Bin => { const b = new Bin().u8(5).u32(idx(name)); writeFields(b, list); return b; };
   const writeFields = (b: Bin, list: CfgSpec[]) => {
     for (const [name, type, v] of list) {
@@ -76,7 +76,7 @@ export function makeMetroConfig(fields: CfgSpec[]): Uint8Array {
       b.u32(idx(name)).u32(idx(type));
       if (type === 'array') { const s = section(name, v as CfgSpec[]); b.u32(Math.max(crc(name), 0x10000)).u32(s.length).bytes(s.toU8()); continue; }
       const base = type.split(',').pop()!.trim();
-      if (v === null) continue; // подсказка
+      if (v === null) continue; // hint
       if (base === 'stringz') b.u32(idx(v as string));
       else if (base === 'u8' || base === 'bool' || base === 'bool8') b.u8(v as number);
       else if (base === 'u16' || base === 'uobject_link') b.u16(v as number);
@@ -92,12 +92,12 @@ export function makeMetroConfig(fields: CfgSpec[]): Uint8Array {
   return out.toU8();
 }
 
-/** level.bin: «levl», размер, QuickLZ. */
+/** level.bin: "levl", size, QuickLZ. */
 export const packLevelBin = (cfg: Uint8Array) => new Bin().ascii('levl').u32(cfg.length).bytes(quicklzCompress(cfg)).toU8();
 
 export const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
-/** Объект level.bin с моделью и позой (матрица по строкам, перенос в последней строке). */
+/** level.bin object with a model and a pose (matrix by rows, translation in the last row). */
 export function metroEntity(name: string, cls: string, visual: string, pose: number[], parent = 0xffff): CfgSpec {
   return [name, 'section', [
     ['version', 'u16', 16], ['class', 'stringz', cls], ['static_data_key', 'stringz', ''], ['id', 'u16', 1], ['parent_id', 'u16', parent],
@@ -107,7 +107,7 @@ export function metroEntity(name: string, cls: string, visual: string, pose: num
   ]];
 }
 
-/** Статическая .model: один меш — треугольник в плоскости XY. */
+/** Static .model: one mesh, a triangle in the XY plane. */
 export function makeStaticModel(texture = 'props\\box'): Uint8Array {
   const vb = new Bin().u32(2).u32(3);
   for (const [x, y, u, v] of [[0, 0, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1]]) vb.f32s(x!, y!, 0).u8(127).u8(127).u8(0).u8(0).u32(0).u32(0).f32s(u!, v!);
@@ -120,18 +120,18 @@ export function makeStaticModel(texture = 'props\\box'): Uint8Array {
   return chunkOf(new Bin(), 9, meshes).toU8();
 }
 
-/** Скиновая модель: .model (скелет + имя меша), .mesh (две вершины-кости), .skeleton (корень и потомок). */
+/** Skinned model: .model (skeleton + mesh name), .mesh (two bone vertices), .skeleton (a root and a child). */
 export function makeSkinnedModel(): { model: Uint8Array; mesh: Uint8Array; skeleton: Uint8Array } {
   const model = new Bin();
   chunkOf(model, 1, new Bin().u16(8).u16(3).zeros(60));
   chunkOf(model, 0x14, new Bin().cstr('dynamic\\test\\rig'));
   chunkOf(model, 0x10, new Bin().u32(2).cstr('dynamic\\test\\body').cstr(''));
-  // кости в файле по алфавиту: «a_child» (родитель «root») раньше «root»
+  // bones in the file are alphabetical: "a_child" (parent "root") before "root"
   const sk = new Bin().u32(0x1234).u16(2);
   sk.cstr('a_child').cstr('root').f32s(0, Math.PI / 2, 0).f32s(1, 0, 0).u16(0);
   sk.cstr('root').cstr('').f32s(0, 0, 0).f32s(0, 1, 0).u16(0);
   const skeleton = chunkOf(chunkOf(chunkOf(new Bin(), 1, new Bin().u32(1)), 0x0d, sk), 0x13, new Bin().cstr('test\\rig')).toU8();
-  // таблица костей меша: [1 (root), 0 (a_child)]; в вершине номер × 3
+  // the mesh bone table: [1 (root), 0 (a_child)]; the vertex holds number × 3
   const vb = new Bin().u8(2).u8(1).u8(0).zeros(2 * 60).u32(3);
   for (const [x, y, z, b] of [[0, 2720, 0, 0], [2720, 2720, 0, 3], [0, 5440, 0, 0]]) vb.i16(x!).i16(y!).i16(z!).i16(1).u8(127).u8(255).u8(127).u8(0).u32(0).u32(0).u8(b!).u8(0).u8(0).u8(0).u8(255).u8(0).u8(0).u8(0).i16(1024).i16(2048);
   const m = new Bin();
@@ -144,8 +144,8 @@ export function makeSkinnedModel(): { model: Uint8Array; mesh: Uint8Array; skele
 }
 
 /**
- * .motion 4A: кости bones (номера в файле скелета); каждая — поворот по ключам (кватернионы [x,y,z,w]) или один,
- * позиция по ключам (с масштабом/смещением) или постоянная.
+ * 4A .motion: bones (numbers in the skeleton file); each has a keyed rotation (quaternions [x,y,z,w]) or a single one,
+ * a keyed position (with scale/offset) or a constant one.
  */
 export function makeMotion(crc: number, nBones: number, keys: number, tracks: Array<{ bone: number; rot: number[][]; pos: number[][]; small3?: boolean }>): Uint8Array {
   const h = new Bin().u32(8).u32(crc).u16(nBones), mask = new Uint8Array(16);
@@ -158,7 +158,7 @@ export function makeMotion(crc: number, nBones: number, keys: number, tracks: Ar
     d.u8((animPos ? 1 : 0) | (animRot ? 2 : 0) | 4 | (t.small3 ? 0x20 : 0)).u32(0x11223344).u32(0x55667788);
     for (const q of t.rot) {
       if (t.small3) {
-        // «три меньших»: наибольшая компонента опускается, её номер — в младших битах первых двух чисел
+        // "smallest three": the largest component is dropped, its index is in the low bits of the first two numbers
         const idx = [0, 1, 2, 3].reduce((m, k) => (Math.abs(q[k]!) > Math.abs(q[m]!) ? k : m), 0), sg = q[idx]! < 0 ? -1 : 1;
         const rest = q.filter((_, k) => k !== idx).map((v) => Math.round((v * sg) / Math.SQRT1_2 * 32767));
         rest[0] = (rest[0]! & ~1) | (idx >> 1); rest[1] = (rest[1]! & ~1) | (idx & 1);

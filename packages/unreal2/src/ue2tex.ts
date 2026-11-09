@@ -1,5 +1,5 @@
-// Текстуры и материалы Unreal Engine 2: UTexture (мипы DXT1/3/5, RGBA8, P8 с палитрой, L8, G16) и цепочки материалов
-// (Shader, FinalBlend, Combiner, модификаторы Tex*) — до базовой текстуры, которую можно показать.
+// Unreal Engine 2 textures and materials: UTexture (DXT1/3/5 mips, RGBA8, palettized P8, L8, G16) and material chains
+// (Shader, FinalBlend, Combiner, Tex* modifiers) down to a base texture that can be shown.
 import { decodeDXT } from '@gmvjs/core/images/dds';
 import { propNum, propObj, readProps, type UExport, type UPackage, type UProp, type UReader } from './ue2pkg';
 
@@ -9,7 +9,7 @@ export const TEXF = { P8: 0, RGBA7: 1, RGB16: 2, DXT1: 3, RGB8: 4, RGBA8: 5, NOD
 export const TEXTURE_CLASSES = new Set(['Texture', 'Cubemap', 'ScriptedTexture', 'Shader', 'FinalBlend', 'Combiner', 'TexPanner', 'TexScaler', 'TexRotator', 'TexOscillator',
   'TexEnvMap', 'TexCoordSource', 'TexMatrix', 'TexModifier', 'VariableTexPanner', 'MaterialSwitch', 'MaterialSequence', 'ColorModifier', 'OpacityModifier', 'ConstantColor', 'FadeColor', 'ParticleMaterial']);
 
-/** Свойства материалов, по которым идём к базовой текстуре (в порядке приоритета). */
+/** Material properties followed to the base texture (in priority order). */
 const CHAIN: Record<string, string[]> = {
   Shader: ['Diffuse', 'SelfIllumination', 'Specular', 'Opacity'],
   FinalBlend: ['Material'],
@@ -22,12 +22,12 @@ const CHAIN: Record<string, string[]> = {
 };
 const MODIFIER = ['Material'];
 
-/** Ссылка на объект: пакет и номер (для импорта — в другом пакете). */
+/** Object reference: package and number (for imports, in another package). */
 export type ObjResolver = (pkg: UPackage, ref: number) => Promise<{ pkg: UPackage; exp: UExport } | null>;
 
 export interface UeTextureInfo { pkg: UPackage; exp: UExport; alpha: 'none' | 'test' | 'blend'; twoSided: boolean }
 
-/** Базовая текстура материала (с признаками прозрачности по пути: FinalBlend/Shader с Opacity, маскированная текстура). */
+/** Base texture of a material (with transparency flags along the path: FinalBlend/Shader with Opacity, a masked texture). */
 export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjResolver, depth = 0, acc: { alpha: UeTextureInfo['alpha']; twoSided: boolean } = { alpha: 'none', twoSided: false }): Promise<UeTextureInfo | null> {
   if (!ref || depth > 12) return null;
   const hit = await resolve(pkg, ref);
@@ -46,7 +46,7 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
   if (e.className === 'Combiner') {
     const op = propNum(props, 'CombineOperation');
     chain = op === 0 ? ['Material1', 'Material2'] : op === 7 ? ['Mask', 'Material2', 'Material1'] : ['Material2', 'Material1'];
-    // карта окружения — не основа
+    // an environment map is not the base
     const m2 = propObj(props, 'Material2');
     if (op >= 2 && op <= 6 && m2 && /TexEnvMap/.test(p.objClass(m2))) chain = ['Material1', 'Material2'];
   }
@@ -59,11 +59,11 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
   return null;
 }
 
-/** Мип 0 текстуры в RGBA. */
-/** Мип 0 как есть: формат, размеры, данные (для карт высот G16 и масок). */
+/** Texture mip 0 in RGBA. */
+/** Mip 0 as is: format, dimensions, data (for G16 height maps and masks). */
 export async function readUeTextureMip(pkg: UPackage, e: UExport): Promise<{ fmt: number; w: number; h: number; data: Uint8Array; props: Map<string, UProp> }> {
   const r = await pkg.reader(e), props = readProps(pkg, r), fmt = propNum(props, 'Format');
-  if (pkg.ver >= 123 && pkg.lic >= 16) r.i32(); // Lineage II: поле после свойств у всех материалов
+  if (pkg.ver >= 123 && pkg.lic >= 16) r.i32(); // Lineage II: a field after the properties of every material
   const m = readMips(r);
   if (!m) throw new Error(`${e.name}: у текстуры нет мипов`);
   return { fmt, ...m, props };
@@ -100,7 +100,7 @@ export async function decodeUeTexture(pkg: UPackage, e: UExport, resolve: ObjRes
   return { width: w, height: h, rgba: out };
 }
 
-/** FMipmap: ленивый массив (смещение конца, compact-длина, данные), USize, VSize, UBits, VBits. Первый непустой мип. */
+/** FMipmap: a lazy array (end offset, compact length, data), USize, VSize, UBits, VBits. The first non-empty mip. */
 function readMips(r: UReader): { w: number; h: number; data: Uint8Array } | null {
   const n = r.idx();
   for (let i = 0; i < n && i < 16; i++) {
@@ -112,7 +112,7 @@ function readMips(r: UReader): { w: number; h: number; data: Uint8Array } | null
   return null;
 }
 
-/** UPalette: свойства, затем TArray<FColor> (R, G, B, A). */
+/** UPalette: properties, then TArray<FColor> (R, G, B, A). */
 async function readPalette(pkg: UPackage, ref: number, resolve: ObjResolver): Promise<Uint8Array> {
   const hit = ref ? await resolve(pkg, ref) : null;
   if (!hit) return new Uint8Array(0);

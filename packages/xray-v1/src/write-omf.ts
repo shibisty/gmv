@@ -1,36 +1,36 @@
-// Запись внешних анимаций X-Ray (.omf) - обратное к parseOMF (MF-A A1, xray-1.7 net1189).
+// Writing external X-Ray animations (.omf), the inverse of parseOMF (MF-A A1, xray-1.7 net1189).
 //
-// Формат (motions_value::load движка, SkeletonMotions.cpp):
-//   чанк S_SMPARAMS (15): u16 версия (4); u16 частей; часть: stringz имя, u16 костей, кость: stringz имя, u32 номер трека;
-//     u16 описаний; описание: stringz имя, u32 флаги (esmFX 1, esmStopAtEnd 2, esmNoMix 4, esmSyncPart 8, esmUseFootSteps 16,
-//     esmRootMover 32, esmIdle 64, esmUseWeaponBone 128), u16 часть|кость, u16 номер анимации, f32 скорость, мощность,
-//     нарастание, спад; версия ≥ 4: u32 меток, метка: имя до «\r\n», u32 интервалов, пары f32.
-//   чанк S_MOTIONS (14): подчанк 0 - u32 число; подчанк i+1: stringz имя, u32 кадров, по костям в порядке треков:
-//     u8 флаги (flRKeyAbsent 2 - один поворот; flTKeyPresent 1 - смещение по кадрам; flTKey16IsBit 4 - 16 бит),
-//     поворот: 4×s16 (один) или u32 crc + кадров×4×s16; смещение: u32 crc + кадров×3×(s8|s16) + f32×3 size + f32×3 init,
-//     или f32×3 (постоянное).
-// Поворот квантуется ×32767 (KEY_Quant), смещение - s16 по размаху (8 бит - если размах < 1 мм на шаг, иначе 16).
+// Format (the engine's motions_value::load, SkeletonMotions.cpp):
+//   chunk S_SMPARAMS (15): u16 version (4); u16 parts; part: stringz name, u16 bones, bone: stringz name, u32 track number;
+//     u16 descriptions; description: stringz name, u32 flags (esmFX 1, esmStopAtEnd 2, esmNoMix 4, esmSyncPart 8, esmUseFootSteps 16,
+//     esmRootMover 32, esmIdle 64, esmUseWeaponBone 128), u16 part|bone, u16 animation number, f32 speed, power,
+//     accrue, falloff; version ≥ 4: u32 marks, mark: a name up to "\r\n", u32 intervals, f32 pairs.
+//   chunk S_MOTIONS (14): subchunk 0 = u32 count; subchunk i+1: stringz name, u32 frames, per bone in track order:
+//     u8 flags (flRKeyAbsent 2 = a single rotation; flTKeyPresent 1 = per-frame translation; flTKey16IsBit 4 = 16 bits),
+//     rotation: 4×s16 (single) or u32 crc + frames×4×s16; translation: u32 crc + frames×3×(s8|s16) + f32×3 size + f32×3 init,
+//     or f32×3 (constant).
+// Rotation is quantized ×32767 (KEY_Quant), translation as s16 over the range (8 bits if the range is < 1 mm per step, otherwise 16).
 import type { XrayMotion, XrayTrack } from './motion';
 
 export const ESM = { FX: 1, STOP_AT_END: 2, NO_MIX: 4, SYNC_PART: 8, USE_FOOT_STEPS: 16, ROOT_MOVER: 32, IDLE: 64, USE_WEAPON_BONE: 128 } as const;
 
 export interface OmfMotionDef {
-  /** Флаги esm*. */
+  /** esm* flags. */
   flags?: number;
-  /** Часть тела (номер в parts) для циклов или кость для FX. */
+  /** Body part (an index in parts) for cycles, or a bone for FX. */
   boneOrPart?: number;
   speed?: number; power?: number; accrue?: number; falloff?: number;
-  /** Метки (шаги и т. п.): имя и интервалы [начало, конец] в секундах. */
+  /** Marks (footsteps and the like): a name and [start, end] intervals in seconds. */
   marks?: Array<{ name: string; intervals: Array<[number, number]> }>;
-  /** Дополнительные имена того же движения. Движок X-Ray нумерует движения по порядку описаний (`m_cycle[name] = mot_i`,
-   *  поле «номер движения» описания не читается), поэтому писатель разворачивает псевдонимы в полные копии движения
-   *  (ключи дублируются в файле); описание-ссылка на чужие ключи движок читать не умеет (net1198). */
+  /** Extra names of the same motion. The X-Ray engine numbers motions in description order (`m_cycle[name] = mot_i`,
+   *  the description's "motion number" field is not read), so the writer expands aliases into full copies of the motion
+   *  (keys are duplicated in the file); the engine cannot read a description pointing at another motion's keys (net1198). */
   aliases?: string[];
 }
 export interface OmfInput {
-  /** Имена костей в порядке треков (порядок костей модели). */
+  /** Bone names in track order (the model bone order). */
   bones: readonly string[];
-  /** Части тела; пусто - одна часть «default» со всеми костями. */
+  /** Body parts; empty = one "default" part with all bones. */
   parts?: Array<{ name: string; bones: string[] }>;
   motions: Array<{ motion: XrayMotion; def?: OmfMotionDef }>;
 }
@@ -61,7 +61,7 @@ class W {
 const KEY_QUANT = 32767;
 const q16 = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v * KEY_QUANT)));
 
-/** Поворот из трека: Int16Array уже в квантах X-Ray (parseOMF хранит сырые s16), либо 4 значения на все кадры. */
+/** Rotation from a track: an Int16Array already in X-Ray quanta (parseOMF keeps raw s16), or 4 values for all frames. */
 function writeRotation(w: W, t: XrayTrack, frames: number, constR: boolean) {
   if (constR) { for (let k = 0; k < 4; k++) w.i16(t.rot[k]!); return; }
   const raw = new Uint8Array(frames * 8), dv = new DataView(raw.buffer);
@@ -69,7 +69,7 @@ function writeRotation(w: W, t: XrayTrack, frames: number, constR: boolean) {
   w.u32(crc32(raw)); w.bytes(raw);
 }
 
-/** Смещение по кадрам: квантование по размаху, 8 бит если шаг квантования ≤ 1 мм, иначе 16. */
+/** Per-frame translation: quantized over the range, 8 bits if the quantization step is ≤ 1 mm, otherwise 16. */
 function writeTranslation(w: W, t: XrayTrack, frames: number): number {
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (let k = 0; k < frames; k++) for (let a = 0; a < 3; a++) { const v = t.trans[k * 3 + a]!; if (v < mn[a]!) mn[a] = v; if (v > mx[a]!) mx[a] = v; }
@@ -88,7 +88,7 @@ function writeTranslation(w: W, t: XrayTrack, frames: number): number {
   return wide ? 4 : 0;
 }
 
-/** Трек-заглушка для кости без анимации: поза покоя (единичный поворот, нулевое смещение). */
+/** Placeholder track for a bone without animation: the rest pose (identity rotation, zero translation). */
 const identityTrack = (): XrayTrack => ({ rot: new Int16Array([0, 0, 0, KEY_QUANT]), trans: new Float32Array(3), constT: true });
 
 function isConstRot(t: XrayTrack, frames: number): boolean {
@@ -103,7 +103,7 @@ function isConstTrans(t: XrayTrack, frames: number): boolean {
 }
 
 export function writeOMF(input0: OmfInput): Uint8Array {
-  // псевдонимы → отдельные движения с теми же ключами (см. OmfMotionDef.aliases)
+  // aliases → separate motions with the same keys (see OmfMotionDef.aliases)
   const input: OmfInput = { ...input0, motions: input0.motions.flatMap(({ motion, def }) => [
     { motion, def: def ? { ...def, aliases: undefined } : def },
     ...(def?.aliases ?? []).map((name) => ({ motion: { ...motion, name }, def: { ...def, aliases: undefined } })),
@@ -136,7 +136,7 @@ export function writeOMF(input0: OmfInput): Uint8Array {
       for (let i = 0; i < bones.length; i++) {
         const t = motion.tracks[i] ?? identityTrack();
         const constR = isConstRot(t, frames), constT = isConstTrans(t, frames);
-        // flags: вычисляются после записи смещения (бит 16-битности), поэтому пишем во временный буфер
+        // flags are computed after writing the translation (the 16-bit flag), so they are written to a temporary buffer
         const body = new W();
         writeRotation(body, t, frames, constR);
         let flags = constR ? 2 : 0;
@@ -149,5 +149,5 @@ export function writeOMF(input0: OmfInput): Uint8Array {
   return top.out();
 }
 
-/** Квантованный поворот из float-кватерниона (x, y, z, w) - для треков, построенных не из OMF. */
+/** Quantized rotation from a float quaternion (x, y, z, w), for tracks not built from OMF. */
 export function quantRot(q: readonly number[]): Int16Array { return new Int16Array([q16(q[0]!), q16(q[1]!), q16(q[2]!), q16(q[3]!)]); }

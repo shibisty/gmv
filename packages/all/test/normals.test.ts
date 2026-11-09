@@ -25,8 +25,8 @@ describe('карты нормалей', () => {
     expect(analyzeNormalMap(img(8, 8, (i) => [128 + (i % 3), 128, 255, 255]))).toEqual({ normal: true, packing: 'rgb' });
     expect(analyzeNormalMap(img(8, 8, (i) => [120 + (i % 9), 130, 0, 255]))).toEqual({ normal: true, packing: 'rg' });
     expect(analyzeNormalMap(img(8, 8, (i) => [255, 120 + (i % 7), 0, 100 + (i % 50)]))).toEqual({ normal: true, packing: 'ag' });
-    expect(analyzeNormalMap(img(8, 8, () => [200, 40, 30, 255])).normal).toBe(false); // красная диффузная
-    // Arma _nohq: R = 0, X в альфе почти ровный (гладкая поверхность), B высокий
+    expect(analyzeNormalMap(img(8, 8, () => [200, 40, 30, 255])).normal).toBe(false); // red diffuse
+    // Arma _nohq: R = 0, X in alpha is almost flat (smooth surface), B is high
     expect(analyzeNormalMap(img(8, 8, (i) => [0, 126 + (i % 2), 254, 128]))).toEqual({ normal: true, packing: 'ag' });
   });
   it('касательные: по направлению U, знак битангенса', () => {
@@ -36,7 +36,7 @@ describe('карты нормалей', () => {
     expect(Array.from(t.slice(0, 4))).toEqual([1, 0, 0, 1]);
     const mirrored = computeTangents({ ...quad, uv: Float32Array.from([0, 0, 1, 0, 1, -1, 0, -1]) });
     expect(mirrored[3]).toBe(-1);
-    // без UV — всё равно единичная и перпендикулярная нормали
+    // without UVs it is still unit length and perpendicular to the normal
     const flat = computeTangents({ ...quad, uv: new Float32Array(8) });
     expect(Math.hypot(flat[0]!, flat[1]!, flat[2]!)).toBeCloseTo(1);
     expect(flat[2]).toBeCloseTo(0);
@@ -47,10 +47,10 @@ describe('карты нормалей', () => {
       file(makeMd2(), 'tris.md2', 'm/tris.md2'),
       file(makeDdsArgb(4, 4, 0xffc83228), 'skin.dds', 'm/skin.dds'),
       file(makeDdsArgb(4, 4, 0xff8080ff), 'skin_n.dds', 'm/skin_n.dds'),
-      file(makeDdsArgb(4, 4, 0xffc83228), 'skin_normal.dds', 'm/skin_normal.dds'), // красная — не нормаль, пропускается
+      file(makeDdsArgb(4, 4, 0xffc83228), 'skin_normal.dds', 'm/skin_normal.dds'), // red is not a normal map, skipped
     ]);
     await s.loadModel([a.fileOf(a.entries.find((e) => e.path.endsWith('.md2'))!)]);
-    expect(s.model!.normalY).toBe('gl'); // id Tech — OpenGL-соглашение
+    expect(s.model!.normalY).toBe('gl'); // id Tech uses the OpenGL convention
     const t = await s.resolveTexture(0);
     const n = await s.resolveNormal(0, t.source);
     expect(n.ok).toBe(true);

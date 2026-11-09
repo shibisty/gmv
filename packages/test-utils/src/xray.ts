@@ -1,5 +1,5 @@
-// Синтетика X-Ray: упаковщик LZHUF (жадный поиск совпадений + то же адаптивное дерево, что у распаковщика)
-// и архив .db (чанки [header], данные, сжатая таблица файлов).
+// X-Ray synthetics: an LZHUF packer (greedy match search + the same adaptive tree as the decoder)
+// and a .db archive ([header] chunks, data, a compressed file table).
 import { Bin } from './bin';
 import { socEncode } from '@gmvjs/xray-v1/soc';
 
@@ -41,7 +41,7 @@ export function lzhufCompress(data: Uint8Array): Uint8Array {
   };
   const out: number[] = [data.length & 0xff, (data.length >> 8) & 0xff, (data.length >> 16) & 0xff, (data.length >>> 24) & 0xff];
   let putbuf = 0, putlen = 0;
-  const putcode = (l: number, c: number) => { // c — старшие l бит 16-битного слова
+  const putcode = (l: number, c: number) => { // c = the top l bits of a 16-bit word
     for (let b = 0; b < l; b++) {
       putbuf = (putbuf << 1) | ((c >> (15 - b)) & 1); putlen++;
       if (putlen === 8) { out.push(putbuf & 0xff); putbuf = 0; putlen = 0; }
@@ -54,7 +54,7 @@ export function lzhufCompress(data: Uint8Array): Uint8Array {
     bits.reverse().forEach((b) => putcode(1, b << 15));
     update(c);
   };
-  // коды старших 6 бит позиции: 1×3, 3×4, 8×5, 12×6, 24×7, 16×8 бит, канонически по возрастанию первого байта
+  // codes for the top 6 bits of the position: 1×3, 3×4, 8×5, 12×6, 24×7, 16×8 bits, canonically by ascending first byte
   const pLen: number[] = [], pCode: number[] = [];
   { let first = 0; [[3, 1], [4, 3], [5, 8], [6, 12], [7, 24], [8, 16]].forEach(([len, n]) => { for (let k = 0; k < n!; k++) { pLen.push(len!); pCode.push(first); first += 1 << (8 - len!); } }); }
   const encodePosition = (p: number) => { const i = p >> 6; putcode(pLen[i]!, pCode[i]! << 8); putcode(6, (p & 0x3f) << 10); };
@@ -72,13 +72,13 @@ export function lzhufCompress(data: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
-/** LZO1X из одних литералов (до 238 байт): первый байт 17 + n, маркер конца 0x11 0 0. */
+/** LZO1X of literals only (up to 238 bytes): first byte 17 + n, end marker 0x11 0 0. */
 export function lzoLiterals(data: Uint8Array): Uint8Array {
   if (data.length < 4 || data.length > 238) throw new Error('lzoLiterals: 4..238 байт');
   return Uint8Array.from([17 + data.length, ...data, 0x11, 0, 0]);
 }
 
-/** Архив .db как у Чистого неба: [header], данные, сжатая таблица. files: путь -> содержимое (lzo — хранить сжатым). */
+/** A .db archive like Clear Sky's: [header], data, a compressed table. files: path -> contents (lzo = store compressed). */
 export function makeXrayDb(files: Array<{ path: string; data: Uint8Array; lzo?: boolean }>, dirs: string[] = []): Uint8Array {
   const b = new Bin(), hdr = '[header]\r\nauto_load = true\r\n';
   b.u32(0x29a).u32(hdr.length).ascii(hdr);
@@ -100,7 +100,7 @@ export function makeXrayDb(files: Array<{ path: string; data: Uint8Array; lzo?: 
   return b.toU8();
 }
 
-/** Архив как у «Тени Чернобыля»: без [header], таблица сжата LZHUF и зашифрована (ключ — тестовый, не игровой). */
+/** An archive like Shadow of Chernobyl's: no [header], the table is LZHUF-compressed and encrypted (a test key, not the game's). */
 export function makeSocDb(files: Array<{ path: string; data: Uint8Array }>, key: { tableSeed: number; encryptSeed: number; iterations: number }): Uint8Array {
   const b = new Bin();
   b.u32(0);
@@ -114,16 +114,16 @@ export function makeSocDb(files: Array<{ path: string; data: Uint8Array }>, key:
   b.u32(0x80000001).u32(packed.length).bytes(packed);
   return b.toU8();
 }
-/** Минимальный PE: раздел кода и раздел данных (.data) со значениями (среди них — зёрна ключа). */
+/** Minimal PE: a code section and a data section (.data) with values (among them the key seeds). */
 export function makePe(dataWords: number[]): Uint8Array {
   const b = new Bin();
   b.u16(0x5a4d).zeros(0x3a).u32(0x40);
-  b.u32(0x4550).u16(0x14c).u16(2).zeros(12).u16(0).u16(0); // заголовок: 2 раздела, без опционального
+  b.u32(0x4550).u16(0x14c).u16(2).zeros(12).u16(0).u16(0); // header: 2 sections, no optional header
   const sec = (name: string, raw: number, ptr: number, ch: number) => { b.fixed(name, 8).u32(raw).u32(0).u32(raw).u32(ptr).zeros(12).u32(ch); };
   const textAt = 0x200, dataAt = 0x400;
   sec('.text', 0x200, textAt, 0x60000020);
   sec('.data', dataWords.length * 4, dataAt, 0xc0000040);
-  b.seek(textAt); for (let i = 0; i < 128; i++) b.u32(0xdeadbeef ^ i * 7919); // в коде ключей нет
+  b.seek(textAt); for (let i = 0; i < 128; i++) b.u32(0xdeadbeef ^ i * 7919); // no keys in the code
   b.seek(dataAt); for (const w of dataWords) b.u32(w);
   return b.toU8();
 }

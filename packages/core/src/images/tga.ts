@@ -1,4 +1,4 @@
-// TGA: truecolor / grayscale / colormap, с RLE и без; ориентация по биту 5 дескриптора.
+// TGA: truecolor / grayscale / colormap, with and without RLE; orientation from bit 5 of the descriptor.
 import type { DecodedImage } from '../types';
 
 export function decodeTGA(buf: ArrayBuffer): DecodedImage {

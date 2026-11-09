@@ -1,6 +1,6 @@
-// BC4 (ATI1, один канал) и BC5 (ATI2, два канала — XY карты нормалей, Z восстанавливается): в RGBA8.
+// BC4 (ATI1, one channel) and BC5 (ATI2, two channels: normal map XY, Z is reconstructed) to RGBA8.
 
-/** Блок «альфа DXT5» (BC4): 8 байт -> 16 значений. */
+/** DXT5 alpha block (BC4): 8 bytes -> 16 values. */
 function bc4Block(u8: Uint8Array, p: number, out: Uint8Array) {
   const a0 = u8[p]!, a1 = u8[p + 1]!, lut = [a0, a1, 0, 0, 0, 0, 0, 0];
   if (a0 > a1) for (let i = 1; i <= 6; i++) lut[i + 1] = ((7 - i) * a0 + i * a1) / 7 | 0;
@@ -12,7 +12,7 @@ function bc4Block(u8: Uint8Array, p: number, out: Uint8Array) {
     bits >>>= 3; nb -= 3;
   }
 }
-/** BC4 → серый, BC5 (two) → нормаль: R, G из блоков, B = Z. */
+/** BC4 → grey, BC5 (two) → normal: R, G from the blocks, B = Z. */
 export function decodeBC45(u8: Uint8Array, off: number, w: number, h: number, two: boolean): Uint8Array {
   const out = new Uint8Array(w * h * 4), r = new Uint8Array(16), g = new Uint8Array(16), bw = (w + 3) >> 2, bh = (h + 3) >> 2;
   let p = off;

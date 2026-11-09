@@ -1,14 +1,14 @@
-// Модели Survarium (Vostok Games). Модель — папка «x.model» / «x.skinned_model» в архиве:
-//   render/<часть>/converted_model — геометрия; состав LOD — settings/lod_hierrarchy (иначе по именам «lodN_…»);
-//   settings — двоичный конфиг: material_settings/<часть>/material_name -> material_instances/<имя>.material;
-//   материал — тоже двоичный конфиг: material/g_stage/effect/t_albedo|t_normal|t_smoothness|t_metalness/value -> textures/<путь>.dds,
-//   effect/use_alpha_test/value = 1 — вырезание по альфе.
-// Двоичный конфиг: узлы по 16 байт [u32 значение, u8, u8 тип, u16 размер/число, u32 смещение имени, 4 байта];
-// тип 0x30 — таблица (значение — смещение первого из N детей), 0x40 — массив (дети без имён), 0x50 — строка (смещение), 0x10/0x00 — целое, 0x20 — число,
-// 0x70 — 3 числа (смещение). Корень — узел 0 (без имени).
-// converted_model — чанки [u32 тип, u32 размер]: 3 — вершины [u32 число, вершины], 4 — индексы [u32 число, u16…],
-// 5/6/110/114 — кости и границы. Вершина: позиция f32×3, упакованные нормаль/касательная/бинормаль, UV — 2×f16
-// (в конце вершины; у вершин с цветом (32 байта) UV перед цветом). Система координат левая (Y вверх), метры.
+// Survarium models (Vostok Games). A model is an "x.model" / "x.skinned_model" folder in the archive:
+//   render/<part>/converted_model = geometry; the LOD composition is settings/lod_hierrarchy (otherwise by "lodN_…" names);
+//   settings is a binary config: material_settings/<part>/material_name -> material_instances/<name>.material;
+//   a material is also a binary config: material/g_stage/effect/t_albedo|t_normal|t_smoothness|t_metalness/value -> textures/<path>.dds,
+//   effect/use_alpha_test/value = 1 means alpha cutout.
+// Binary config: 16-byte nodes [u32 value, u8, u8 type, u16 size/count, u32 name offset, 4 bytes];
+// type 0x30 = table (the value is the offset of the first of N children), 0x40 = array (unnamed children), 0x50 = string (offset), 0x10/0x00 = integer, 0x20 = number,
+// 0x70 = 3 numbers (offset). The root is node 0 (unnamed).
+// converted_model is chunks [u32 type, u32 size]: 3 = vertices [u32 count, vertices], 4 = indices [u32 count, u16…],
+// 5/6/110/114 = bones and bounds. Vertex: position f32×3, packed normal/tangent/binormal, UV as 2×f16
+// (at the end of the vertex; for vertices with color (32 bytes) the UV comes before the color). Left-handed coordinates (Y up), metres.
 import { normPath } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { NodeSkeleton } from '@gmvjs/core/skeleton';
@@ -49,7 +49,7 @@ export const tbl = (v: CfgValue | undefined): CfgTable | null => (v && typeof v 
 
 export interface VostokGeometry {
   pos: Float32Array; uv: Float32Array; indices: Uint16Array | Uint32Array; count: number; stride: number;
-  /** Скиновая часть (есть чанк 5): индексы костей (номера в bind_pose) и веса, по 4 на вершину. */
+  /** Skinned part (chunk 5 present): bone indices (numbers in bind_pose) and weights, 4 per vertex. */
   bone?: Float32Array; weight?: Float32Array;
 }
 
@@ -67,7 +67,7 @@ export function parseConvertedModel(u: Uint8Array): VostokGeometry {
   if (vAt < 0 || iAt < 0 || !vCount) throw new Error('converted_model: нет вершин или индексов');
   const stride = vSize / vCount, ib = iSize / iCount;
   if (!Number.isInteger(stride) || stride < 16 || (ib !== 2 && ib !== 4)) throw new Error(`converted_model: неизвестный формат вершин (${vSize} байт на ${vCount} вершин)`);
-  // статика: позиция, 3×4 байта векторов, UV (+ цвет у 32 байт); скин: позиция, 4×u8 кости, f32 × (кости − 1) веса, векторы, UV
+  // static: position, 3×4 bytes of vectors, UV (+ color at 32 bytes); skinned: position, 4×u8 bones, f32 × (bones − 1) weights, vectors, UV
   const uvAt = stride === 32 && !skinned ? 24 : stride - 4, nw = skinned ? (stride - 32) / 4 : 0;
   if (skinned && (!Number.isInteger(nw) || nw < 0 || nw > 3)) throw new Error(`converted_model: скиновая вершина ${stride} байт не поддерживается`);
   const pos = new Float32Array(vCount * 3), uv = new Float32Array(vCount * 2);
@@ -100,7 +100,7 @@ export function parseVostokMaterial(u: Uint8Array): VostokMaterial {
   const root = parseVostokConfig(u);
   const effect = tbl(tbl(tbl(root.material)?.g_stage)?.effect);
   const tex = (k: string) => { const v = tbl(effect?.[k])?.value; return typeof v === 'string' && v ? v : undefined; };
-  // use_alpha_test — вырезание по альфе (трава, листва, сетки), порог alpha_ref
+  // use_alpha_test: alpha cutout (grass, foliage, grilles), threshold alpha_ref
   const alphaTest = tbl(effect?.use_alpha_test)?.value === 1;
   return { albedo: tex('t_albedo'), normal: tex('t_normal'), smoothness: tex('t_smoothness'), metalness: tex('t_metalness'), ...(alphaTest ? { alphaTest } : {}) };
 }
@@ -111,9 +111,9 @@ const strList = (v: CfgValue | undefined): string[] =>
   (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []).filter((x): x is string => typeof x === 'string');
 
 /**
- * Части модели нужного LOD: render/<часть>/converted_model. Состав LOD — settings/lod_hierrarchy (LOD0/LOD1/LOD2 → surfaces,
- * unassigned — во всех); части, не упомянутые там, берутся, если по имени не похожи на дальний LOD. Без списка — по именам:
- * «lodN_…» — дальние (если других частей нет — берётся ближний «lodN_»).
+ * Model parts of the requested LOD: render/<part>/converted_model. The LOD composition is settings/lod_hierrarchy (LOD0/LOD1/LOD2 → surfaces,
+ * unassigned = in all); parts not mentioned there are taken if their names do not look like a distant LOD. Without the list, by name:
+ * "lodN_…" are distant ones (if there are no other parts, the nearest "lodN_" is taken).
  */
 export function modelParts(arc: Archive, dir: string, settings: CfgTable | null = null, lod = 0) {
   const all = arc.entries.filter((e) => e.path.startsWith(dir + '/render/') && e.path.endsWith('/converted_model'))
@@ -132,13 +132,13 @@ export function modelParts(arc: Archive, dir: string, settings: CfgTable | null 
   }
   const near = all.filter((p) => !/^lod\d+_/.test(p.name));
   if (near.length) return near;
-  // у части моделей (участки рельефа, листы металла) все части — «lodN_…»: берём ближний уровень
+  // in some models (terrain patches, metal sheets) every part is "lodN_…": take the nearest level
   const lods = all.map((p) => +/^lod(\d+)_/.exec(p.name)![1]!);
   const min = Math.min(...lods);
   return all.filter((_, i) => lods[i] === min);
 }
 
-/** Скелет скиновой модели: <модель>/skeleton -> animations/skeletons/….skeleton (иерархия), render/bind_pose (поза, порядок костей в вершинах). */
+/** Skeleton of a skinned model: <model>/skeleton -> animations/skeletons/….skeleton (hierarchy), render/bind_pose (pose, bone order in vertices). */
 async function readSkeletonRef(arc: Archive, dir: string): Promise<{ path: string; bones: VostokBone[]; bind: BindBone[] } | null> {
   const se = arc.lookup(dir + '/skeleton'), be = arc.lookup(dir + '/render/bind_pose');
   const ref = se ? parseVostokConfig(await arc.read(se)).skeleton : null;
@@ -148,11 +148,11 @@ async function readSkeletonRef(arc: Archive, dir: string): Promise<{ path: strin
   return { path, bones: parseSkeleton(await arc.read(ske)), bind: parseBindPose(await arc.read(be)) };
 }
 
-/** Меши модели-папки с материалами. bones — кости общего скелета (для скиновых частей), иначе статика. */
+/** Meshes of a model folder with materials. bones: the shared skeleton's bones (for skinned parts), otherwise static. */
 export async function modelMeshes(arc: Archive, dir: string, bones: VostokBone[] | null, bind: BindBone[] | null, lod = 0): Promise<{ meshes: Mesh[]; missing: string[]; parts: number; matsOk: boolean }> {
   const settingsE = arc.lookup(dir + '/settings');
   let settings: CfgTable | null = null;
-  if (settingsE) { try { settings = parseVostokConfig(await arc.read(settingsE)); } catch { /* без материалов */ } }
+  if (settingsE) { try { settings = parseVostokConfig(await arc.read(settingsE)); } catch { /* no materials */ } }
   const matNames = tbl(settings?.material_settings);
   const parts = modelParts(arc, dir, settings, lod);
   if (!parts.length) throw new Error(`В ${dir} нет частей render/*/converted_model`);
@@ -183,7 +183,7 @@ export async function modelMeshes(arc: Archive, dir: string, bones: VostokBone[]
     }
     if (!mesh.texture) {
       const ep = arc.lookup(`${dir}/render/${p.name}/export_properties`);
-      if (ep) { try { const t = tbl(parseVostokConfig(await arc.read(ep)).source)?.texture_name; if (typeof t === 'string') mesh.texture = texPath(t); } catch { /* нет имени */ } }
+      if (ep) { try { const t = tbl(parseVostokConfig(await arc.read(ep)).source)?.texture_name; if (typeof t === 'string') mesh.texture = texPath(t); } catch { /* no name */ } }
     }
     meshes.push(mesh);
   }
@@ -192,7 +192,7 @@ export async function modelMeshes(arc: Archive, dir: string, bones: VostokBone[]
 
 const missingInfo = (missing: string[]) => `Не найдены материалы: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`;
 
-/** Анимации .b-spline к костям bones (чтение при выборе — listVostokMotions). */
+/** .b-spline animations for the bones (read on selection, listVostokMotions). */
 function attachMotions(model: Model, arc: Archive, bones: VostokBone[], path: string): void {
   model.meta = { vostokSkeleton: path };
   model.loadMotions = async (file) => {
@@ -230,8 +230,8 @@ export async function loadVostokModel(main: VFile, ctx: LoadContext): Promise<Mo
 }
 
 /**
- * Комплект персонажа (запись «*.outfit» — см. db.ts): части одного комплекта (торс, ноги, ботинки, руки, шлем, маска, рюкзак)
- * и голова — на общем скелете; bind-позы частей объединяются по именам костей.
+ * Character outfit (an "*.outfit" entry, see db.ts): the parts of one outfit (torso, legs, boots, hands, helmet, mask, backpack)
+ * and the head on a shared skeleton; part bind poses are merged by bone name.
  */
 async function loadVostokOutfit(text: string, main: VFile, ctx: LoadContext): Promise<Model> {
   const dirs = text.slice(OUTFIT_MARK.length).split('\n').map((s) => normPath(s.trim())).filter(Boolean);
@@ -241,7 +241,7 @@ async function loadVostokOutfit(text: string, main: VFile, ctx: LoadContext): Pr
   for (const d of dirs) { try { refs.push({ dir: d, sk: await readSkeletonRef(arc, d) }); } catch { refs.push({ dir: d, sk: null }); } }
   const base = refs.find((r) => r.sk)?.sk;
   if (!base) throw new Error('У частей комплекта не найден скелет');
-  // общая bind-поза: кости всех частей (первая встреча)
+  // the shared bind pose: the bones of all parts (first occurrence)
   const bind: BindBone[] = [], seen = new Set<string>();
   for (const r of refs) for (const b of r.sk?.path === base.path ? r.sk.bind : []) if (!seen.has(b.name)) { seen.add(b.name); bind.push(b); }
   const meshes: Mesh[] = [], missing: string[] = [], used: string[] = [], skipped: string[] = [];
@@ -265,8 +265,8 @@ async function loadVostokOutfit(text: string, main: VFile, ctx: LoadContext): Pr
 }
 
 /**
- * Анимации к скелету модели (данные читаются при выборе): у оружия — animations/single/weapons/<оружие>/item/…,
- * у персонажей (скелеты вне weapons/) — все …/player/… и прочие animations/single/…, кроме чужих item/.
+ * Animations for the model skeleton (data is read on selection): weapons get animations/single/weapons/<weapon>/item/…,
+ * characters (skeletons outside weapons/) get every …/player/… and other animations/single/…, except other items' item/.
  */
 export function listVostokMotions(model: Model, archive: Archive): NodeMotion[] {
   const sk = model.meta?.vostokSkeleton as string | undefined;

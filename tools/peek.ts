@@ -1,7 +1,7 @@
-// Одна модель «как в просмотрщике», без браузера: сведения, текстуры по мешам и (по желанию) картинка PPM.
-//   npm run peek -- <папка|архив…> --load <путь модели или его окончание> [--preset id] [--ppm out.ppm] [--yaw 0.6] [--pitch 0.3]
-//     [--motion-file <путь анимации в архиве>] [--motion <имя|номер>] [--time <сек>]
-// Папки открываются как «Папка игры», файлы — как архивы (PBO, ZIP, PAK, BSA…).
+// One model "as in the viewer", without a browser: details, textures per mesh and (optionally) a PPM image.
+//   npm run peek -- <folder|archive…> --load <model path or its ending> [--preset id] [--ppm out.ppm] [--yaw 0.6] [--pitch 0.3]
+//     [--motion-file <animation path in the archive>] [--motion <name|number>] [--time <sec>]
+// Folders are opened as a "Game folder", files as archives (PBO, ZIP, PAK, BSA…).
 import { openAsBlob, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { createRegistry, ViewerSession, type BlobFile } from '../packages/core/src/index';
@@ -28,7 +28,7 @@ for (const root of args) {
     await s.openFolderArchives(s.addFolder(files));
   } else arcs.push(new File([await openAsBlob(root)], basename(root)));
 }
-// архивы — одним набором: индексу (.vfi, .dir) нужны соседние файлы данных
+// archives as one set: an index (.vfi, .dir) needs the neighbouring data files
 if (arcs.length) await s.addArchives(arcs);
 const want = load.toLowerCase().replace(/\\/g, '/');
 const hit = s.archives.flatMap((a) => a.entries.map((e) => [a, e] as const)).find(([, e]) => e.path === want || e.path.endsWith(want));
@@ -51,7 +51,7 @@ if (kf) {
 if (s.motions.length) console.log("Анимации:", s.motions.map((x, i) => `${i}:${x.name} (${x.duration.toFixed(2)} с)`).slice(0, 20).join(', '));
 if (motionSel && m.skeleton) {
   let mo = s.motions.find((x) => x.name === motionSel) ?? s.motions[+motionSel];
-  if (mo?.load) mo = await mo.load(); // анимации из длинных списков читаются при выборе
+  if (mo?.load) mo = await mo.load(); // animations from long lists are read on selection
   if (mo) { m.skeleton.pose(mo, time, true); console.log(`Поза: ${mo.name} @ ${time} с`); } else console.error(`Нет анимации ${motionSel}`);
 }
 if (ppm) { renderPPM(m, ppm, { tex, zUp: !!m.defaultZUp, yaw, pitch, clipY: clipY ? +clipY : undefined, W: size ? +size : undefined, H: size ? +size : undefined }); console.log('Картинка:', ppm); }

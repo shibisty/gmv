@@ -1,4 +1,4 @@
-// Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…) — экспорт PSK/PSA (FModel) — подпуть `@gmvjs/unreal5/ue5`: пресет игры и движок только с ней.
+// Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…) — PSK/PSA export (FModel) — subpath `@gmvjs/unreal5/ue5`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { unreal5Engine } from '../index';
 

@@ -1,16 +1,16 @@
-// Уровни Far Cry 2 (Dunia). Мир — worlds/<мир>: сетка секторов 64×64 м (большие миры — 80×80 секторов, 25 карт по 16×16),
-// generated/<мир>.game.xml — описание (сетка, карты, слои ландшафта), generated/entitylibrary.fcb — архетипы объектов.
-// Имён у файлов секторов в архиве нет (не находятся по хешу), поэтому они узнаются по содержимому среди файлов мира
-// (участок .dat до <мир>.sectorsdep.fcb, см. fat.ts):
-//   ландшафт сектора — «R\x10\x00\xE9», u32 7, u32 размер, …, u32 номер сектора (0x14; x = номер % ширина, y = номер / ширина),
-//     f32 мин./макс. высоты (0x1C, 0x20), 4 байта — номера слоёв ландшафта (0x24, по списку Layers в game.xml),
-//     f32 уровень воды сектора (0x3C; 0 — воды нет; материал воды — путь .mlm с 0x44),
-//     с 0x250 — 65×65 вершин по 4 байта (строки по Y, шаг 1 м): u16 высота·128, u8 освещённость, u8 маска слоёв
-//     (бит k младшей тетрады — слой слота k в вершине; 255 — слот пуст): нижний занятый слот — основа, слоты выше
-//     накладываются с прозрачностью по вершинам (переход между слоями — на одну клетку);
-//   объекты сектора — .fcb с корнем WorldSector (Id, X, Y): слои миссий → Entity (hidPos, hidAngles в градусах;
-//     модель — значение 0xBF9B3A5C компонента CGraphicComponent или его object; hidMeshName — список видимых частей кита;
-//     у объектов-архетипов (0x346AAB33 = «OA_Buildings.Buildings.ShantyShelter01») — модель из entitylibrary.fcb по hidName).
+// Far Cry 2 levels (Dunia). A world is worlds/<world>: a grid of 64×64 m sectors (large worlds: 80×80 sectors, 25 maps of 16×16),
+// generated/<world>.game.xml is the description (grid, maps, terrain layers), generated/entitylibrary.fcb holds object archetypes.
+// Sector files have no names in the archive (they cannot be found by hash), so they are recognized by content among the world files
+// (the .dat range before <world>.sectorsdep.fcb, see fat.ts):
+//   sector terrain: "R\x10\x00\xE9", u32 7, u32 size, …, u32 sector number (0x14; x = number % width, y = number / width),
+//     f32 min/max heights (0x1C, 0x20), 4 bytes of terrain layer numbers (0x24, from the Layers list in game.xml),
+//     f32 sector water level (0x3C; 0 = no water; the water material is a .mlm path at 0x44),
+//     from 0x250, 65×65 vertices of 4 bytes (rows along Y, 1 m step): u16 height·128, u8 lighting, u8 layer mask
+//     (bit k of the low nibble = the layer of slot k at the vertex; 255 = empty slot): the lowest used slot is the base, higher slots
+//     are overlaid with per-vertex opacity (the transition between layers spans one cell);
+//   sector objects: .fcb with a WorldSector root (Id, X, Y): mission layers → Entity (hidPos, hidAngles in degrees;
+//     the model is value 0xBF9B3A5C of the CGraphicComponent component or its object; hidMeshName lists visible kit parts;
+//     archetype objects (0x346AAB33 = "OA_Buildings.Buildings.ShantyShelter01") take the model from entitylibrary.fcb by hidName).
 import { boundsOf } from '@gmvjs/core/geometry';
 import { LevelBuilder, markerMesh } from '@gmvjs/core/levelbuilder';
 import { compose } from '@gmvjs/core/math';
@@ -23,13 +23,13 @@ import { isRealTree, parseRealTree, realTreeMeshes, type RealTree } from './real
 import { bakeBindPose, kitHiddenParts, parseXbg, parseXbm, xbgMeshes, type Xbg, type XbmMaterial } from './xbg';
 
 const SECTOR = 64, GRID = 65, TER_MAGIC = 0xe9001052;
-/** Бюджет треугольников объектов карты (сверх — дальние LOD у самых тяжёлых моделей). */
+/** Map object triangle budget (above it, the heaviest models get distant LODs). */
 const TRI_BUDGET = 4_000_000;
-/** Малый мир (сетевые карты): файлов в блоке ландшафта меньше — объекты ищутся по всему миру. */
+/** A small world (multiplayer maps): the terrain block has fewer files, objects are looked up across the whole world. */
 const SMALL_WORLD = 12_000;
-/** Коллекции: уровень LOD и бюджет треугольников (сверх — равномерное прореживание). */
+/** Collections: LOD level and triangle budget (above it, uniform thinning). */
 const COLLECTION_LOD = 1, COLLECTION_BUDGET = 3_000_000;
-/** Детерминированный случайный поток (mulberry32): прореживание одинаково при каждом открытии. */
+/** Deterministic random stream (mulberry32): thinning is the same on every open. */
 function rngOf(seed: number): () => number {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -41,10 +41,10 @@ const H = {
 
 export interface TerrainLayer { name: string; texture: string; normal: string; tiling: number }
 
-/** Слои ландшафта и сетка мира из game.xml. */
+/** Terrain layers and the world grid from game.xml. */
 export function worldDescriptor(u: Uint8Array): { layers: TerrainLayer[]; countX: number; countY: number } {
   const layers: TerrainLayer[] = [];
-  // ширина мира в секторах = секторов на карту × карт (GridMapSectors × GridWorldMaps)
+  // world width in sectors = sectors per map × maps (GridMapSectors × GridWorldMaps)
   let sx = 0, sy = 0, mx = 1, my = 1, inLayers = -1;
   for (const el of xmlElements(u)) {
     if (el.name === 'GridMapSectors' && !sx) { sx = +el.attrs.CountX! || 0; sy = +el.attrs.CountY! || 0; }
@@ -60,7 +60,7 @@ export function worldDescriptor(u: Uint8Array): { layers: TerrainLayer[]; countX
 
 export interface TerrainSector { id: number; min: number; max: number; layers: number[]; height: Float32Array; mask: Uint8Array; water: number }
 
-/** Ландшафт сектора (см. заголовок файла). */
+/** Sector terrain (see the file header). */
 export function parseTerrainSector(u: Uint8Array): TerrainSector {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (u.length < 0x250 + GRID * GRID * 4 || dv.getUint32(0, true) !== TER_MAGIC) throw new Error('Не ландшафт сектора Far Cry 2');
@@ -71,8 +71,8 @@ export function parseTerrainSector(u: Uint8Array): TerrainSector {
 }
 
 /**
- * Слой вершины: старший установленный бит младшей тетрады маски, чей слот занят (верхний нарисованный слой);
- * пустой слот — 255; без бит (край сектора) — первый занятый слот.
+ * Vertex layer: the highest set bit of the mask's low nibble whose slot is used (the top painted layer);
+ * an empty slot is 255; with no bits (sector edge), the first used slot.
  */
 export function vertexLayer(mask: number, slots: readonly number[]): number {
   for (let k = 3; k >= 0; k--) if (mask & (1 << k) && slots[k] !== 255) return slots[k]!;
@@ -81,8 +81,8 @@ export function vertexLayer(mask: number, slots: readonly number[]): number {
 }
 
 /**
- * Углы объекта (градусы) -> кватернион [w, x, y, z]: R = Rz(z)·Ry(y)·Rx(x) (сначала X, затем Y, затем Z — рыскание).
- * Проверено по объектам на склонах: ось «вверх» объекта совпадает с нормалью земли (см. тест уровней).
+ * Object angles (degrees) -> quaternion [w, x, y, z]: R = Rz(z)·Ry(y)·Rx(x) (X first, then Y, then Z, the yaw).
+ * Verified on objects on slopes: the object's "up" axis matches the ground normal (see the level test).
  */
 export function anglesQuat(a: readonly number[]): number[] {
   const h = (d: number) => (d * Math.PI) / 360;
@@ -96,7 +96,7 @@ const qmul = (a: number[], b: number[]) => [
   a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]! + a[3]! * b[0]!,
 ];
 
-/** Объект уровня: модель, видимые части (пусто — все), поза. */
+/** Level object: model, visible parts (empty = all), pose. */
 export interface LevelEntity { name: string; model: string; parts: string[]; pos: number[]; angles: number[]; layer: string; archetype?: string }
 
 const modelOf = (e: FcbObject): string | undefined => {
@@ -114,7 +114,7 @@ const meshNamesOf = (e: FcbObject): string[] => {
   return [];
 };
 
-/** Архетипы entitylibrary.fcb: hidName -> модель и части. */
+/** entitylibrary.fcb archetypes: hidName -> model and parts. */
 export function entityLibrary(root: FcbObject): Map<string, { model: string; parts: string[] }> {
   const out = new Map<string, { model: string; parts: string[] }>();
   for (const e of fcbFind(root, H.Entity)) {
@@ -124,7 +124,7 @@ export function entityLibrary(root: FcbObject): Map<string, { model: string; par
   return out;
 }
 
-/** Объекты сектора (WorldSector) с моделями; архетипы — по библиотеке. */
+/** Sector objects (WorldSector) with models; archetypes from the library. */
 export interface LevelMarker { kind: 'particle' | 'light'; name: string; pos: number[] }
 const PARTICLES = fcbHash('CNewParticlesComponent'), LIGHT = fcbHash('CDynamicLightComponent'), PARTICLE_NAME = 0x1943b130;
 
@@ -141,7 +141,7 @@ export function sectorEntities(root: FcbObject, lib: Map<string, { model: string
       if (pos && model) list.push({ name: fcbString(o.values.get(H.hidName)) ?? arch ?? 'entity', model, parts, pos, angles: fcbVec3(o.values.get(H.hidAngles)) ?? [0, 0, 0], layer, ...(arch ? { archetype: arch } : {}) });
       else if (pos) {
         noModel++;
-        // без модели: метки частиц (имя эффекта) и динамического света
+        // no model: particle markers (effect name) and dynamic lights
         const name = fcbString(o.values.get(H.hidName)) ?? 'entity';
         const pc = fcbFind(o, PARTICLES)[0];
         if (pc) markers.push({ kind: 'particle', name: fcbString(pc.values.get(PARTICLE_NAME)) ?? name, pos });
@@ -155,12 +155,12 @@ export function sectorEntities(root: FcbObject, lib: Map<string, { model: string
 }
 
 /**
- * Коллекции сектора (CCollectionComponent у CSectorEntity — камни, мусор, растительность, расставленные кистью редактора):
- * 0x114CFEE7 — набор (рамка 0x17E7C62E–0x2BEAF977), его данные 0xA18C8484: 0x89C8C095 — хеши путей моделей (как имена
- * в .fat), 0x58AD43E2 — число групп каждой модели, 0x798C33D5 — группы (u8 число экземпляров, далее номер первого),
- * 0xB0484974 — центры и радиусы групп; экземпляры: 0xD28100C0 — u16 x, u16 y (дециметры), 0x8E2752CA — f32 z,
- * 0x98C678BD — u32 (младшие 16 бит — поворот вокруг Z, полный круг = 65536; старшие — не разобраны), 0x9D1CAE67 — цвета.
- * Все массивы — u32 число, затем элементы.
+ * Sector collections (CCollectionComponent of CSectorEntity: rocks, debris, vegetation placed with the editor brush):
+ * 0x114CFEE7 is a set (frame 0x17E7C62E–0x2BEAF977), its data 0xA18C8484: 0x89C8C095 = model path hashes (like the names
+ * in .fat), 0x58AD43E2 = group count per model, 0x798C33D5 = groups (u8 instance count, then the first index),
+ * 0xB0484974 = group centers and radii; instances: 0xD28100C0 = u16 x, u16 y (decimetres), 0x8E2752CA = f32 z,
+ * 0x98C678BD = u32 (low 16 bits: rotation about Z, full circle = 65536; high bits not decoded), 0x9D1CAE67 = colors.
+ * Every array is a u32 count followed by the elements.
  */
 export function sectorCollections(root: FcbObject): Array<{ hash: number; pos: number[]; yaw: number }> {
   const out: Array<{ hash: number; pos: number[]; yaw: number }> = [];
@@ -186,7 +186,7 @@ export function sectorCollections(root: FcbObject): Array<{ hash: number; pos: n
   return out;
 }
 
-/** Чтение многих записей параллельно (по n за раз). */
+/** Read many records in parallel (n at a time). */
 async function mapLimit<T, R>(items: T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let k = 0;
@@ -194,21 +194,21 @@ async function mapLimit<T, R>(items: T[], n: number, f: (x: T) => Promise<R>): P
   return out;
 }
 
-/** Шаг сетки ландшафта (м): степень двойки, чтобы вершин было не больше бюджета. */
+/** Terrain grid step (m): a power of two so that the vertex count stays within the budget. */
 export const terrainStep = (w: number, h: number, budget = 520_000) => {
   let s = 1;
   while ((Math.floor((w * SECTOR) / s) + 1) * (Math.floor((h * SECTOR) / s) + 1) > budget && s < SECTOR) s *= 2;
   return s;
 };
 
-/** Меши ландшафта области: по мешу на слой (треугольник — по слою его угла), UV — плитка слоя (Tiling повторов на сектор). */
+/** Terrain meshes of an area: one mesh per layer (a triangle goes by the layer of its corner), UVs tile the layer (Tiling repeats per sector). */
 export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: number }, sectors: Map<number, TerrainSector>, widthInSectors: number, layers: TerrainLayer[], step: number): Mesh[] {
   const NX = (spec.w * SECTOR) / step + 1, NY = (spec.h * SECTOR) / step + 1, n = NX * NY;
-  // по вершине: высота, слой основы и слои слотов 1..3 сектора с битом маски (-1 — слоя нет)
+  // per vertex: height, base layer and the sector's slot 1..3 layers with a mask bit (-1 = no layer)
   const hgt = new Float32Array(n).fill(NaN), base = new Int16Array(n).fill(-1), over = [1, 2, 3].map(() => new Int16Array(n).fill(-1));
   for (let gy = 0; gy < NY; gy++) {
     for (let gx = 0; gx < NX; gx++) {
-      const mx = gx * step, my = gy * step; // метры от угла области
+      const mx = gx * step, my = gy * step; // metres from the area corner
       let sx = Math.floor(mx / SECTOR), sy = Math.floor(my / SECTOR);
       if (sx >= spec.w) sx = spec.w - 1;
       if (sy >= spec.h) sy = spec.h - 1;
@@ -216,13 +216,13 @@ export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: numb
       if (!s) continue;
       const lx = mx - sx * SECTOR, ly = my - sy * SECTOR, k = ly * GRID + lx, g = gy * NX + gx, m = s.mask[k]!;
       hgt[g] = s.height[k]!;
-      // основа — нижний занятый слот; выше — слоты 1..3, где стоит бит маски (наложение с прозрачностью по вершинам)
+      // base is the lowest used slot; above it, slots 1..3 where the mask bit is set (overlaid with per-vertex opacity)
       const b0 = s.layers.findIndex((l) => l !== 255);
       base[g] = b0 >= 0 ? s.layers[b0]! : -1;
       for (let j = 1; j <= 3; j++) if (j > b0 && m & (1 << j) && s.layers[j] !== 255) over[j - 1]![g] = s.layers[j]!;
     }
   }
-  // нормали по соседям
+  // normals from neighbours
   const nor = new Float32Array(n * 3);
   const at = (x: number, y: number, d: number) => { const v = hgt[Math.min(NY - 1, Math.max(0, y)) * NX + Math.min(NX - 1, Math.max(0, x))]!; return Number.isNaN(v) ? d : v; };
   for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
@@ -233,7 +233,7 @@ export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: numb
   const meshes: Mesh[] = [], local = new Int32Array(n);
   const ox = spec.x0 * SECTOR, oy = spec.y0 * SECTOR;
   const valid = (g: number) => !Number.isNaN(hgt[g]!) && !Number.isNaN(hgt[g + 1]!) && !Number.isNaN(hgt[g + NX]!) && !Number.isNaN(hgt[g + NX + 1]!);
-  /** Меш слоя L по клеткам take(g); alpha — прозрачность вершины (слой поверх основы). */
+  /** Mesh of layer L over the cells take(g); alpha is vertex opacity (the layer over the base). */
   const emit = (L: number, name: string, take: (g: number) => boolean, alpha?: (g: number) => number) => {
     local.fill(-1);
     const P: number[] = [], U: number[] = [], N: number[] = [], A: number[] = [], I: number[] = [];
@@ -264,9 +264,9 @@ export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: numb
     });
   };
   const label = (L: number) => layers[L]?.name || (L < 0 ? 'без слоя' : `слой ${L}`);
-  // основа: клетка — по слою основы её угла
+  // base: a cell goes by the base layer of its corner
   for (const L of [...new Set(base)].sort((a, b) => a - b)) emit(L, `Ландшафт · ${label(L)}`, (g) => base[g] === L);
-  // слоты 1..3 по порядку (выше — позже): клетка, где у любого угла есть этот слой; прозрачность угла — есть ли слой в нём
+  // slots 1..3 in order (higher ones later): cells where any corner has this layer; corner opacity says whether the layer is there
   over.forEach((o, j) => {
     for (const L of [...new Set(o)].filter((l) => l >= 0).sort((a, b) => a - b)) {
       emit(L, `Ландшафт · ${label(L)} (наложение ${j + 1})`, (g) => o[g] === L || o[g + 1] === L || o[g + NX] === L || o[g + NX + 1] === L, (g) => (o[g] === L ? 1 : 0));
@@ -275,7 +275,7 @@ export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: numb
   return meshes;
 }
 
-/** Вода: по сектору с уровнем воды — клетки сетки, где земля ниже уровня, плоскостью на уровне; полупрозрачная. */
+/** Water: for each sector with a water level, grid cells where the ground is below it, as a plane at that level; translucent. */
 export function waterMesh(spec: { x0: number; y0: number; w: number; h: number }, sectors: Map<number, TerrainSector>, widthInSectors: number, step: number): Mesh | null {
   const P: number[] = [], I: number[] = [];
   const cells = SECTOR / step;
@@ -301,13 +301,13 @@ export function waterMesh(spec: { x0: number; y0: number; w: number; h: number }
 
 const isTerrainSize = (s: number) => s >= 23536 && s <= 26000 && (s - 23536) % 12 === 0;
 
-/** Указатель мира: файлы мира, ландшафт по номеру сектора, файлы объектов (WorldSector) по X, Y. Строится один раз на архив. */
+/** World index: world files, terrain by sector number, object files (WorldSector) by X, Y. Built once per archive. */
 interface WorldIndex { files: FatRef[]; terrain: Map<number, FatRef>; terrainEnd: number; objects?: Promise<Map<number, FatRef[]>>; full?: boolean }
 interface TerrainGroup { start: number; terrain: Map<number, FatRef>; end: number }
 const indexCache = new WeakMap<DuniaArchiveApi, Map<string, Promise<WorldIndex>>>();
 const groupCache = new WeakMap<DuniaArchiveApi, Map<unknown, Promise<TerrainGroup[]>>>();
 
-/** Ландшафт среди записей: номер сектора — в начале файла (частичная распаковка). */
+/** Terrain among records: the sector number is at the start of the file (partial decompression). */
 async function terrainOf(api: DuniaArchiveApi, files: FatRef[]): Promise<Array<{ ref: FatRef; id: number }>> {
   const refs = files.filter((r) => isTerrainSize(r.fe.size));
   const heads = await mapLimit(refs, 16, async (r) => { try { return await api.readRef(r, 0x18); } catch { return null; } });
@@ -320,7 +320,7 @@ async function terrainOf(api: DuniaArchiveApi, files: FatRef[]): Promise<Array<{
   return out;
 }
 
-/** Блоки ландшафта .dat по порядку: новый блок — когда номер сектора повторяется (миры пишутся подряд). */
+/** .dat terrain blocks in order: a new block starts when a sector number repeats (worlds are written in sequence). */
 function terrainGroups(api: DuniaArchiveApi, dat: FatRef['dat']): Promise<TerrainGroup[]> {
   let m = groupCache.get(api);
   if (!m) { m = new Map(); groupCache.set(api, m); }
@@ -342,9 +342,9 @@ function terrainGroups(api: DuniaArchiveApi, dat: FatRef['dat']): Promise<Terrai
 }
 
 /**
- * Указатель мира. Обычно файлы мира — участок .dat между .sectorsdep.fcb предыдущего мира и своим (worlds.dat). Если там
- * нет ландшафта или номера секторов повторяются (dlc1.dat: сначала сектора всех миров, потом их именованные файлы), k-й блок ландшафта .dat — k-го мира
- * по порядку .sectorsdep.fcb, а файлы мира — от начала его блока до начала следующего.
+ * World index. Normally a world's files are the .dat range between the previous world's .sectorsdep.fcb and its own (worlds.dat). If
+ * that range has no terrain or sector numbers repeat (dlc1.dat: first the sectors of all worlds, then their named files), the k-th .dat terrain block belongs to the k-th world
+ * in .sectorsdep.fcb order, and the world's files run from the start of its block to the start of the next.
  */
 export function worldIndex(api: DuniaArchiveApi, world: DuniaWorld): Promise<WorldIndex> {
   let m = indexCache.get(api);
@@ -355,7 +355,7 @@ export function worldIndex(api: DuniaArchiveApi, world: DuniaWorld): Promise<Wor
       let files = world.files();
       const own = await terrainOf(api, files);
       let terrain = new Map(own.map((t) => [t.id, t.ref]));
-      if (!terrain.size || terrain.size < own.length) { // нет ландшафта или в участке несколько миров
+      if (!terrain.size || terrain.size < own.length) { // no terrain, or several worlds in the range
         const groups = await terrainGroups(api, world.dat);
         const worlds = api.duniaWorlds().filter((w) => w.dat === world.dat).sort((x, y) => x.end - y.end);
         const k = worlds.findIndex((w) => w.name === world.name);
@@ -375,15 +375,15 @@ export function worldIndex(api: DuniaArchiveApi, world: DuniaWorld): Promise<Wor
 }
 
 /**
- * Файлы объектов мира: .fcb с корнем WorldSector. У больших миров — после блока ландшафта (объекты слоёв миссий; рядом
- * с ландшафтом — только сектора-коллекции растительности), у малых — вперемешку с ландшафтом. X, Y — первые значения
- * корня, читаются из начала файла.
+ * World object files: .fcb with a WorldSector root. In large worlds they follow the terrain block (mission layer objects; next to
+ * the terrain are only vegetation collection sectors), in small worlds they are mixed with the terrain. X, Y are the root's first
+ * values, read from the start of the file.
  */
 export function worldObjects(api: DuniaArchiveApi, world: DuniaWorld, idx: WorldIndex): Promise<Map<number, FatRef[]>> {
   idx.objects ??= (async () => {
-    // по порядку в .dat; блок объектов кончается перед ресурсами мира (модели, текстуры, звук) — после 2 пустых
-    // порций подряд чтение останавливается. У малых миров (сетевые карты) объекты лежат вперемешку с ландшафтом —
-    // у них просматривается весь мир, у больших — сначала после ландшафта.
+    // in .dat order; the object block ends before the world resources (models, textures, sound): after 2 empty
+    // batches in a row reading stops. In small worlds (multiplayer maps) objects are mixed with the terrain:
+    // the whole world is scanned there; in large ones, first the part after the terrain.
     const out = new Map<number, FatRef[]>();
     const scan = async (cand: FatRef[]) => {
       const CHUNK = 2048;
@@ -415,7 +415,7 @@ export function worldObjects(api: DuniaArchiveApi, world: DuniaWorld, idx: World
   return idx.objects;
 }
 
-/** X, Y из начала .fcb с корнем WorldSector (иначе null). */
+/** X, Y from the start of an .fcb with a WorldSector root (otherwise null). */
 export function worldSectorXY(h: Uint8Array): [number, number] | null {
   if (h.length < 24) return null;
   const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
@@ -451,7 +451,7 @@ export async function loadDuniaLevel(text: string, main: VFile, ctx: LoadContext
   const sectors = new Map<number, TerrainSector>();
   const want: FatRef[] = [];
   for (let y = spec.y0; y < spec.y0 + spec.h; y++) for (let x = spec.x0; x < spec.x0 + spec.w; x++) { const r = idx.terrain.get(y * width + x); if (r) want.push(r); }
-  await mapLimit(want, 8, async (r) => { try { const s = parseTerrainSector(await api.readRef(r)); sectors.set(s.id, s); } catch { /* повреждён */ } });
+  await mapLimit(want, 8, async (r) => { try { const s = parseTerrainSector(await api.readRef(r)); sectors.set(s.id, s); } catch { /* damaged */ } });
   const step = terrainStep(spec.w, spec.h);
   const terrain = terrainMeshes(spec, sectors, width, desc.layers, step);
   const water = waterMesh(spec, sectors, width, step);
@@ -467,7 +467,7 @@ export async function loadDuniaLevel(text: string, main: VFile, ctx: LoadContext
     const inReg = (x: number, y: number) => x >= spec.x0 && x < spec.x0 + spec.w && y >= spec.y0 && y < spec.y0 + spec.h;
     for (let y = spec.y0; y < spec.y0 + spec.h; y++) for (let x = spec.x0; x < spec.x0 + spec.w; x++) refs.push(...(objs.get(y * 65536 + x) ?? []));
     if (!idx.full && want.length) {
-      // большой мир: сектора-коллекции лежат в блоке ландшафта рядом со своим ландшафтом (порядок Мортона по картам)
+      // large world: collection sectors sit in the terrain block next to their terrain (Morton order by map)
       const lo = Math.min(...want.map((r) => r.fe.off)), hi = Math.max(...want.map((r) => r.fe.off));
       const cand = idx.files.filter((r) => r.fe.off > lo - 65536 && r.fe.off < hi + 65536 && r.fe.size >= 64 && !isTerrainSize(r.fe.size));
       const heads = await mapLimit(cand, 32, async (r) => { try { return await api.readRef(r, 64); } catch { return null; } });
@@ -484,7 +484,7 @@ export async function loadDuniaLevel(text: string, main: VFile, ctx: LoadContext
 }
 
 async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: string, sectorRefs: FatRef[], B: LevelBuilder, note: (s: string) => void): Promise<number> {
-  // библиотека архетипов мира
+  // the world's archetype library
   let lib = new Map<string, { model: string; parts: string[] }>();
   const le = arc.lookup(`worlds/${worldName}/generated/entitylibrary.fcb`);
   if (le) { try { lib = entityLibrary(parseFcb(await arc.read(le))); } catch { note('entitylibrary.fcb не прочитана'); } }
@@ -505,14 +505,14 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
     for (const a of s.unknownArchetype) unknown.add(a);
   });
   ents.sort((a, b) => a.name.localeCompare(b.name) || a.pos[0]! - b.pos[0]! || a.pos[1]! - b.pos[1]! || a.pos[2]! - b.pos[2]!);
-  // модели: ближний LOD; если вместе больше бюджета треугольников — у самых «тяжёлых» (число × треугольники) дальний LOD
-  // коллекции (трава, кусты, камни — сотни тысяч экземпляров на карту) — отдельно: LOD1 и прореживание до своего бюджета
+  // models: near LOD; if together they exceed the triangle budget, the "heaviest" ones (count × triangles) get the distant LOD
+  // collections (grass, bushes, rocks: hundreds of thousands of instances per map) separately: LOD1 and thinning to their own budget
   const counts = new Map<string, number>(), colCounts = new Map<string, number>();
   for (const e of ents) { const m = e.layer === 'collections' ? colCounts : counts; m.set(e.model.toLowerCase(), (m.get(e.model.toLowerCase()) ?? 0) + 1); }
   const parsedModels = new Map<string, { u: Uint8Array; x: Xbg } | null>();
-  // модель по пути или по хешу (#xxxxxxxx — коллекции); не .xbg (RealTree-деревья .rtr) — пропускаются
+  // model by path or by hash (#xxxxxxxx: collections); non-.xbg ones (RealTree trees, .rtr) are skipped
   const realtrees = new Set<string>(), rtMeshes = new Map<string, Mesh[]>();
-  // RealTree: приближённая сетка (ветви трубками, листва карточками) с материалами коры и листвы из .xbm
+  // RealTree: an approximate mesh (branches as tubes, foliage as cards) with bark and foliage materials from .xbm
   const realTreeOf = async (t: RealTree): Promise<Mesh[]> => {
     const mats = await Promise.all(t.materials.map(async (m) => {
       const e = arc.lookup(m.replace(/\.mlm$/i, '.xbm'));
@@ -537,7 +537,7 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
       if (!u) { parsedModels.set(k, null); return; }
       if (String.fromCharCode(u[0]!, u[1]!, u[2]!, u[3]!) !== 'HSEM') {
         parsedModels.set(k, null);
-        if (isRealTree(u)) { realtrees.add(k); try { rtMeshes.set(k, await realTreeOf(parseRealTree(u))); } catch { /* не разобран */ } }
+        if (isRealTree(u)) { realtrees.add(k); try { rtMeshes.set(k, await realTreeOf(parseRealTree(u))); } catch { /* not decoded */ } }
         return;
       }
       parsedModels.set(k, { u, x: parseXbg(u) });
@@ -549,7 +549,7 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
     if (rt) return rt.reduce((n, m) => n + m.indices.length / 3, 0);
     const p = parsedModels.get(k), L = p?.x.lods[Math.min(l, (p?.x.lods.length ?? 1) - 1)];
     if (!p || !L) return 0;
-    // как в xbgMeshes: без скрытых по умолчанию частей (повреждённые состояния, ночные фары)
+    // as in xbgMeshes: without parts hidden by default (damage states, night headlights)
     let n = 0;
     L.prims.forEach((pr, i) => { const name = p.x.parts[pr.part]?.name ?? ''; if (!/STATE0*[2-9]$|_N_/i.test(name.replace(/_LOD\d+$/i, ''))) n += ((L.prims[i + 1]?.firstIndex ?? L.icount) - pr.firstIndex) / 3; });
     return n;
@@ -569,7 +569,7 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
     }
   }
   const colLod = (k: string) => Math.min(COLLECTION_LOD, (parsedModels.get(k)?.x.lods.length ?? 1) - 1);
-  // бюджет делится поровну между моделями коллекций: редкие (камни, кусты) остаются целиком, прореживается массовое (трава)
+  // the budget is split equally between collection models: rare ones (rocks, bushes) stay whole, bulk ones (grass) are thinned
   const colKeepOf = new Map<string, number>();
   let colTotal = 0;
   {
@@ -592,7 +592,7 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
         if (!p) { if (!realtrees.has(mk)) missing.add(model); return null; }
         try {
           const r = await xbgMeshes(p.u, arc, matCache, lod, p.x);
-          // со скелетом (люди, животные) — в bind-позе; у кита без списка частей — один вариант на слот
+          // with a skeleton (people, animals): in the bind pose; a kit without a part list gets one variant per slot
           const all = r.skinned ? bakeBindPose(r.x, r.meshes) : r.meshes;
           if (r.skinned) skinned++;
           const want = new Set(parts.map((q) => q.toUpperCase()));
@@ -624,7 +624,7 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
     placed++;
     if (e.layer === 'collections') placedCol++;
   }
-  // метки (скрыты; включаются в списке мешей): частицы, свет, деревья RealTree (их сетка строится движком — здесь только место)
+  // markers (hidden; enabled in the mesh list): particles, lights, RealTree trees (their mesh is built by the engine, here only the placement)
   const mark = (list: Array<{ name: string; pos: number[] }>, label: string, color: number[], size: number, layer: string) => {
     if (!list.length) return;
     const m = markerMesh(label, size, color), pi = B.proto(label, [m], 'marker', () => label, true);

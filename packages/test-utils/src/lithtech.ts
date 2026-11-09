@@ -1,9 +1,9 @@
-// Синтетические файлы LithTech Jupiter EX (F.E.A.R. Online): LTAR, TEXR, LTMI, GADB, MODL, MESH.
+// Synthetic LithTech Jupiter EX files (F.E.A.R. Online): LTAR, TEXR, LTMI, GADB, MODL, MESH.
 import { Bin } from './bin';
 
 const pad4 = (b: Bin) => { while (b.length % 4) b.u8(0); };
 
-/** Архив LTAR v3: файлы по папкам (порядок записей папок = порядок файлов). */
+/** LTAR v3 archive: files by folder (the folder record order = the file order). */
 export function makeLtar(files: Record<string, Uint8Array>): Uint8Array {
   const byDir = new Map<string, Array<[string, Uint8Array]>>();
   for (const [p, d] of Object.entries(files)) {
@@ -30,7 +30,7 @@ export function makeTex(dds: ArrayBuffer): Uint8Array {
   return new Bin().ascii('TEXR').u32(1).u32(0x20100).bytes(new Uint8Array(dds)).toU8();
 }
 
-/** Материал LTMI: текстуры по параметрам (tDiffuseMap…) и одно число. */
+/** LTMI material: textures by parameter (tDiffuseMap…) and one number. */
 export function makeMat(shader: string, textures: Record<string, string>): Uint8Array {
   const data = new Bin().f32(64);
   const offs: Array<[string, number]> = [];
@@ -41,12 +41,12 @@ export function makeMat(shader: string, textures: Record<string, string>): Uint8
   return b.toU8();
 }
 
-/** База GADB: категория Weapons с записью (путь .mdl + материалы) и категория Character/Models со ссылкой на _Structures/MaterialSets. */
+/** GADB database: a Weapons category with a record (.mdl path + materials) and a Character/Models category with a reference to _Structures/MaterialSets. */
 export function makeGameDb(weapon: { mdl: string; mats: string[] }, character: { mdl: string; mats: string[] }): Uint8Array {
   const blob = new Bin(), off = new Map<string, number>();
   const s = (x: string) => { if (!off.has(x)) { off.set(x, blob.length); blob.cstr(x); pad4(blob); } return off.get(x)!; };
   for (const x of ['', 'Weapons', 'G36', 'Character/Models', 'Guy', '_Structures', 'MaterialSets', weapon.mdl, character.mdl, ...weapon.mats, ...character.mats]) s(x);
-  // атрибуты: 0..1 — запись оружия, 2..3 — персонажа, 4 — структура
+  // attributes: 0..1 = weapon record, 2..3 = character, 4 = structure
   const attrs: Array<[number, number, number, number]> = [
     [0x00154655, 0x44, 1, 0], [0xe9db0857, 0x44, weapon.mats.length, 1],
     [0x00154655, 0x44, 1, 0], [0x168eed30, 0x09, 1, 1],
@@ -69,7 +69,7 @@ export function makeGameDb(weapon: { mdl: string; mats: string[] }, character: {
 
 export interface TestSection { pos: number[][]; uv: number[][]; tris: number[][]; material: number; floatUv?: boolean }
 
-/** MESH: секции с собственными объявлениями (64 байта с s16-UV или 68 с float2-UV), плюс секция-тень без UV. */
+/** MESH: sections with their own declarations (64 bytes with s16 UVs or 68 with float2 UVs), plus a shadow section without UVs. */
 export function makeMesh(sections: TestSection[]): Uint8Array {
   const vb = new Bin(), ib = new Bin(), recs: number[][] = [];
   let vstart = 0, istart = 0;
@@ -100,7 +100,7 @@ export function makeMesh(sections: TestSection[]): Uint8Array {
 }
 
 /**
- * MODL v42: два узла, куски body/shadow; LOD: группа «body» — уровни (100: секция lodFar) и (0: секция 0…n-1), группа тени.
+ * MODL v42: two nodes, body/shadow pieces; LODs: the "body" group has levels (100: section lodFar) and (0: sections 0…n-1), a shadow group.
  */
 export function makeMdl(meshPath: string, nearSections: number, farSection: number, shadowSection: number): Uint8Array {
   const strs = new Bin(), off = new Map<string, number>();
@@ -109,7 +109,7 @@ export function makeMdl(meshPath: string, nearSections: number, farSection: numb
   const sb = strs.toU8(), b = new Bin().ascii('MODL').u32(42).u32(1).u32(1).u32(2).u32(2).u32(1).u32(0).u32(2).u32(sb.length).zeros(40).bytes(sb);
   b.u32(s('Root')).u8(0).f32s(0, 0, 0, 0, 0, 0, 1).u32(1);
   b.u32(s('Gun')).u8(0).f32s(0, 10, 0, 0, 0, 0, 1).u32(0);
-  b.zeros(7); // «анимации и сокеты» — пропускаются поиском пути .mesh
+  b.zeros(7); // "animations and sockets" are skipped by searching for the .mesh path
   const recs: number[][] = [];
   for (let k = 0; k < nearSections; k++) recs.push([0, k, 1, k, 1]);
   recs.push([0, nearSections, 1, farSection, 1], [1, nearSections + 1, 1, shadowSection, 1]);
@@ -120,15 +120,15 @@ export function makeMdl(meshPath: string, nearSections: number, farSection: numb
   for (let k = 0; k < recs.length; k++) b.u8(1);
   for (const i of list) b.u16(i);
   for (const r of recs) for (const x of r) b.u32(x);
-  // группа body: 100 -> дальняя секция, 0 -> ближние; группа тени: 0
+  // body group: 100 -> the far section, 0 -> the near ones; shadow group: 0
   b.f32(100).u32(nearSections).u32(1).f32(0).u32(0).u32(nearSections).f32(0).u32(nearSections + 1).u32(1);
   return b.toU8();
 }
 
 /**
- * MODL v42 со скелетом: узлы Root (0, 0, 0) -> Arm (0, 10, 0); в таблице строк имя Arm раньше Root, поэтому строки треков
- * и номера костей в палитрах идут в порядке [Arm, Root]. Перед узлами — 2 u32 команд ([0x4c] = 2).
- * С meshPath — одна секция 0 (кусок body, уровень LOD 0); с anim — анимация «walk» (2 ключа, 0 и 1000 мс).
+ * MODL v42 with a skeleton: nodes Root (0, 0, 0) -> Arm (0, 10, 0); in the string table Arm comes before Root, so the track rows
+ * and the bone numbers in palettes are in the order [Arm, Root]. Before the nodes, 2 u32 commands ([0x4c] = 2).
+ * With meshPath: one section 0 (the body piece, LOD level 0); with anim: a "walk" animation (2 keys, 0 and 1000 ms).
  */
 export function makeSkelMdl(meshPath: string | null, anim: boolean): Uint8Array {
   const strs = new Bin(), off = new Map<string, number>();
@@ -147,7 +147,7 @@ export function makeSkelMdl(meshPath: string | null, anim: boolean): Uint8Array 
   b.u32(s('body'));
   b.u32(1).u32(1).u32(1).u32(1).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0);
   b.u16(meshPath.length).ascii(meshPath).u8(0).zeros(3);
-  b.u8(1); // палитра записи: Root (вторая строка)
+  b.u8(1); // record palette: Root (the second row)
   b.u16(0);
   b.u32(0).u32(0).u32(1).u32(0).u32(1);
   b.f32(0).u32(0).u32(1);
@@ -155,26 +155,26 @@ export function makeSkelMdl(meshPath: string | null, anim: boolean): Uint8Array 
 }
 
 /**
- * .anim к makeSkelMdl: Arm — анимированный поворот (0° -> 90° вокруг Z), Root — постоянная позиция (0, 0, 10).
+ * .anim for makeSkelMdl: Arm has an animated rotation (0° -> 90° about Z), Root a constant position (0, 0, 10).
  */
 export function makeAnim(): Uint8Array {
   const blk = new Bin();
-  blk.u8(1).u8(0x80).u8(0x80).u8(0).u16(1).u16(1); // 2 ключа, 1 постоянный, 1 анимированный
-  blk.u8(255).u8(0).u8(1).u8(255); // Arm: поворот — трек 0; Root: позиция — трек 1 (первый постоянный)
-  blk.u16(24); // данные трека 0
-  blk.u8(0).u8(0).u8(1).u8(0); // ключи анимации -> (ключ трека, доля)
-  blk.i16(0).i16(0).i16(200); // постоянный: позиция ×20
-  blk.i16(0).i16(0).i16(0).i16(0).i16(0).i16(23170); // поворот: 0°, 90° вокруг Z
+  blk.u8(1).u8(0x80).u8(0x80).u8(0).u16(1).u16(1); // 2 keys, 1 constant, 1 animated
+  blk.u8(255).u8(0).u8(1).u8(255); // Arm: rotation = track 0; Root: position = track 1 (the first constant one)
+  blk.u16(24); // track 0 data
+  blk.u8(0).u8(0).u8(1).u8(0); // animation keys -> (track key, fraction)
+  blk.i16(0).i16(0).i16(200); // constant: position ×20
+  blk.i16(0).i16(0).i16(0).i16(0).i16(0).i16(23170); // rotation: 0°, 90° about Z
   const d = blk.toU8();
   return new Bin().ascii('ANIM').u32(1).u32(d.length).bytes(d).toU8();
 }
 
-/** .wldclnt: одна область (путь .wldmsh и материалы), экземпляры префабов [путь, позиция, кватернион x,y,z,w]. */
+/** .wldclnt: one region (.wldmsh path and materials), prefab instances [path, position, quaternion x,y,z,w]. */
 export function makeWldClnt(meshPath: string, mats: string[], insts: Array<[string, number[], number[]]>, statics: Array<[number[], number]> = []): Uint8Array {
   const b = new Bin().ascii('WLDC').u32(126);
   const h = new Array(10).fill(0);
-  h[3] = insts.length; // [0x14] — число экземпляров префабов
-  h[6] = 1; // [0x20] — число областей
+  h[3] = insts.length; // [0x14] = prefab instance count
+  h[6] = 1; // [0x20] = region count
   for (const x of h) b.u32(x);
   const str = (s: string) => b.u16(s.length).ascii(s);
   b.u32(1).u32(mats.length); str(meshPath); b.u32(0);
@@ -183,16 +183,16 @@ export function makeWldClnt(meshPath: string, mats: string[], insts: Array<[stri
     b.f32s(pos[0]! - 1, pos[1]! - 1, pos[2]! - 1, pos[0]! + 1, pos[1]! + 1, pos[2]! + 1, ...pos, ...q).u32(1).u32(0).u32(0);
     str(path);
   }
-  // группа статической геометрии: [n, 0, 0, 0] + n × [рамка, u32, номер секции]
+  // static geometry group: [n, 0, 0, 0] + n × [box, u32, section number]
   b.u32(statics.length).zeros(12);
   for (const [box, k] of statics) b.f32s(...box).u32(0).u32(k);
-  b.u32(5).zeros(12); // дальше — другие таблицы
+  b.u32(5).zeros(12); // other tables follow
   return b.toU8();
 }
 
 /**
- * .inst «PRFB»: один треугольник (0,0,0) (10,0,0) (0,10,0) с UV, материал mat; индексы — 6 байт (хвост без выравнивания);
- * в заголовке материалов на один больше, чем строк (как в игре).
+ * .inst "PRFB": one triangle (0,0,0) (10,0,0) (0,10,0) with UVs, material mat; 6 bytes of indices (a tail without alignment);
+ * the header has one more material than there are strings (as in the game).
  */
 export function makePrefab(mat: string): Uint8Array {
   const vb = new Bin();

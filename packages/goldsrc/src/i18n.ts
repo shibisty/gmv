@@ -1,4 +1,4 @@
-// Английские тексты движка goldsrc (русские — в самих плагинах).
+// English texts of the goldsrc engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

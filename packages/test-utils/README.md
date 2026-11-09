@@ -1,18 +1,24 @@
-# @gmvjs/test-utils — помощники тестов (не публикуется)
+# @gmvjs/test-utils — test helpers (not published)
 
-Общие помощники для тестов пакетов: построители двоичных данных и синтетических файлов. Из них тесты собирают маленькие модели, текстуры и архивы без игровых ресурсов.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-| Файл | Что |
+Shared helpers for package tests: binary data and synthetic file builders. Tests use them to build small models, textures and archives without game assets.
+
+| File | What |
 |---|---|
-| `bin.ts` | `Bin` — построитель двоичных файлов (u8/u16/u32/f32, строки, нули) |
-| `blackbox.ts` | `B` — построитель с чанками; контейнеры Black Box (NFS World), блоки сжатия, JDLZ, кодировщик EA HUFF |
-| `fixtures.ts` | синтетические файлы общих форматов: DDS (DXT1, ARGB), архивы и т. п. |
-| `arma.ts`, `cry1.ts`, `dunia.ts`, `lithtech.ts` | синтетические файлы этих движков |
+| `bin.ts` | `Bin`: a binary file builder (u8/u16/u32/f32, strings, zeros) |
+| `blackbox.ts` | `B`: a builder with chunks; Black Box containers (NFS World), compression blocks, JDLZ, an EA HUFF encoder |
+| `fixtures.ts` | synthetic files of common formats: DDS (DXT1, ARGB), archives and so on |
+| `arma.ts`, `cry1.ts`, `dunia.ts`, `lithtech.ts` | synthetic files of these engines |
 
-Пакет `private: true`, подключается в `devDependencies` пакетов движков.
+The package is `private: true` and is added to the `devDependencies` of engine packages.
 
-Игровые ресурсы и ключи шифрования в репозиторий не кладутся: тесты строят данные сами.
+Game assets and encryption keys are never put into the repository: tests build their data themselves.
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

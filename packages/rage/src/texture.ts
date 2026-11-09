@@ -1,4 +1,4 @@
-// Словарь текстур RAGE (.ytd и встроенный в drawable): DXT1/3/5, ATI1/ATI2 (BC4/BC5), BC7, A8R8G8B8, L8, A8.
+// RAGE texture dictionary (.ytd and embedded in a drawable): DXT1/3/5, ATI1/ATI2 (BC4/BC5), BC7, A8R8G8B8, L8, A8.
 import { decodeDXT } from '@gmvjs/core/images/dds';
 import { decodeBC7 } from '@gmvjs/core/images/bc7';
 import { decodeBC45 } from '@gmvjs/core/images/bc45';
@@ -13,7 +13,7 @@ export interface RageTexture extends DecodedImage { name: string; format: string
 
 const fmtName = (f: number) => (f > 0xffff ? String.fromCharCode(f & 255, (f >> 8) & 255, (f >> 16) & 255, f >>> 24).trim() : `D3DFMT ${f}`);
 
-/** Декодировать текстуру по смещению (Texture, 0x90 байт). maxSide — предел размера (берётся подходящий мип). */
+/** Decode a texture at an offset (Texture, 0x90 bytes). maxSide limits the size (a fitting mip is taken). */
 export function decodeTexture(r: Resource, t: number, maxSide = 2048): RageTexture {
   const name = r.str(r.ptr(t + 0x28));
   let w = r.u16(t + 0x50), h = r.u16(t + 0x52);
@@ -43,7 +43,7 @@ export function decodeTexture(r: Resource, t: number, maxSide = 2048): RageTextu
   return { name, width: w, height: h, rgba, format: fmtName(fmt) };
 }
 
-/** Все текстуры словаря по смещению (TextureDictionary: 0x30 — список текстур). */
+/** All dictionary textures at an offset (TextureDictionary: 0x30 = texture list). */
 export function readTextureDictionary(r: Resource, at = 0): { textures: RageTexture[]; errors: string[] } {
   const textures: RageTexture[] = [], errors: string[] = [];
   for (const t of r.ptrList(at + 0x30)) {

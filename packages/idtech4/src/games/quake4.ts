@@ -1,4 +1,4 @@
-// Quake 4 — MD5 (id Tech 4) — подпуть `@gmvjs/idtech4/quake4`: пресет игры и движок только с ней.
+// Quake 4 — MD5 (id Tech 4) — subpath `@gmvjs/idtech4/quake4`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { idtech4Engine } from '../index';
 

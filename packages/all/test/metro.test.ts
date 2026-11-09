@@ -92,7 +92,7 @@ describe('4A Engine (Metro 2033)', () => {
     expect(x.skinned).toBe(true);
     expect(Array.from(x.pos)).toEqual([0, 1, 0, 1, 1, 0, 0, 2, 0]);
     expect(Array.from(x.uv)).toEqual([0.5, 1, 0.5, 1, 0.5, 1]);
-    // скелет переупорядочен: root (0) раньше a_child (1); вершина 1 привязана к a_child
+    // skeleton reordered: root (0) before a_child (1); vertex 1 is bound to a_child
     expect(sk.parent).toEqual([-1, 0]);
     expect([x.bone[0], x.bone[4], x.bone[8]]).toEqual([0, 1, 0]);
     sk.pose(null, 0, false);
@@ -139,7 +139,7 @@ describe('4A Engine (Metro 2033)', () => {
 
   it('экспорт в X-Ray SDK: объекты level.bin — по .object на модель, в сцене ссылки с поворотом, масштабом и позицией', async () => {
     const c = Math.cos(0.7), sn = Math.sin(0.7), k = 2;
-    // поворот вокруг Y с масштабом 2 (строки × 2), перенос (3, 1, -4); вторая поза — зеркальная
+    // rotation about Y with scale 2 (rows × 2), translation (3, 1, -4); the second pose is mirrored
     const pose = [k * c, 0, -k * sn, 0, 0, k, 0, 0, k * sn, 0, k * c, 0, 3, 1, -4, 1], mirror = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const bin = packLevelBin(makeMetroConfig([['entities', 'array', [['count', 'u32', 3],
       metroEntity('box_a', 'STATICPROP', 'static\\props\\box', pose), metroEntity('box_b', 'STATICPROP', 'static\\props\\box', IDENT), metroEntity('box_m', 'STATICPROP', 'static\\props\\box', mirror)]]]));
@@ -149,7 +149,7 @@ describe('4A Engine (Metro 2033)', () => {
     await s.addArchives([file(vfi, 'content.vfi'), file(vfs, 'data.vfs0')]);
     const a = s.archives[0]!, model = (await s.loadModel([a.fileOf(a.lookup('maps/t/level')!)]))!;
     expect(model.instances?.placements).toHaveLength(3);
-    // диапазоны экземпляров в слитом меше: пересчёт по позе даёт те же вершины и индексы
+    // instance ranges in the merged mesh: recomputing from the pose gives the same vertices and indices
     const om = model.meshes[model.instances!.meshes[0]!]!, pos0 = Array.from(om.pos), idx0 = Array.from(om.indices);
     for (let i = 0; i < 3; i++) applyPlacement(model, i);
     expect(Array.from(om.pos)).toEqual(pos0);
@@ -163,7 +163,7 @@ describe('4A Engine (Metro 2033)', () => {
     expect(refs.map((r) => r.reference).sort()).toEqual(['gmv\\t\\props\\box', 'gmv\\t\\props\\box', 'gmv\\t\\t', 'gmv\\t\\t_mirrored']);
     const proto = objectMeshes(parseObject(new Uint8Array(files.get('rawdata/objects/gmv/t/props/box.object')!).buffer as ArrayBuffer))[0]!;
     const placed = placeMesh(proto, ra);
-    // вершина (1, 0, 0) модели -> (1, 0, 0)·M
+    // model vertex (1, 0, 0) -> (1, 0, 0)·M
     const v = [...Array(proto.pos.length / 3).keys()].find((i) => Math.abs(proto.pos[i * 3]! - 1) < 1e-6)!;
     expect(placed.pos[v * 3]).toBeCloseTo(3 + k * c, 4);
     expect(placed.pos[v * 3 + 1]).toBeCloseTo(1, 4);
@@ -173,7 +173,7 @@ describe('4A Engine (Metro 2033)', () => {
 
   it('анимация .motion: кости по маске скелета, сопряжённый кватернион, позиция по ключам; список из архива с ленивой загрузкой', async () => {
     const sk = makeSkinnedModel(), s45 = Math.SQRT1_2;
-    // a_child (кость 0 в файле): поворот 90° (как в скелете) -> 180° вокруг Y (кватернион в файле — сопряжённый), root (1): высота 1 -> 2
+    // a_child (bone 0 in the file): rotation 90° (as in the skeleton) -> 180° about Y (the file quaternion is conjugated), root (1): height 1 -> 2
     const motion = makeMotion(0x1234, 2, 3, [
       { bone: 0, rot: [[0, -s45, 0, s45], [0, -Math.sin(3 * Math.PI / 8), 0, Math.cos(3 * Math.PI / 8)], [0, -1, 0, 0]], pos: [[1, 0, 0]], small3: true },
       { bone: 1, rot: [[0, 0, 0, 1]], pos: [[0, 1, 0], [0, 1.5, 0], [0, 2, 0]] },
@@ -186,7 +186,7 @@ describe('4A Engine (Metro 2033)', () => {
     const s = new ViewerSession(createRegistry(allEngines), 'metro2033');
     await s.addArchives([file(vfi, 'content.vfi'), file(vfs, 'data.vfs0')]);
     const a = s.archives[0]!, m = (await s.loadModel([a.fileOf(a.lookup('meshes/dynamic/test/guy.model')!)]))!;
-    // список: только папка скелета, данные ещё не прочитаны
+    // list: only the skeleton folder, data not read yet
     expect(s.motions.map((x) => x.name)).toEqual(['walk']);
     expect(s.motions[0]!.load).toBeTypeOf('function');
     const mo = await s.motions[0]!.load!();
@@ -195,23 +195,23 @@ describe('4A Engine (Metro 2033)', () => {
     sk2.pose(mo, 0, false);
     for (const v of sk2.skinV) v.forEach((x, k) => expect(x).toBeCloseTo(k % 5 === 0 ? 1 : 0, 3));
     sk2.pose(mo, 2 / 30, false);
-    // root поднялся на 1; a_child повёрнут на 180° вокруг Y: его ось X смотрит в −X
+    // root rose by 1; a_child is rotated 180° about Y: its X axis points to −X
     expect(sk2.worldV[0]![13]).toBeCloseTo(2, 3);
     const w = sk2.worldV[1]!;
     expect([w[0], w[2]].map((x) => +x!.toFixed(3) + 0)).toEqual([-1, 0]);
     expect(w[13]).toBeCloseTo(2, 3);
-    // анимация другого скелета не принимается
+    // an animation of another skeleton is rejected
     await expect(m.loadMotions!(file(makeMotion(0x9999, 2, 1, [{ bone: 0, rot: [[0, 0, 0, 1]], pos: [[0, 0, 0]] }]), 'x.motion'))).rejects.toThrow(/другого скелета/);
   });
 
   it('карты _bump: нормали из высоты (альфа, Y как в DirectX), блик из зелёного', async () => {
     const { metroBumpMaps } = await import('../../4a/src/level');
-    // 4×4: высота растёт вправо (по X), блик 200
+    // 4×4: height grows to the right (along X), specular 200
     const rgba = new Uint8Array(64);
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const o = (y * 4 + x) * 4; rgba[o + 1] = 200; rgba[o + 3] = [0, 85, 170, 255][x]!; }
     const r = metroBumpMaps({ width: 4, height: 4, rgba })!;
     const n = r.normal!.image.rgba!, sf = r.surface!.image.rgba!;
-    // пиксель (1, 1): подъём вправо -> нормаль наклонена влево (X < 0.5), по Y ровно
+    // pixel (1, 1): rising to the right -> normal tilts left (X < 0.5), flat along Y
     expect(n[(1 * 4 + 1) * 4]).toBeLessThan(127);
     expect(Math.abs(n[(1 * 4 + 1) * 4 + 1]! - 128)).toBeLessThanOrEqual(1);
     expect(n[(1 * 4 + 1) * 4 + 2]).toBeGreaterThan(128);

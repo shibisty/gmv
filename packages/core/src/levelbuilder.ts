@@ -1,8 +1,8 @@
-// Сборка уровня из экземпляров моделей: экземпляры складываются в общие меши по материалу (массивы выделяются один раз в конце),
-// сцена InstancedScene хранит прототипы и расстановку (для выделения и скрытия объектов).
+// Building a level from model instances: instances are merged into shared meshes by material (arrays are allocated once at the end),
+// the InstancedScene keeps prototypes and placements (for selecting and hiding objects).
 import type { InstancedScene, Mesh, PlacementRange } from './types';
 
-/** Метка-ромб (свет, частицы): 6 вершин, 8 граней. */
+/** Diamond marker (lights, particles): 6 vertices, 8 faces. */
 export function markerMesh(name: string, size: number, color: number[]): Mesh {
   const s = size, P = [s, 0, 0, -s, 0, 0, 0, s, 0, 0, -s, 0, 0, 0, s, 0, 0, -s];
   const I = [0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 4, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3, 5];
@@ -12,7 +12,7 @@ export function markerMesh(name: string, size: number, color: number[]): Mesh {
 
 interface Group { index: number; key: string; name: string; proto: Mesh; hidden: boolean; nV: number; nI: number; items: Array<{ p: Mesh; M: ArrayLike<number>; flip: boolean }> }
 
-/** Сборка сцены: экземпляры складываются в общие меши по материалу; массивы выделяются один раз в конце. */
+/** Scene builder: instances are merged into shared meshes by material; arrays are allocated once at the end. */
 export class LevelBuilder {
   readonly groups = new Map<string, Group>();
   readonly scene: InstancedScene = { meshes: [], protos: [], placements: [] };
@@ -25,7 +25,7 @@ export class LevelBuilder {
     return g;
   }
 
-  /** Прототип: части модели; kind — префикс ключа групп (трава отдельно от статики, чтобы её можно было скрыть). */
+  /** Prototype: model parts; kind is the group key prefix (grass separate from static geometry so it can be hidden). */
   proto(name: string, parts: Mesh[], kind: string, label: (p: Mesh) => string, hidden = false): number {
     const gs = parts.map((p) => this.group(`${kind}|${p.texture}|${p.material ?? ''}|${p.color?.join(',') ?? ''}`, label(p), p, hidden));
     this.protoParts.push(gs.map((g) => g.index));

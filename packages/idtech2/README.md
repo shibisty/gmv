@@ -1,18 +1,20 @@
 # @gmvjs/idtech2 — id Tech 2
 
-id Tech 2: Quake (MDL со скином и палитрой `gfx/palette.lmp`) и Quake II (MD2, скины PCX), архивы PAK. Покадровая анимация вершин; общий код кадров (`@gmvjs/idtech2/frames`) берёт и Quake III ([`@gmvjs/idtech3`](../idtech3/README.md)).
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+id Tech 2: Quake (MDL with a skin and the `gfx/palette.lmp` palette) and Quake II (MD2, PCX skins), PAK archives. Per-frame vertex animation; the shared frame code (`@gmvjs/idtech2/frames`) is also used by Quake III ([`@gmvjs/idtech3`](../idtech3/README.md)).
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/idtech2
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { idtech2Engine } from '@gmvjs/idtech2';
 const session = new ViewerSession(createRegistry([idtech2Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,32 +32,36 @@ import quake from '@gmvjs/idtech2/quake';
 const session = new ViewerSession(createRegistry([quake.engine]), quake.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/idtech2/quake` | `quake` | Quake (id Tech 2) — MDL | 🟡 бета | — |
-| `@gmvjs/idtech2/quake2` | `quake2` | Quake II — MD2 | 🟡 бета | — |
+| `@gmvjs/idtech2/quake` | `quake` | Quake (id Tech 2) — MDL | 🟡 beta | — |
+| `@gmvjs/idtech2/quake2` | `quake2` | Quake II — MD2 | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `idtech-mdl` | Quake MDL | `.mdl` | 🟡 бета |
-| `idtech-md2` | Quake II MD2 | `.md2` | 🟡 бета |
+| `idtech-mdl` | Quake MDL | `.mdl` | 🟡 beta |
+| `idtech-md2` | Quake II MD2 | `.md2` | 🟡 beta |
 
-## Архивы
+## Archives
 
 - `pak` — Quake PAK (`.pak`)
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Карты BSP
+- BSP maps
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

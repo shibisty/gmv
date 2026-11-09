@@ -1,18 +1,20 @@
 # @gmvjs/goldsrc — GoldSrc (Valve)
 
-GoldSrc (Valve; Half-Life 1, Counter-Strike 1.6): MDL v10 со скелетом и анимациями; текстуры внутри модели или во внешнем `*T.mdl`, группы последовательностей `*01.mdl…`.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+GoldSrc (Valve; Half-Life 1, Counter-Strike 1.6): MDL v10 with skeleton and animations; textures inside the model or in an external `*T.mdl`, sequence groups `*01.mdl…`.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/goldsrc
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { goldsrcEngine } from '@gmvjs/goldsrc';
 const session = new ViewerSession(createRegistry([goldsrcEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,26 +32,30 @@ import hl1 from '@gmvjs/goldsrc/hl1';
 const session = new ViewerSession(createRegistry([hl1.engine]), hl1.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/goldsrc/hl1` | `goldsrc` | Half-Life 1 / Counter-Strike 1.6 (GoldSrc) | 🟡 бета | — |
+| `@gmvjs/goldsrc/hl1` | `goldsrc` | Half-Life 1 / Counter-Strike 1.6 (GoldSrc) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `goldsrc-mdl` | GoldSrc MDL (v10) | `.mdl` | 🟡 бета |
+| `goldsrc-mdl` | GoldSrc MDL (v10) | `.mdl` | 🟡 beta |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Карты BSP v30 и текстуры WAD
+- BSP v30 maps and WAD textures
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

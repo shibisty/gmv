@@ -1,15 +1,15 @@
-// Rapified-конфиги Bohemia («\0raP»): config.bin, *.rvmat, model.cfg после бинаризации, mission.sqm.
-// Классы с наследованием «class A: B», значения (строка/float/int), массивы (вложенные).
+// Bohemia rapified configs ("\0raP"): config.bin, *.rvmat, binarized model.cfg, mission.sqm.
+// Classes with "class A: B" inheritance, values (string/float/int), arrays (nested).
 
 export type RapValue = string | number | RapValue[];
 export interface RapClass {
   name: string;
-  /** Имя родителя («class X: Parent»), пустая строка — без наследования. */
+  /** Parent name ("class X: Parent"), empty string = no inheritance. */
   base: string;
-  /** Ключи в нижнем регистре. */
+  /** Keys in lower case. */
   values: Map<string, RapValue>;
   classes: Map<string, RapClass>;
-  /** Объявления без тела: «class X;». */
+  /** Declarations without a body: "class X;". */
   externs: Set<string>;
   parent: RapClass | null;
 }
@@ -65,7 +65,7 @@ export function parseRap(u8: Uint8Array): RapClass {
         else if (st === 2) { c.values.set(key.toLowerCase(), dv.getInt32(p, true)); p += 4; }
         else throw new Error(`rap: неизвестный тип значения ${st}`);
       } else if (t === 2 || t === 5) {
-        if (t === 5) p += 4; // флаг «+=»
+        if (t === 5) p += 4; // "+=" flag
         [key, p] = str(p);
         let a: RapValue[];
         [a, p] = array(p);
@@ -79,7 +79,7 @@ export function parseRap(u8: Uint8Array): RapClass {
   return body('', 16, null, 0);
 }
 
-/** Поиск значения с учётом наследования (родитель ищется по цепочке вложенности, как в движке). */
+/** Value lookup with inheritance (the parent is searched along the nesting chain, as in the engine). */
 export function rapGet(c: RapClass, key: string, root?: RapClass): RapValue | undefined {
   const seen = new Set<RapClass>();
   for (let cur: RapClass | null = c; cur && !seen.has(cur); cur = rapBase(cur, root)) {
@@ -89,13 +89,13 @@ export function rapGet(c: RapClass, key: string, root?: RapClass): RapValue | un
   }
   return undefined;
 }
-/** Класс-родитель: ищется среди соседей и выше по вложенности; в дополнительном корне (другие config.bin) — тоже. */
+/** Parent class: searched among siblings and up the nesting; also in an extra root (other config.bin files). */
 export function rapBase(c: RapClass, root?: RapClass): RapClass | null {
   if (!c.base) return null;
   const k = c.base.toLowerCase();
   for (let p = c.parent; p; p = p.parent) { const hit = p.classes.get(k); if (hit && hit !== c) return hit; }
   if (root) {
-    // тот же путь в объединённом корне: CfgWeapons/Base
+    // the same path in the combined root: CfgWeapons/Base
     const path: string[] = [];
     for (let p = c.parent; p && p.parent; p = p.parent) path.unshift(p.name.toLowerCase());
     let node: RapClass | undefined = root;
@@ -106,15 +106,15 @@ export function rapBase(c: RapClass, root?: RapClass): RapClass | null {
   return null;
 }
 
-/** Объединить несколько конфигов (разных PBO) в один корень: классы верхних уровней сливаются, последний побеждает. */
+/** Merge several configs (from different PBOs) into one root: top-level classes merge, the last one wins. */
 export function mergeRap(list: RapClass[]): RapClass {
   const root: RapClass = { name: '', base: '', values: new Map(), classes: new Map(), externs: new Set(), parent: null };
   const merge = (dst: RapClass, src: RapClass, depth: number) => {
     for (const [k, v] of src.values) dst.values.set(k, v);
     for (const [k, c] of src.classes) {
       const have = dst.classes.get(k);
-      if (have && depth < 1) merge(have, c, depth + 1); // CfgWeapons, CfgVehicles… — сливаем содержимое
-      else dst.classes.set(k, { ...c, values: new Map(c.values), classes: new Map(c.classes), externs: new Set(c.externs), parent: dst }); // копия: исходники из кэша не меняются
+      if (have && depth < 1) merge(have, c, depth + 1); // CfgWeapons, CfgVehicles…: merge their contents
+      else dst.classes.set(k, { ...c, values: new Map(c.values), classes: new Map(c.classes), externs: new Set(c.externs), parent: dst }); // a copy: cached sources are not modified
     }
   };
   for (const c of list) merge(root, c, 0);

@@ -1,7 +1,7 @@
-// Скомпилированный уровень X-Ray (levels/<уровень>/level + level.geom): статическая геометрия для просмотра и сверки.
-// level: 1 заголовок, 2 шейдеры («шейдер/текстура,лайтмап»), 3 визуалы (OGF-подобные чанки), 8 секторы.
-// level.geom: 9 вершинные буферы (объявление D3DVERTEXELEMENT9 + данные), 10 индексные буферы.
-// Визуал ссылается на буферы чанком GCONTAINER (ЧН/ЗП, 21) или VCONTAINER/ICONTAINER (ТЧ, 7/8); индексы — от начала своего куска VB.
+// A compiled X-Ray level (levels/<level>/level + level.geom): static geometry for viewing and comparison.
+// level: 1 header, 2 shaders ("shader/texture,lightmap"), 3 visuals (OGF-like chunks), 8 sectors.
+// level.geom: 9 vertex buffers (a D3DVERTEXELEMENT9 declaration + data), 10 index buffers.
+// A visual refers to buffers with a GCONTAINER chunk (CS/CoP, 21) or VCONTAINER/ICONTAINER (SoC, 7/8); indices are relative to its own VB range.
 import { boundsOf } from '@gmvjs/core/geometry';
 import { lzhufDecompress } from './lzhuf';
 import type { LoadContext } from '@gmvjs/core/plugin';
@@ -9,7 +9,7 @@ import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 
 const FSL = { HEADER: 1, SHADERS: 2, VISUALS: 3, VB: 9, IB: 10, SWIS: 11 } as const;
 const OGFL = { HEADER: 1, SWIDATA: 6, VCONTAINER: 7, ICONTAINER: 8, CHILDREN_L: 10, TREEDEF2: 12, SWICONTAINER: 20, GCONTAINER: 21 } as const;
-/** Типы визуалов с собственной геометрией: обычный, прогрессивный, деревья. */
+/** Visual types with their own geometry: regular, progressive, trees. */
 const GEOM_TYPES = new Set([0, 2, 7, 11]);
 
 interface Chunk { id: number; data: Uint8Array }
@@ -30,7 +30,7 @@ const dvOf = (u: Uint8Array) => new DataView(u.buffer, u.byteOffset, u.byteLengt
 
 interface VB { stride: number; count: number; data: DataView; pos: number; posType: number; nor: number; tc: number; tcType: number; tan: number; bin: number }
 
-/** Вершинные буферы: объявление до D3DDECL_END (поток 0xFF), число вершин, данные. */
+/** Vertex buffers: the declaration up to D3DDECL_END (stream 0xFF), the vertex count, the data. */
 export function parseVBs(u: Uint8Array): VB[] {
   const dv = dvOf(u), n = dv.getUint32(0, true), out: VB[] = [];
   const SIZE: Record<number, number> = { 0: 4, 1: 8, 2: 12, 3: 16, 4: 4, 5: 4, 6: 4, 7: 8, 8: 4, 9: 8, 10: 4, 11: 8, 12: 4, 13: 8, 15: 4, 16: 8 };
@@ -72,12 +72,12 @@ export function parseIBs(u: Uint8Array): Uint16Array[] {
 
 export interface LevelVisual { type: number; shader: number; vb: number; vbOff: number; vbCount: number; ib: number; ibOff: number; ibCount: number; xform: Float32Array | null }
 
-/** Окно индексов прогрессивного меша (SWI): смещение и число треугольников самого подробного уровня. */
+/** Index window of a progressive mesh (SWI): offset and triangle count of the most detailed level. */
 type Slide = [offset: number, tris: number];
-/** Первое окно SWI: 4×u32 резерв, u32 число окон, окна {u32 смещение, u16 треугольников, u16 вершин}. */
+/** The first SWI window: 4×u32 reserved, u32 window count, windows {u32 offset, u16 triangles, u16 vertices}. */
 const firstSlide = (d: DataView, p: number): Slide | null => (p + 28 <= d.byteLength && d.getUint32(p + 16, true) > 0 ? [d.getUint32(p + 20, true), d.getUint16(p + 24, true)] : null);
 
-/** Общие SWI уровня (level.geom, чанк 11; ЧН/ЗП): деревья TREE_PM ссылаются на них номером (чанк 20 визуала). */
+/** The level's shared SWIs (level.geom, chunk 11; CS/CoP): TREE_PM trees refer to them by number (visual chunk 20). */
 export function parseSwis(u: Uint8Array): Array<Slide | null> {
   const d = dvOf(u), n = d.getUint32(0, true), out: Array<Slide | null> = [];
   let p = 4;
@@ -95,7 +95,7 @@ export function parseVisuals(u: Uint8Array, swis: Array<Slide | null> = []): Lev
     let vb = -1, vbOff = 0, vbCount = 0, ib = -1, ibOff = 0, ibCount = 0;
     if (g) { const d = dvOf(g.data); [vb, vbOff, vbCount, ib, ibOff, ibCount] = [0, 4, 8, 12, 16, 20].map((o) => d.getUint32(o, true)) as [number, number, number, number, number, number]; }
     else if (vc && ic) { const a = dvOf(vc.data), b = dvOf(ic.data); [vb, vbOff, vbCount] = [a.getUint32(0, true), a.getUint32(4, true), a.getUint32(8, true)]; [ib, ibOff, ibCount] = [b.getUint32(0, true), b.getUint32(4, true), b.getUint32(8, true)]; }
-    // прогрессивный меш: в буфере индексов лежат все уровни детализации; берём первое «окно» SWI — самое подробное
+    // progressive mesh: the index buffer holds every level of detail; take the first SWI "window", the most detailed one
     const swi = sub.find((c) => c.id === OGFL.SWIDATA), swc = sub.find((c) => c.id === OGFL.SWICONTAINER);
     const slide = swi ? firstSlide(dvOf(swi.data), 0) : swc && swc.data.length >= 4 ? swis[dvOf(swc.data).getUint32(0, true)] ?? null : null;
     if (slide) { const [off, tris] = slide; if (off + tris * 3 <= ibCount) { ibOff += off; ibCount = tris * 3; } }
@@ -107,13 +107,13 @@ export function parseVisuals(u: Uint8Array, swis: Array<Slide | null> = []): Lev
   return out;
 }
 
-/** Строка шейдера уровня «шейдер/текстура,лайтмап…» -> [шейдер, текстура]. */
+/** Level shader string "shader/texture,lightmap…" -> [shader, texture]. */
 export function splitShader(s: string): [string, string] {
   const i = s.indexOf('/');
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1).split(',')[0]!];
 }
 
-/** Уровень: визуалы с геометрией, объединённые по шейдеру. */
+/** Level: visuals with geometry, merged by shader. */
 export function levelModel(level: Uint8Array, geom: Uint8Array, name: string): Model {
   const top = chunks(level), g = chunks(geom);
   const sh = top.find((c) => c.id === FSL.SHADERS), vis = top.find((c) => c.id === FSL.VISUALS), hd = top.find((c) => c.id === FSL.HEADER);
@@ -129,7 +129,7 @@ export function levelModel(level: Uint8Array, geom: Uint8Array, name: string): M
     if (!GEOM_TYPES.has(v.type) || v.vb < 0) continue;
     const vb = vbs[v.vb], ib = ibs[v.ib];
     if (!vb || !ib || vb.pos < 0 || v.vbOff + v.vbCount > vb.count || v.ibOff + v.ibCount > ib.length) { skipped++; continue; }
-    if (vb.posType !== 2 && vb.posType !== 3) { skipped++; continue; } // сжатые позиции (деревья ЗП) — позже
+    if (vb.posType !== 2 && vb.posType !== 3) { skipped++; continue; } // compressed positions (CoP trees): later
     let gr = groups.get(v.shader);
     if (!gr) groups.set(v.shader, (gr = { pos: [], nor: [], uv: [], idx: [] }));
     const base = gr.pos.length / 3, d = vb.data, X = v.xform;
@@ -138,7 +138,7 @@ export function levelModel(level: Uint8Array, geom: Uint8Array, name: string): M
       let x = d.getFloat32(o + vb.pos, true), y = d.getFloat32(o + vb.pos + 4, true), z = d.getFloat32(o + vb.pos + 8, true);
       let nx = 0, ny = 1, nz = 0;
       if (vb.nor >= 0) { nx = (d.getUint8(o + vb.nor + 2) / 255) * 2 - 1; ny = (d.getUint8(o + vb.nor + 1) / 255) * 2 - 1; nz = (d.getUint8(o + vb.nor) / 255) * 2 - 1; }
-      if (X) { // строки-векторы: v·M
+      if (X) { // row vectors: v·M
         [x, y, z] = [x * X[0]! + y * X[4]! + z * X[8]! + X[12]!, x * X[1]! + y * X[5]! + z * X[9]! + X[13]!, x * X[2]! + y * X[6]! + z * X[10]! + X[14]!];
         [nx, ny, nz] = [nx * X[0]! + ny * X[4]! + nz * X[8]!, nx * X[1]! + ny * X[5]! + nz * X[9]!, nx * X[2]! + ny * X[6]! + nz * X[10]!];
       }
@@ -147,10 +147,10 @@ export function levelModel(level: Uint8Array, geom: Uint8Array, name: string): M
       let u = 0, w = 0;
       if (vb.tc >= 0) {
         if (vb.tcType === 1) { u = d.getFloat32(o + vb.tc, true); w = d.getFloat32(o + vb.tc + 4, true); }
-        // SHORT4 — вершины деревьев и MU-моделей (машины, бочки, камни — визуалы TREE_ST/PM с матрицей): UV × 2048,
-        // z, w — коэффициенты ветра (FTreeVisual); сверено по атласам техники во всех трёх играх (диапазон 0..2048)
+        // SHORT4 is used by tree and MU-model vertices (vehicles, barrels, rocks: TREE_ST/PM visuals with a matrix): UV × 2048,
+        // z, w are wind coefficients (FTreeVisual); checked against vehicle atlases in all three games (range 0..2048)
         else if (vb.tcType === 7) { u = d.getInt16(o + vb.tc, true) / 2048; w = d.getInt16(o + vb.tc + 2, true) / 2048; }
-        else { // SHORT2: координата × 1024, дробная поправка — в альфе касательной и бинормали
+        else { // SHORT2: coordinate × 1024, the fractional correction is in the alpha of the tangent and binormal
           const du = vb.tan >= 0 ? d.getUint8(o + vb.tan + 3) / 255 : 0, dv = vb.bin >= 0 ? d.getUint8(o + vb.bin + 3) / 255 : 0;
           u = (d.getInt16(o + vb.tc, true) + du) / 1024; w = (d.getInt16(o + vb.tc + 2, true) + dv) / 1024;
         }
@@ -177,7 +177,7 @@ export async function loadLevel(main: VFile, ctx: LoadContext): Promise<Model> {
   if (!geom) throw new Error('Рядом с level нет level.geom');
   const dir = (main.path ?? '').split('/').slice(-2, -1)[0] ?? '';
   const model = levelModel(new Uint8Array(await main.arrayBuffer()), new Uint8Array(geom), dir || main.name);
-  // трава: level.details + высоты по level.cform
+  // grass: level.details + heights from level.cform
   const det = await ctx.sibling('level.details');
   if (det) {
     try {

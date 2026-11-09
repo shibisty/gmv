@@ -1,4 +1,4 @@
-// Парсер X-Ray OGF (v4) и OMF. Без внешних зависимостей.
+// X-Ray OGF (v4) and OMF parser. No external dependencies.
 import { XRAY_FX_PART } from './motion';
 import { lzhufDecompress } from './lzhuf';
 import type { Bounds } from '@gmvjs/core/types';
@@ -71,7 +71,7 @@ function parseGeometry(buf: ArrayBuffer, vtx: OgfChunk, idx: OgfChunk, tex: OgfC
     if (stride === 32) { P = o; N = o + 12; UV = o + 24; }
     else if (stride === 60) { P = o; N = o + 12; UV = o + 48; bi[0] = dv.getUint32(o + 56, true); }
     else if (stride === 64) { bi[0] = h(o); bi[1] = h(o + 2); P = o + 4; N = o + 16; UV = o + 56; const w1 = f(o + 52); w = [1 - w1, w1, 0, 0]; }
-    // 3L/4L (ЧН/ЗП): в файле веса первых костей, вес последней — остаток (как в Vertices3W/4W движка)
+    // 3L/4L (CS/CoP): the file holds the weights of the first bones, the last bone's weight is the remainder (as in the engine's Vertices3W/4W)
     else if (stride === 70 || stride === 72) { bi = [h(o), h(o + 2), h(o + 4), 0]; P = o + 6; N = o + 18; UV = o + 62; const a = f(o + 54), b = f(o + 58); w = [a, b, 1 - a - b, 0]; }
     else { bi = [h(o), h(o + 2), h(o + 4), h(o + 6)]; P = o + 8; N = o + 20; UV = o + 68; const a = f(o + 56), b = f(o + 60), c = f(o + 64); w = [a, b, c, 1 - a - b - c]; }
     for (let k = 0; k < 3; k++) { pos[i * 3 + k] = f(P + 4 * k); nor[i * 3 + k] = f(N + 4 * k); }
@@ -85,7 +85,7 @@ function parseGeometry(buf: ArrayBuffer, vtx: OgfChunk, idx: OgfChunk, tex: OgfC
   return { texture, shader, vertexCount: n, pos, nor, uv, bone, weight: wt, indices, skinned: stride !== 32, stride };
 }
 
-/** Сжатые (LZHUF, старший бит id) чанки — распаковываются в отдельный буфер; остальные остаются как есть. */
+/** Compressed chunks (LZHUF, the top bit of the id) are unpacked into a separate buffer; the rest stay as is. */
 export function unpackChunks(buf: ArrayBuffer, chunks: OgfChunk[]): { buf: ArrayBuffer; chunks: OgfChunk[] } {
   if (!chunks.some((c) => c.comp)) return { buf, chunks };
   const parts = chunks.map((c) => { const raw = new Uint8Array(buf, c.offset, c.size); return c.comp ? lzhufDecompress(raw) : raw; });
@@ -136,7 +136,7 @@ function parseIK(buf: ArrayBuffer, c: OgfChunk, bones: OgfBone[]): boolean {
   return !!res;
 }
 
-// ---- Анимации ----
+// ---- Animations ----
 function readTracks(buf: ArrayBuffer, start: number, end: number, frames: number, n: number): { tracks: XrayTrack[]; p: number } | null {
   const dv = new DataView(buf), tracks: XrayTrack[] = [];
   let p = start;
@@ -179,14 +179,14 @@ function readTracks(buf: ArrayBuffer, start: number, end: number, frames: number
   return { tracks, p };
 }
 
-/** Описание анимации из S_SMPARAMS: флаги (esmFX = 1 — «эффект» на одну кость), часть тела или кость, номер анимации. */
+/** Animation description from S_SMPARAMS: flags (esmFX = 1 = an "effect" on one bone), body part or bone, animation number. */
 export interface XrayMotionDef { name: string; flags: number; boneOrPart: number; motion: number; speed: number }
 export interface XraySMParams { version: number; trackBones: string[]; parts: Array<{ name: string; bones: string[] }>; defs: XrayMotionDef[] }
 
 /**
- * S_SMPARAMS: части тела, порядок треков и описания анимаций. Треки в S_MOTIONS идут по номеру m_idx,
- * а кость определяется по имени (как в motions_value::load движка), поэтому порядок костей модели и анимации может различаться.
- * Анимация части (ноги, торс, голова) управляет только костями своей части — остальные треки в файле не значимы.
+ * S_SMPARAMS: body parts, track order and animation descriptions. Tracks in S_MOTIONS go by m_idx,
+ * and the bone is determined by name (as in the engine's motions_value::load), so the bone order of the model and the animation may differ.
+ * A part animation (legs, torso, head) drives only its part's bones; the other tracks in the file are not significant.
  */
 export function parseSMParams(buf: ArrayBuffer, c: OgfChunk): XraySMParams | null {
   try {
@@ -203,11 +203,11 @@ export function parseSMParams(buf: ArrayBuffer, c: OgfChunk): XraySMParams | nul
       for (let k = 0; k < n && r.pos < r.end; k++) {
         const name = r.stringz(), flags = r.u32(), boneOrPart = r.u16(), motion = r.u16(), speed = r.f32();
         r.skip(12); // power, accrue, falloff
-        if (version >= 4) { const nm = r.u32(); for (let i = 0; i < nm; i++) { while (r.pos < r.end && r.byte() !== 10); r.skip(8 * r.u32()); } } // метки: имя до «\r\n», интервалы
+        if (version >= 4) { const nm = r.u32(); for (let i = 0; i < nm; i++) { while (r.pos < r.end && r.byte() !== 10); r.skip(8 * r.u32()); } } // marks: a name up to "\r\n", intervals
         defs.push({ name, flags, boneOrPart, motion, speed });
       }
       if (r.pos > r.end) defs.length = 0;
-    } catch { defs.length = 0; /* описания анимаций необязательны */ }
+    } catch { defs.length = 0; /* animation descriptions are optional */ }
     return { version, trackBones, parts, defs };
   } catch { return null; }
 }
@@ -226,7 +226,7 @@ function parseMotion(buf: ArrayBuffer, s: OgfChunk, nTracks: number): XrayMotion
   return { kind: 'xray', name, frames, tracks: res.tracks, duration: frames / FPS };
 }
 
-/** Анимации чанка S_MOTIONS; треки раскладываются по костям модели по именам из S_SMPARAMS (если есть). */
+/** Animations of the S_MOTIONS chunk; tracks are mapped to model bones by the names from S_SMPARAMS (if present). */
 function parseMotionsChunk(buf: ArrayBuffer, c: OgfChunk, bones: readonly OgfBone[], params: XraySMParams | null): XrayMotion[] {
   const out: XrayMotion[] = [];
   const byName = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
@@ -241,7 +241,7 @@ function parseMotionsChunk(buf: ArrayBuffer, c: OgfChunk, bones: readonly OgfBon
       const m = parseMotion(buf, s, nTracks);
       if (!m) continue;
       if (map) { const t: XrayTrack[] = []; map.forEach((bi, k) => { if (bi >= 0 && m.tracks[k]) t[bi] = m.tracks[k]!; }); m.tracks = t; }
-      // анимация одной части тела: остальные кости остаются в bind-позе (в игре их ведёт другая анимация)
+      // an animation of one body part: the other bones stay in the bind pose (in game another animation drives them)
       const def = defOf.get(s.id - 1);
       if (def) {
         const fx = (def.flags & 1) !== 0, only = fx ? new Set([def.boneOrPart]) : partBones[def.boneOrPart];
@@ -253,12 +253,12 @@ function parseMotionsChunk(buf: ArrayBuffer, c: OgfChunk, bones: readonly OgfBon
         }
       }
       out.push(m);
-    } catch { /* пропускаем битую анимацию */ }
+    } catch { /* skip a broken animation */ }
   }
   return out;
 }
 
-/** Внешние анимации .omf для модели с костями bones (сопоставление треков по именам костей). */
+/** External .omf animations for a model with bones `bones` (tracks matched by bone name). */
 export function parseOMF(buf: ArrayBuffer, bones: readonly OgfBone[]): XrayMotion[] {
   const top = readChunks(buf, 0, buf.byteLength), c = top.find((x) => x.id === OGF.S_MOTIONS);
   if (!c) throw new Error('В файле нет чанка анимаций (S_MOTIONS)');
@@ -299,13 +299,13 @@ export function parseOGF(buf0: ArrayBuffer): OgfModel {
     const c19 = find(OGF.S_MOTION_REFS0), c20 = find(OGF.S_MOTION_REFS1);
     if (c19) refs = new Reader(buf, c19.offset, c19.offset + c19.size).stringz().split(',').map((s) => s.trim()).filter(Boolean);
     else if (c20) { const r = new Reader(buf, c20.offset, c20.offset + c20.size); const k = r.u32(); for (let i = 0; i < k; i++) refs.push(r.stringz()); }
-  } catch { /* необязательный чанк */ }
+  } catch { /* optional chunk */ }
 
   let desc: OgfModel['info']['desc'] = null;
   try {
     const d = find(OGF.S_DESC);
     if (d) { const r = new Reader(buf, d.offset, d.offset + d.size); desc = { source: r.stringz(), tool: r.stringz() }; r.u32(); desc.owner = r.stringz(); }
-  } catch { /* необязательный чанк */ }
+  } catch { /* optional chunk */ }
 
   return { info: { type: TYPE_NAMES[hdr.type] ?? String(hdr.type), tris, ikOk, motionRefs: refs, desc }, meshes, bones, motions, bounds: { min, max } };
 }

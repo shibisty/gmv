@@ -1,5 +1,5 @@
-// NIF (NetImmerse/Gamebryo) 20.2.0.7: Fallout 3 / New Vegas, Skyrim LE, Skyrim SE. Статическая геометрия + иерархия узлов + текстуры.
-// Каждый блок имеет размер в заголовке, поэтому разбор геометрии проверяется: он обязан закончиться ровно на границе блока.
+// NIF (NetImmerse/Gamebryo) 20.2.0.7: Fallout 3 / New Vegas, Skyrim LE, Skyrim SE. Static geometry + node hierarchy + textures.
+// Every block has its size in the header, so geometry parsing is checked: it must end exactly at the block boundary.
 import { half } from '@gmvjs/core/binary';
 import { computeNormals, makeIndices, stripToTris, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import { identity, mulCol } from '@gmvjs/core/math';
@@ -44,7 +44,7 @@ export function parseHeader(buf: ArrayBuffer): NifHeader {
   let bsver = 0;
   if (userVersion >= 3) {
     bsver = r.d();
-    r.skip(r.b()); // автор
+    r.skip(r.b()); // author
     if (bsver > 130) r.d();
     if (bsver < 131) r.skip(r.b()); // process script
     r.skip(r.b()); // export script
@@ -65,12 +65,12 @@ export function parseHeader(buf: ArrayBuffer): NifHeader {
   let p = r.pos;
   for (let k = 0; k < numBlocks; k++) { blocks.push({ type: types[typeIdx[k]!]!, start: p, end: p + sizes[k]! }); p += sizes[k]!; }
   let roots: number[] = [];
-  try { const f = new R(buf, p, buf.byteLength), n = f.d(); for (let k = 0; k < n; k++) roots.push(f.i()); } catch { /* без футера */ }
+  try { const f = new R(buf, p, buf.byteLength), n = f.d(); for (let k = 0; k < n; k++) roots.push(f.i()); } catch { /* no footer */ }
   if (!roots.length) roots = [0];
   return { version: vs, bsver, userVersion, blocks, strings, roots };
 }
 
-// ---------- блоки ----------
+// ---------- blocks ----------
 function readAV(r: R, h: NifHeader): AV {
   const nameIdx = r.d(), ne = r.d();
   r.skip(ne * 4);
@@ -148,7 +148,7 @@ function parseBSTriShape(buf: ArrayBuffer, h: NifHeader, blk: Block) {
   r.i();
   const lo = r.d(), hi = r.d(), nt = h.bsver >= 130 ? r.d() : r.w(), nv = r.w(), size = r.d();
   if (!size || !nv) return { ...av, skin, shader, geom: null };
-  const stride = (lo & 0xf) * 4, off = (a: number) => ((lo >>> (4 + 4 * a)) & 0xf) * 4, attrs = (hi >>> 12) & 0x7ff; // биты 44..54 u64
+  const stride = (lo & 0xf) * 4, off = (a: number) => ((lo >>> (4 + 4 * a)) & 0xf) * 4, attrs = (hi >>> 12) & 0x7ff; // bits 44..54 of a u64
   const full = h.bsver === 100 || (attrs & 0x400) !== 0, hasUV = (attrs & 2) !== 0, hasN = (attrs & 8) !== 0;
   const dv = r.dv, base = r.pos, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
   for (let k = 0; k < nv; k++) {
@@ -163,8 +163,8 @@ function parseBSTriShape(buf: ArrayBuffer, h: NifHeader, blk: Block) {
   return { ...av, skin, shader, geom: { nv, pos, nor: hasN ? nor : null, uv, tris } as Geom };
 }
 
-// ---------- скининг: NiSkinInstance / BSDismemberSkinInstance -> NiSkinData + NiSkinPartition ----------
-/** NiTransform (поворот 3×3, перенос, масштаб) -> column-major матрица, как localMatrix. */
+// ---------- skinning: NiSkinInstance / BSDismemberSkinInstance -> NiSkinData + NiSkinPartition ----------
+/** NiTransform (3×3 rotation, translation, scale) -> column-major matrix, like localMatrix. */
 function readTransform(r: R): Float64Array {
   const rot: number[] = [];
   for (let k = 0; k < 9; k++) rot.push(r.f());
@@ -172,17 +172,17 @@ function readTransform(r: R): Float64Array {
   return localMatrix({ t, rot, scale });
 }
 export interface NifSkin {
-  /** Блоки-узлы костей (Ptr). */
+  /** Bone node blocks (Ptr). */
   bones: number[];
   root: number;
-  /** Общее смещение кожи (NiSkinData.Skin Transform). */
+  /** Overall skin offset (NiSkinData.Skin Transform). */
   overall: Float64Array;
-  /** Смещение кожи от кости в bind-позе, по костям. */
+  /** Skin offset from the bone in the bind pose, per bone. */
   boneT: Float64Array[];
-  /** Веса из NiSkinData: по костям список [вершина, вес] (пусто, если веса только в разбиении). */
+  /** Weights from NiSkinData: per bone a list of [vertex, weight] (empty if weights are only in the partition). */
   weights: Array<Array<[number, number]>>;
   partitions: SkinPart[];
-  /** BSDismemberSkinInstance: часть тела каждого разбиения (100–299 — «мясные» заглушки расчленения). */
+  /** BSDismemberSkinInstance: the body part of each partition (100–299 are dismemberment "gore" caps). */
   bodyParts: number[];
 }
 interface SkinPart { nv: number; bones: number[]; map: number[] | null; weights: Float32Array | null; nw: number; tris: number[]; boneIdx: Uint8Array | null }
@@ -192,7 +192,7 @@ function parseSkinData(buf: ArrayBuffer, blk: Block) {
   const boneT: Float64Array[] = [], weights: Array<Array<[number, number]>> = [];
   for (let b = 0; b < nb; b++) {
     boneT.push(readTransform(r));
-    r.skip(16); // ограничивающая сфера
+    r.skip(16); // bounding sphere
     const nv = r.w(), list: Array<[number, number]> = [];
     if (hasW) for (let k = 0; k < nv; k++) { const v = r.w(); list.push([v, r.f()]); }
     weights.push(list);
@@ -239,12 +239,12 @@ export function parseSkin(buf: ArrayBuffer, h: NifHeader, idx: number): NifSkin 
   if (sd.boneT.length !== nb) throw new Error('число костей в NiSkinData и NiSkinInstance не совпадает');
   let partitions: SkinPart[] = [];
   const pb = h.blocks[part];
-  // Skyrim (BS > 34) добавляет в конец каждого разбиения 2 байта; SSE хранит вершины в самом разбиении — не поддержано
+  // Skyrim (BS > 34) adds 2 bytes at the end of each partition; SSE stores vertices in the partition itself, not supported
   if (pb && pb.type === 'NiSkinPartition') partitions = partitionVariant(buf, pb, 0) ?? partitionVariant(buf, pb, 2) ?? [];
   return { bones, root, overall: sd.overall, boneT: sd.boneT, weights: sd.weights, partitions, bodyParts };
 }
 
-/** По 4 кости на вершину (индексы — номера костей скина), веса нормированы. */
+/** 4 bones per vertex (indices are skin bone numbers), weights normalized. */
 function skinWeights(skin: NifSkin, nv: number): { bone: Uint16Array; weight: Float32Array } | null {
   const lists: Array<Array<[number, number]>> = Array.from({ length: nv }, () => []);
   let any = false;
@@ -275,7 +275,7 @@ function textureSets(buf: ArrayBuffer, h: NifHeader): Map<number, string[]> {
   const map = new Map<number, string[]>();
   h.blocks.forEach((b, i) => {
     if (b.type !== 'BSShaderTextureSet') return;
-    try { const r = new R(buf, b.start, b.end), n = r.d(), list: string[] = []; for (let k = 0; k < n; k++) list.push(r.ascii(r.d())); map.set(i, list); } catch { /* пропуск */ }
+    try { const r = new R(buf, b.start, b.end), n = r.d(), list: string[] = []; for (let k = 0; k < n; k++) list.push(r.ascii(r.d())); map.set(i, list); } catch { /* skip */ }
   });
   return map;
 }
@@ -294,7 +294,7 @@ function findTexture(buf: ArrayBuffer, h: NifHeader, sets: Map<number, string[]>
   return '';
 }
 
-/** Части тела BSDismemberSkinInstance: 100–113/200–213 (FO3/NV) и 130–161/230–261 (Skyrim) — заглушки срезов. */
+/** BSDismemberSkinInstance body parts: 100–113/200–213 (FO3/NV) and 130–161/230–261 (Skyrim) are cut caps. */
 const isCap = (part: number | undefined) => part !== undefined && part >= 100 && part < 300;
 const NODE_SKIP = /^(editormarker|markerx|collisiongeom)/i;
 const SHAPES = new Set(['NiTriShape', 'NiTriStrips', 'BSLODTriShape', 'BSSegmentedTriShape']);
@@ -306,7 +306,7 @@ export function localMatrix(av: Pick<AV, 't' | 'rot' | 'scale'>): Float64Array {
   return m;
 }
 
-/** Узлы скелета из отдельного skeleton.nif (все NiNode по иерархии). */
+/** Skeleton nodes from a separate skeleton.nif (every NiNode in the hierarchy). */
 export function nifNodes(buf: ArrayBuffer): SkeletonNode[] {
   const h = parseHeader(buf), out: SkeletonNode[] = [], seen = new Set<number>();
   const walk = (idx: number, parent: number) => {
@@ -316,7 +316,7 @@ export function nifNodes(buf: ArrayBuffer): SkeletonNode[] {
     try {
       const n = parseNode(buf, h, blk), ni = out.push({ name: n.name, parent, local: localMatrix(n), offset: null }) - 1;
       for (const k of n.kids) walk(k, ni);
-    } catch { /* пропуск */ }
+    } catch { /* skip */ }
   };
   for (const r of h.roots) walk(r, -1);
   return out;
@@ -326,14 +326,14 @@ interface PendingSkin { mesh: Mesh; skin: NifSkin; local: Uint16Array }
 const near = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let k = 0; k < 16; k++) if (Math.abs(a[k]! - b[k]!) > 1e-3 * Math.max(1, Math.abs(b[k]!))) return false; return true; };
 
 export interface NifOptions {
-  /** skeleton.nif персонажа/существа: кости модели заменяются узлами скелета по имени (нужно для анимаций .kf). */
+  /** Character/creature skeleton.nif: model bones are replaced with skeleton nodes by name (needed for .kf animations). */
   skeleton?: ArrayBuffer | null;
   skeletonName?: string;
 }
 
 /**
- * Скининг Gamebryo: вершина кожи задана в пространстве корня скелета; матрица кости = Мир(кость) · Skin Transform(кость) · Skin Transform(общий).
- * В bind-позе это произведение равно миру корня скелета, поэтому смещение (offset) кости — Skin(кость)·Skin(общий).
+ * Gamebryo skinning: a skin vertex is given in the skeleton root space; bone matrix = World(bone) · Skin Transform(bone) · Skin Transform(overall).
+ * In the bind pose this product equals the skeleton root's world, so the bone offset is Skin(bone)·Skin(overall).
  */
 export function convertNif(buf: ArrayBuffer, opts: NifOptions = {}): Model & { meta: { types: Record<string, number> } } {
   const h = parseHeader(buf), sets = textureSets(buf, h), nodes: SkeletonNode[] = [], meshes: Mesh[] = [], seen = new Set<number>(), notes = new Set<string>();
@@ -354,7 +354,7 @@ export function convertNif(buf: ArrayBuffer, opts: NifOptions = {}): Model & { m
       if (/Node$/.test(t)) {
         const n = parseNode(buf, h, blk);
         if (NODE_SKIP.test(n.name)) return;
-        // скрытые узлы остаются в скелете (это могут быть кости), но их меши не показываются
+        // hidden nodes stay in the skeleton (they may be bones), but their meshes are not shown
         const ni = nodes.push({ name: n.name, parent, local: localMatrix(n), offset: null }) - 1;
         nodeOf.set(idx, ni);
         const kids = t === 'NiSwitchNode' || t === 'NiLODNode' ? n.kids.slice(0, 1) : n.kids;
@@ -369,7 +369,7 @@ export function convertNif(buf: ArrayBuffer, opts: NifOptions = {}): Model & { m
         let skin: NifSkin | null = null;
         if (s.skin >= 0) try { skin = parseSkin(buf, h, s.skin); } catch (e) { notes.add(`${s.name || t}: скин не разобран (${(e as Error).message})`); }
         if (skin) {
-          // заглушки расчленения (мясо на срезах) в целом теле не видны: их треугольники убираем
+          // dismemberment caps (gore at the cuts) are not visible on an intact body: remove their triangles
           const cap = skin.partitions.map((_, k) => isCap(skin!.bodyParts[k]));
           if (cap.some(Boolean) && skin.partitions.every((p) => p.tris.length)) g.tris = [];
           if (!g.tris.length) skin.partitions.forEach((p, k) => { if (!cap[k]) for (const v of p.tris) g.tris.push(p.map ? p.map[v]! : v); });
@@ -390,7 +390,7 @@ export function convertNif(buf: ArrayBuffer, opts: NifOptions = {}): Model & { m
   };
   for (const r of h.roots) walk(r, -1, false);
 
-  // скелет: узлы skeleton.nif + узлы модели, которых в нём нет (по имени)
+  // skeleton: skeleton.nif nodes + model nodes it lacks (by name)
   let all = nodes, remap = nodes.map((_, i) => i), skelInfo = '';
   if (opts.skeleton && pending.length) {
     try {
@@ -409,7 +409,7 @@ export function convertNif(buf: ArrayBuffer, opts: NifOptions = {}): Model & { m
   }
   for (const m of meshes) for (let k = 0; k < m.vertexCount; k++) m.bone[k * 4] = remap[m.bone[k * 4]!]!;
 
-  // кости скина: offset = Skin(кость)·Skin(общий); разные смещения у одной кости — служебный дочерний узел
+  // skin bones: offset = Skin(bone)·Skin(overall); different offsets on one bone mean a helper child node
   let skinned = 0;
   for (const p of pending) {
     const idx = p.skin.bones.map((bi, k) => {
@@ -452,7 +452,7 @@ function nodeIndexByName(nodes: SkeletonNode[]): Map<string, number> {
   return m;
 }
 
-/** Есть ли в файле скинованная геометрия (NiSkinInstance / BSDismemberSkinInstance). */
+/** Whether the file has skinned geometry (NiSkinInstance / BSDismemberSkinInstance). */
 export function hasSkin(buf: ArrayBuffer): boolean {
   try { return parseHeader(buf).blocks.some((b) => /SkinInstance$/.test(b.type)); } catch { return false; }
 }

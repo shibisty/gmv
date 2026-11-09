@@ -1,4 +1,4 @@
-// Fallout 3 — подпуть `@gmvjs/gamebryo/fo3`: пресет игры и движок только с ней.
+// Fallout 3 — subpath `@gmvjs/gamebryo/fo3`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { gamebryoEngine } from '../index';
 

@@ -1,4 +1,4 @@
-// PAK (Quake / Quake II): «PACK», каталог из записей по 64 байта (имя[56], смещение, размер).
+// PAK (Quake / Quake II): "PACK", a directory of 64-byte records (name[56], offset, size).
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';

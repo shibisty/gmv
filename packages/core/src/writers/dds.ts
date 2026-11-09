@@ -1,4 +1,4 @@
-// DDS без сжатия (A8R8G8B8) с цепочкой mip-уровней (усреднение 2×2). Читается DirectX, движками и редакторами.
+// Uncompressed DDS (A8R8G8B8) with a mip chain (2×2 averaging). Readable by DirectX, engines and editors.
 import type { DecodedImage } from '../types';
 
 export function encodeDdsRgba(img: { width: number; height: number; rgba: Uint8Array }, mips = true): Uint8Array {
@@ -19,7 +19,7 @@ export function encodeDdsRgba(img: { width: number; height: number; rgba: Uint8A
   dv.setUint32(8, 0x1 | 0x2 | 0x4 | 0x1000 | 0x8 | (levels.length > 1 ? 0x20000 : 0), true); // CAPS|HEIGHT|WIDTH|PIXELFORMAT|PITCH|MIPMAPCOUNT
   dv.setUint32(12, img.height, true); dv.setUint32(16, img.width, true); dv.setUint32(20, img.width * 4, true);
   dv.setUint32(28, levels.length, true);
-  dv.setUint32(76, 32, true); dv.setUint32(80, 0x41, true); dv.setUint32(88, 32, true); // RGB | ALPHAPIXELS, 32 бита
+  dv.setUint32(76, 32, true); dv.setUint32(80, 0x41, true); dv.setUint32(88, 32, true); // RGB | ALPHAPIXELS, 32 bits
   dv.setUint32(92, 0x00ff0000, true); dv.setUint32(96, 0x0000ff00, true); dv.setUint32(100, 0x000000ff, true); dv.setUint32(104, 0xff000000, true);
   dv.setUint32(108, 0x1000 | (levels.length > 1 ? 0x400008 : 0), true); // TEXTURE | MIPMAP | COMPLEX
   let p = 128;
@@ -27,7 +27,7 @@ export function encodeDdsRgba(img: { width: number; height: number; rgba: Uint8A
   return u;
 }
 
-/** Есть ли в картинке полупрозрачные пиксели. */
+/** Whether the image has semi-transparent pixels. */
 export function hasAlpha(img: DecodedImage): boolean {
   const d = img.rgba;
   if (!d) return false;

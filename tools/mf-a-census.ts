@@ -1,9 +1,9 @@
-// MF-A A0 (xray-1.7 net1189): опись клипов Far Cry 2 (.mab людей) и лицевых костей Metro 2033 - для переноса в X-Ray.
-//   npx vite-node tools/mf-a-census.ts -- --fc2 <Data_Win32> [--metro <папка с content.vfi>] [--omf <stalker_animation.omf> --ogf <модель.ogf>]
+// MF-A A0 (xray-1.7 net1189): an inventory of Far Cry 2 clips (human .mab) and Metro 2033 facial bones, for porting to X-Ray.
+//   npx vite-node tools/mf-a-census.ts -- --fc2 <Data_Win32> [--metro <folder with content.vfi>] [--omf <stalker_animation.omf> --ogf <model.ogf>]
 //                                        [--out mf_a_census.md]
-// FC2: все .mab под папкой общего скелета людей (graphics/characters/_common/) - имя, длительность, ключей, костей с
-// ключами, ход корня; разметка по словам имени (hit/fall/getup/wounded/prone/roll/cover...). Metro: по каждому .skeleton
-// с лицевыми костями - список костей лица и папки движений. X-Ray: имена движений модели для сравнения «что уже есть».
+// FC2: every .mab under the shared human skeleton folder (graphics/characters/_common/): name, duration, keys, bones with
+// keys, root travel; tagging by name words (hit/fall/getup/wounded/prone/roll/cover...). Metro: for every .skeleton
+// with facial bones, the list of face bones and motion folders. X-Ray: the model's motion names, to compare "what is already there".
 import { openAsBlob, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { BlobFile } from '../packages/core/src/index';
@@ -33,7 +33,7 @@ async function folderFiles(root: string): Promise<BlobFile[]> {
   return Promise.all(paths.map((p) => diskFile(p, basename(root) + '/' + relative(root, p))));
 }
 
-// Разметка по словам имени: первая подошедшая группа
+// Tagging by name words: the first matching group
 const GROUPS: Array<[string, RegExp]> = [
   ['попадание (без падения)', /\bhit|flinch|react|impact|stagger|stumble/i],
   ['падение', /\bfall|knock|collapse|dying|death|die\b/i],
@@ -89,7 +89,7 @@ if (FC2) {
     out.push('', `### ${g} - ${rs.length}\n`, '| Клип | с | ключей | костей | ход корня, м |', '|---|---|---|---|---|');
     for (const r of rs.sort((a, b) => a.name.localeCompare(b.name))) out.push(`| \`${r.name}\` | ${r.dur.toFixed(2)} | ${r.keys} | ${r.bones} | ${r.root.toFixed(2)}${r.rootRot ? ' +поворот' : ''} |`);
   }
-  // скелет людей - для карты костей A2 (имя, родитель, поза привязки)
+  // the human skeleton, for the A2 bone map (name, parent, bind pose)
   const skEntry = arc.lookup('graphics\\characters\\_common\\pelvis_ref.skeleton') ?? arc.entries.find((e) => e.path.toLowerCase() === HUMAN + 'pelvis_ref.skeleton');
   if (skEntry) {
     const bones = parseSkeleton(await arc.read(skEntry));
@@ -109,25 +109,25 @@ if (METRO) {
   const motions = arc.entries.filter((e) => e.path.toLowerCase().endsWith('.motion'));
   const FACE = /jaw|lip|mouth|brow|eye|lid|cheek|tongue|nose|face|teeth|chin|forehead|smile|blink/i;
   out.push('', `## Metro 2033: скелетов ${skels.length}, движений \`.motion\` ${motions.length}\n`);
-  // скелеты: все, с числом костей, лицевыми и папками движений; движения считаются по папкам скелета
+  // skeletons: all of them, with bone counts, facial bones and motion folders; motions are counted per skeleton folder
   type SK = { path: string; bones: number; face: string[]; dirs: string[]; crc: number; names: string[] };
   const sks: SK[] = [];
   for (const e of skels) {
     try {
       const info = parseMetroSkeletonInfo(await arc.read(e));
       sks.push({ path: e.path, bones: info.bones.length, face: info.bones.filter((b) => FACE.test(b.name)).map((b) => b.name), dirs: info.motionFolders, crc: info.crc, names: info.bones.map((b) => b.name) });
-    } catch { /* не скелет */ }
+    } catch { /* not a skeleton */ }
   }
   const motionsIn = (dirs: string[]) => motions.filter((m) => dirs.some((d) => m.path.toLowerCase().includes('motions/' + d.replace(/\/+$/, '') + '/')));
   out.push('| Скелет | Костей | Лицевых | Папки движений | Движений | Лицевые кости |', '|---|---|---|---|---|---|');
   for (const k of sks.sort((a, b) => b.bones - a.bones)) out.push(`| \`${k.path}\` | ${k.bones} | ${k.face.length} | ${k.dirs.join(', ')} | ${motionsIn(k.dirs).length} | ${k.face.join(', ')} |`);
-  // человеческий скелет (самый костистый с лицом) - список костей, для карты A2
+  // the human skeleton (the boniest one with a face): the bone list, for the A2 map
   const human = sks.filter((k) => k.face.length >= 10).sort((a, b) => b.bones - a.bones)[0];
   if (human) {
     out.push('', `### Скелет человека Metro: \`${human.path}\` - ${human.bones} костей\n`, human.names.map((n) => '`' + n + '`').join(', '));
     writeFileSync(OUT.replace(/\.md$/, '_metro_skeleton.json'), JSON.stringify(human, null, 1));
   }
-  // движения: по папкам (первые два уровня под motions/), длительность и число костей из заголовка; группы по словам имени
+  // motions: by folder (the first two levels under motions/), duration and bone count from the header; groups by name words
   const rows: Array<{ path: string; keys: number; bones: number; group: string }> = [];
   let bad = 0;
   for (const m of motions) {
@@ -144,7 +144,7 @@ if (METRO) {
   for (const r of rows) (byGroup.get(r.group) ?? byGroup.set(r.group, []).get(r.group)!).push(r);
   out.push('', '### Движения по группам (слова имени)\n', '| Группа | Движений | Примеры |', '|---|---|---|');
   for (const [g, rs] of [...byGroup.entries()].sort((a, b) => b[1].length - a[1].length)) out.push(`| ${g} | ${rs.length} | ${rs.slice(0, 5).map((r) => '`' + r.path.split('/').pop() + '`').join(', ')} |`);
-  // лицевые: движения, трогающие лицевые кости человеческого скелета (по номерам костей в заголовке)
+  // facial: motions that touch the human skeleton's facial bones (by bone numbers in the header)
   if (human) {
     const faceIdx = new Set(human.names.map((n, i) => (FACE.test(n) ? i : -1)).filter((i) => i >= 0));
     const faceRows: Array<{ path: string; keys: number; nface: number; nbody: number }> = [];

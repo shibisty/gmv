@@ -1,19 +1,19 @@
-// Скелет из иерархии узлов (assimp, NIF, RenderWare, MD5, PSK, Cast, GoldSrc).
+// Skeleton from a node hierarchy (assimp, NIF, RenderWare, MD5, PSK, Cast, GoldSrc).
 import { compose, matToTRS, mulColInto, sampleQuat, sampleVec, type TRS } from './math';
 import type { Keys, Motion, NodeMotion, SkeletonRuntime } from './types';
 
 export interface SkeletonNode {
   name: string;
   parent: number;
-  /** Локальная матрица (column-major). */
+  /** Local matrix (column-major). */
   local: ArrayLike<number>;
-  /** Обратная bind-матрица кости (offset); null — узел не кость, skin = world. */
+  /** Inverse bind matrix of the bone (offset); null means the node is not a bone, skin = world. */
   offset: ArrayLike<number> | null;
-  /** Служебный узел (меш, bind-смещение): не рисуется линией скелета. */
+  /** Helper node (mesh, bind offset): not drawn as a skeleton line. */
   helper?: boolean;
 }
 
-/** q·r (кватернионы [w, x, y, z]). */
+/** q·r (quaternions [w, x, y, z]). */
 function qmul(q: ArrayLike<number>, r: ArrayLike<number>): number[] {
   return [
     q[0]! * r[0]! - q[1]! * r[1]! - q[2]! * r[2]! - q[3]! * r[3]!,
@@ -23,7 +23,7 @@ function qmul(q: ArrayLike<number>, r: ArrayLike<number>): number[] {
   ];
 }
 
-/** Канал в точке сетки поз: билинейно по 4 соседним кадрам (перенос — линейно, поворот — нормированная сумма). */
+/** Channel at a point of the pose grid: bilinear over 4 neighbouring frames (translation linear, rotation normalized sum). */
 function gridSample(c: { pos: Keys<number[]> | null; rot: Keys<number[]> | null }, g: { cols: number; rows: number; x: number; y: number }): { t: number[] | null; q: number[] | null } {
   const cx = Math.max(0, Math.min(g.cols - 1, g.x)), cy = Math.max(0, Math.min(g.rows - 1, g.y));
   const x0 = Math.floor(cx), y0 = Math.floor(cy), x1 = Math.min(g.cols - 1, x0 + 1), y1 = Math.min(g.rows - 1, y0 + 1), fx = cx - x0, fy = cy - y0;
@@ -80,7 +80,7 @@ export class NodeSkeleton implements SkeletonRuntime {
     };
     const tick = m ? tickOf(m) : 0;
     const layers = m?.layers?.length ? m.layers.map((l) => ({ l, tick: l.frame ?? tickOf(l.motion) })) : null;
-    // смешивание: до 4 соседних анимаций сетки с общей фазой
+    // blending: up to 4 neighbouring grid animations with a shared phase
     let taps: Array<{ mo: NodeMotion; w: number; tick: number }> | null = null;
     if (m?.blend?.motions.length) {
       const b = m.blend, cx = Math.max(0, Math.min(b.cols - 1, b.x)), cy = Math.max(0, Math.min(b.rows - 1, b.y));

@@ -3,7 +3,7 @@ import { decodeBC7 } from '@gmvjs/core/images/bc7';
 
 describe('BC7', () => {
   it('все 8 режимов и разбиения совпадают с эталонным декодером (texture2ddecoder)', () => {
-    // 8 рядов по 64 блока: в ряду m — блоки режима m со случайными битами (LCG), разбиения и P-биты вперемешку
+    // 8 rows of 64 blocks: row m holds mode-m blocks with random bits (LCG), partitions and P-bits mixed
     let x = 12345;
     const rnd = () => { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; return (x >> 16) & 255; };
     const src = new Uint8Array(8 * 64 * 16);
@@ -24,7 +24,7 @@ describe('SnowRunner .pct', () => {
   const chunk = (tag: number, body: number[], at: number) => { const end = at + 6 + body.length; return [tag & 255, tag >> 8, end & 255, (end >> 8) & 255, (end >> 16) & 255, end >>> 24, ...body]; };
   const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24];
   it('блоки TCIP, размеры, таблица мипов, данные BC7', () => {
-    const block = [0x40, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0]; // режим 6
+    const block = [0x40, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0]; // mode 6
     const parts: number[] = [];
     const add = (tag: number, body: number[]) => parts.push(...chunk(tag, body, parts.length));
     add(0xf0, [0x54, 0x43, 0x49, 0x50]);

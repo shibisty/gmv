@@ -1,4 +1,4 @@
-// Arma 2 / Operation Arrowhead / DayZ Mod — подпуть `@gmvjs/real-virtuality3/arma2`: пресет игры и движок только с ней.
+// Arma 2 / Operation Arrowhead / DayZ Mod — subpath `@gmvjs/real-virtuality3/arma2`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { realVirtuality3Engine } from '../index';
 

@@ -1,2 +1,2 @@
-// Быстрый разбор Collada (.dae) без assimp: статическая геометрия с выбором узлов по имени (BeamNG, Torque3D).
+// Fast Collada (.dae) parsing without assimp: static geometry with node selection by name (BeamNG, Torque3D).
 export { parseCollada, type ColladaMesh, type ColladaOptions, type ColladaScene } from './collada';

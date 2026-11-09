@@ -67,7 +67,7 @@ describe('LithTech Jupiter EX (F.E.A.R. Online)', () => {
     expect(m.flipZ).toBe(true);
     expect((await s.resolveTexture(1)).image?.width).toBe(8);
     expect(m.info.join('\n')).toMatch(/Материалы из базы игры: 2/);
-    // открытие .mesh напрямую — через одноимённый .mdl
+    // opening a .mesh directly goes through the same-named .mdl
     const m2 = (await s.loadModel([a.fileOf(a.lookup('weaponsf/g36/g36.mesh')!)]))!;
     expect(m2.meshes).toHaveLength(2);
   });
@@ -108,18 +108,18 @@ describe('LithTech Jupiter EX (F.E.A.R. Online)', () => {
     const a = s.archives[0]!;
     const m = (await s.loadModel([a.fileOf(a.lookup('char/guy/guy.mdl')!)]))!;
     expect(m.skeleton?.n).toBe(2);
-    // в .mesh палитра секции — [1] (вторая строка = Root)
+    // in .mesh the section palette is [1] (the second row = Root)
     expect(m.meshes[0]!.bone[0]).toBe(0);
     expect(m.meshes[0]!.skinned).toBe(true);
-    // анимации наборов рядом читаются при выборе
+    // animations of nearby sets are read on selection
     expect(s.motions.map((x) => [x.name, x.duration, !!x.load])).toEqual([['ml_shared/walk', 1, true], ['guy_base/walk', 1, true]]);
     const walk = await s.motions[1]!.load!();
     expect(walk.name).toBe('guy_base/walk');
     m.skeleton!.pose(walk, 1, false);
-    // Root сдвинут на (0, 0, 10), Arm повёрнут на 90° вокруг Z
+    // Root moved by (0, 0, 10), Arm rotated 90° about Z
     expect(Array.from(m.skeleton!.worldV[1]!.subarray(12, 15)).map((x) => +x.toFixed(3))).toEqual([0, 10, 10]);
     expect(+m.skeleton!.worldV[1]![1]!.toFixed(3)).toBe(1);
-    // открытие набора анимаций при загруженной модели добавляет его анимации
+    // opening an animation set with a model loaded adds its animations
     await s.loadModel([a.fileOf(a.lookup('char/guy/anim/3rd/guy_base.mdl')!)]);
     expect(s.motions).toHaveLength(3);
   });
@@ -155,14 +155,14 @@ describe('LithTech Jupiter EX (F.E.A.R. Online)', () => {
     const f = ss.archives.find((a) => a.kind === 'folder')!;
     const m = (await ss.loadModel([f.fileOf(f.entries.find((e) => e.path.endsWith('m.wld'))!)]))!;
     expect(m.info.join('\n')).toMatch(/Префабов показано: 2 \(моделей 1\), не найдено: 1/);
-    // мир: материалы a (две секции слиты) и b; тень пропущена
+    // world: materials a (two sections merged) and b; the shadow is skipped
     expect(m.meshes.map((x) => [x.name, x.texture, x.vertexCount])).toEqual([
       ['a', 'x\\a_d.tex', 8],
       ['b', '', 4],
       ['префабы · p', 'prefabs\\p\\p_d.tex', 6],
     ]);
     const p = m.meshes[2]!.pos;
-    // первый экземпляр — сдвиг на 100 по X, второй — поворот на 90° вокруг Y: (10,0,0) -> (0,0,-10) + (0,0,100)
+    // the first instance is moved by 100 along X, the second rotated 90° about Y: (10,0,0) -> (0,0,-10) + (0,0,100)
     expect(Array.from(p.subarray(3, 6)).map((x) => +x.toFixed(3))).toEqual([110, 0, 0]);
     expect(Array.from(p.subarray(12, 15)).map((x) => +x.toFixed(3))).toEqual([0, 0, 90]);
     expect(m.instances?.placements.map((x) => x.name)).toEqual(['p', 'p']);

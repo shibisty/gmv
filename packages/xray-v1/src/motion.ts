@@ -1,4 +1,4 @@
-// Анимации X-Ray (OGF/OMF/SDK): квантованные кватернионы и позиции по кадрам, части тела (S_SMPARAMS).
+// X-Ray animations (OGF/OMF/SDK): quantized per-frame quaternions and positions, body parts (S_SMPARAMS).
 import type { Motion, MotionBase } from '@gmvjs/core/types';
 
 export interface XrayTrack {
@@ -9,11 +9,11 @@ export interface XrayTrack {
 export interface XrayMotion extends MotionBase {
   kind: 'xray';
   frames: number;
-  /** Треки по номеру кости модели; пропуск — кость не анимируется (остаётся в bind-позе). */
+  /** Tracks by model bone number; a gap means the bone is not animated (it stays in the bind pose). */
   tracks: XrayTrack[];
-  /** Часть тела (ноги, торс, голова) или «эффект», если анимация управляет не всем скелетом. */
+  /** Body part (legs, torso, head) or "effect", if the animation does not drive the whole skeleton. */
   part?: string;
-  /** Анимации других частей тела, играющие одновременно (ноги + торс): кости без своего трека берутся из них. */
+  /** Animations of other body parts playing at the same time (legs + torso): bones without their own track take it from them. */
   layers?: XrayMotion[];
 }
 
@@ -21,12 +21,12 @@ declare module '@gmvjs/core/types' {
   interface MotionKinds { xray: XrayMotion }
 }
 
-/** Часть «эффект»: анимация одной кости поверх остальных (esmFX). */
+/** The "effect" part: an animation of one bone on top of the rest (esmFX). */
 export const XRAY_FX_PART = 'эффект';
 
 /**
- * Слои для анимации одной части тела (как в игре: ноги и торс играют разные анимации): для каждой другой части —
- * её анимация с наибольшим числом общих слов в имени («norm_torso_2_walk_0» → «norm_walk_fwd_0»), при равенстве — «idle»/«stand».
+ * Layers for an animation of one body part (as in the game, legs and torso play different animations): for every other part,
+ * its animation sharing the most words in the name ("norm_torso_2_walk_0" → "norm_walk_fwd_0"), on a tie "idle"/"stand".
  */
 export function autoLayers(main: XrayMotion, list: readonly Motion[]): XrayMotion[] {
   if (!main.part || main.part === XRAY_FX_PART) return [];

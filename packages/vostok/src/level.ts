@@ -1,9 +1,9 @@
-// Уровни Survarium: projects/<уровень>/<режим>/client_project — двоичный конфиг.
-//   render_visuals — статика: [model_name — папка models/<имя>.model, position f32×3, rotation — углы f32×3 (радианы), scale f32×3];
-//   client_objects — объекты редактора по game_object_type: skeleton_visual (models/<имя>.skinned_model — показываются в bind-позе),
-//     vegetation (слои травы, см. parseVeg), light, particle (метки), wire_set (провода: points от position), прочее не показывается.
-// Модели собираются как в просмотре модели (части LOD0 из settings, материалы) и расставляются экземплярами
-// (слои «Объекты» — по папкам моделей, трава — по слоям растительности).
+// Survarium levels: projects/<level>/<mode>/client_project is a binary config.
+//   render_visuals = static: [model_name = the models/<name>.model folder, position f32×3, rotation = angles f32×3 (radians), scale f32×3];
+//   client_objects = editor objects by game_object_type: skeleton_visual (models/<name>.skinned_model, shown in the bind pose),
+//     vegetation (grass layers, see parseVeg), light, particle (markers), wire_set (wires: points from position), the rest is not shown.
+// Models are assembled as in the model view (LOD0 parts from settings, materials) and placed as instances
+// ("Objects" layers by model folder, grass by vegetation layer).
 import { normPath } from '@gmvjs/core/binary';
 import { boundsOf } from '@gmvjs/core/geometry';
 import { compose } from '@gmvjs/core/math';
@@ -15,8 +15,8 @@ import { LEVEL_MARK } from './db';
 import { modelMeshes, parseVostokConfig, tbl, type CfgTable, type CfgValue } from './model';
 
 /**
- * Углы объекта — та же функция, что у костей (anim.ts: R = Rz(−z)·Ry(−y)·Rx(−x)): проверено по заборам уровней —
- * у объектов с углом Y = ±π/2 углы X и Z равны (вырожденный случай с Y посередине), и забор должен стоять вертикально.
+ * Object angles use the same function as bones (anim.ts: R = Rz(−z)·Ry(−y)·Rx(−x)): verified on level fences:
+ * objects with Y = ±π/2 have equal X and Z angles (the degenerate case with Y in the middle), and the fence must stand vertical.
  */
 export const levelQuat = (r: readonly number[]) => eulerQuat(r[0]!, r[1]!, r[2]!);
 
@@ -42,10 +42,10 @@ export function levelVisuals(u: Uint8Array): { name: string; visuals: LevelVisua
 }
 
 /**
- * Слой растительности (vegetation/*.veg): чанки [u32 тип, u32 размер]:
- *   78 — маска клеток (u32 размер после распаковки = size_x·size_z·16, u32 2048, u32 0, 8 байт, поток LZMA2) — 4×4 байта на клетку;
- *   88 — позиции экземпляров f32×3 (уже на земле, в координатах уровня); 89 — нормали земли в этих точках f32×3.
- * Модель, поворот и масштаб экземпляра игра выбирает сама (model_def с вероятностями, random_dir, random_scale, use_face_normal).
+ * Vegetation layer (vegetation/*.veg): chunks [u32 type, u32 size]:
+ *   78 = cell mask (u32 unpacked size = size_x·size_z·16, u32 2048, u32 0, 8 bytes, an LZMA2 stream), 4×4 bytes per cell;
+ *   88 = instance positions f32×3 (already on the ground, in level coordinates); 89 = ground normals at those points f32×3.
+ * The game picks the instance model, rotation and scale itself (model_def with probabilities, random_dir, random_scale, use_face_normal).
  */
 export function parseVeg(u: Uint8Array): { pos: Float32Array; nor: Float32Array | null } {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
@@ -83,7 +83,7 @@ export function vegLayers(objects: CfgValue[]): VegLayer[] {
   return out;
 }
 
-/** Детерминированный случайный поток (mulberry32): трава одинакова при каждом открытии. */
+/** Deterministic random stream (mulberry32): grass is the same on every open. */
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -102,18 +102,18 @@ const qmul = (a: number[], b: number[]) => [
   a[0]! * b[2]! - a[1]! * b[3]! + a[2]! * b[0]! + a[3]! * b[1]!,
   a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]! + a[3]! * b[0]!,
 ];
-/** Поворот, переводящий ось Y в n. */
+/** Rotation that maps the Y axis to n. */
 function alignY(nx: number, ny: number, nz: number): number[] {
   const l = Math.hypot(nx, ny, nz);
   if (!l) return [1, 0, 0, 0];
   nx /= l; ny /= l; nz /= l;
   if (ny < -0.999999) return [0, 1, 0, 0];
-  // ось = Y × n = (nz, 0, −nx), q = [1 + ny, ось] нормированный
+  // axis = Y × n = (nz, 0, −nx), q = [1 + ny, axis] normalized
   const q = [1 + ny, nz, 0, -nx], m = Math.hypot(...q);
   return q.map((v) => v / m);
 }
 
-/** Экземпляры слоя: модель по вероятностям, поворот вокруг Y (и по нормали земли), масштаб model_def.scale·(1 ± random_scale). */
+/** Layer instances: a model by probability, rotation about Y (and to the ground normal), scale model_def.scale·(1 ± random_scale). */
 export function vegInstances(layer: VegLayer, pos: Float32Array, nor: Float32Array | null): Array<{ model: number; M: Float64Array }> {
   const r = rng(hashStr(layer.file)), sum = layer.models.reduce((s, m) => s + m.p, 0), out: Array<{ model: number; M: Float64Array }> = [];
   for (let i = 0; i < pos.length / 3; i++) {
@@ -132,7 +132,7 @@ export function vegInstances(layer: VegLayer, pos: Float32Array, nor: Float32Arr
   return out;
 }
 
-/** Провод: ломаная points (от position объекта), крест из двух полос шириной wire_width. */
+/** A wire: a polyline of points (from the object position), a cross of two strips wire_width wide. */
 export function wireMesh(points: number[][], width: number): Mesh | null {
   if (points.length < 2) return null;
   const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = [], h = Math.max(width, 0.01) / 2;
@@ -148,7 +148,7 @@ export function wireMesh(points: number[][], width: number): Mesh | null {
   return { name: 'wire', texture: '', vertexCount: P.length / 3, pos: Float32Array.from(P), nor: Float32Array.from(N), uv: Float32Array.from(U), bone: new Float32Array(0), weight: new Float32Array(0), indices: Uint32Array.from(I), skinned: false, color: [0.08, 0.08, 0.08] };
 }
 
-/** Трава: уровень LOD и предел треугольников на уровень. */
+/** Grass: the LOD level and the triangle limit per level. */
 const GRASS_LOD = 1, GRASS_BUDGET = 1_500_000;
 
 const baseName = (p: Mesh) => p.material?.split('/').pop() || p.texture.split('/').pop() || '?';
@@ -165,7 +165,7 @@ export async function loadVostokLevel(text: string, main: VFile, ctx: LoadContex
   const missing = new Set<string>(), matMissing = new Set<string>();
   const cache = new Map<string, { pi: number; parts: Mesh[] } | null>();
 
-  /** Прототип модели по имени (models/<имя>.model или .skinned_model). */
+  /** Model prototype by name (models/<name>.model or .skinned_model). */
   const protoOf = async (model: string, kinds: string[], kind: string, label: (p: Mesh) => string, lod = 0): Promise<{ pi: number; parts: Mesh[] } | null> => {
     const key = `${kind}|${lod}|${model}`;
     if (cache.has(key)) return cache.get(key)!;
@@ -177,7 +177,7 @@ export async function loadVostokLevel(text: string, main: VFile, ctx: LoadContex
         const r = await modelMeshes(arc, dir, null, null, lod);
         for (const m of r.missing) matMissing.add(m);
         if (r.meshes.length) res = { pi: B.proto(model, r.meshes, kind, label), parts: r.meshes };
-      } catch { /* не прочитана */ }
+      } catch { /* not read */ }
       break;
     }
     if (!res) missing.add(model);
@@ -187,7 +187,7 @@ export async function loadVostokLevel(text: string, main: VFile, ctx: LoadContex
   const folder = (m: string) => m.split('/').slice(0, -1).join('/') || 'models';
   const poseOf = (pos: number[], rot: number[], scale: number[]) => { const M = new Float64Array(16); compose(pos, levelQuat(rot), scale, M); return M; };
 
-  // статика
+  // static
   let statics = 0;
   for (const v of visuals) {
     const pr = await protoOf(v.model, ['model', 'skinned_model'], 'static', baseName);
@@ -196,7 +196,7 @@ export async function loadVostokLevel(text: string, main: VFile, ctx: LoadContex
     statics++;
   }
 
-  // объекты редактора
+  // editor objects
   let skel = 0, wires = 0;
   const lights: Array<{ name: string; pos: number[] }> = [], particles: Array<{ name: string; pos: number[] }> = [];
   for (const o of objects) {
@@ -221,8 +221,8 @@ export async function loadVostokLevel(text: string, main: VFile, ctx: LoadContex
     }
   }
 
-  // трава: LOD1 (в игре вблизи LOD0, но на весь уровень это лишние миллионы треугольников); если всё равно больше
-  // GRASS_BUDGET треугольников — равномерно прореживается
+  // grass: LOD1 (in game LOD0 is used up close, but for the whole level that is millions of extra triangles); if it still exceeds
+  // GRASS_BUDGET triangles, it is thinned uniformly
   const levelDir = path.split('/').slice(0, -2).join('/');
   const vegNotes: string[] = [];
   const layers: Array<{ L: VegLayer; list: Array<{ model: number; M: Float64Array }>; protos: Array<{ pi: number; parts: Mesh[] } | null> }> = [];
@@ -250,7 +250,7 @@ export async function loadVostokLevel(text: string, main: VFile, ctx: LoadContex
     }
   }
 
-  // метки света и частиц (по умолчанию скрыты; включаются в списке мешей)
+  // light and particle markers (hidden by default; enabled in the mesh list)
   const markers = (list: Array<{ name: string; pos: number[] }>, label: string, color: number[], layer: string) => {
     if (!list.length) return;
     const m = markerMesh(label, 0.2, color), pi = B.proto(label, [m], 'marker', () => label, true);

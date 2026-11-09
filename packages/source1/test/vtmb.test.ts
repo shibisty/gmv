@@ -1,5 +1,5 @@
-// Vampire: The Masquerade – Bloodlines (Troika Source): VPK packNNN (каталог в конце), текстуры .tth + .ttz,
-// MDL v2531 со сжатыми вершинами + VTX v107, карты BSP v17 (грань 104 байта).
+// Vampire: The Masquerade – Bloodlines (Troika Source): VPK packNNN (directory at the end), .tth + .ttz textures,
+// MDL v2531 with compressed vertices + VTX v107, BSP v17 maps (104-byte face).
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { openTroikaVpk } from '../src/vpkTroika';
@@ -16,14 +16,14 @@ import { vtmbSeqList } from '../src/vtmbanim';
 const blob = (u: Uint8Array, name: string) => Object.assign(new Blob([u.slice().buffer]), { name }) as unknown as File;
 const ab = (u: Uint8Array) => u.slice().buffer;
 
-/** VTF 7.1, RGBA8888 (формат 0), без миниатюры, 1 мип. */
+/** VTF 7.1, RGBA8888 (format 0), no thumbnail, 1 mip. */
 function vtf(w: number, h: number, rgba: number[]): Uint8Array {
   const b = new B().str('VTF\0').u32(7).u32(1).u32(64).u16(w).u16(h).u32(0).u16(1).u16(0).pad(4).f32(0).f32(0).f32(0).pad(4).f32(1).u32(0).u8(1).u32(0xffffffff).u8(0).u8(0);
   b.pad(64 - b.b.length);
   return b.bytes(rgba).u;
 }
 
-/** Карта BSP v17 из одной грани-квадрата 64×64 (плоскость z = 0, нормаль +Z): флаги texinfo и данные карты освещения задаются. */
+/** BSP v17 map of one 64×64 square face (plane z = 0, normal +Z): texinfo flags and lightmap data are parameters. */
 function bspV17(o: { flags?: number; light?: number[]; mat?: string } = {}) {
   const lumps = new Map<number, Uint8Array>();
   lumps.set(0, new TextEncoder().encode('{\n"classname" "worldspawn"\n"skyname" "sky"\n}\n\0'));
@@ -66,7 +66,7 @@ describe('VTMB', () => {
   it('TTH + TTZ -> VTF', async () => {
     const px = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 128];
     const full = vtf(2, 2, px), head = full.subarray(0, 64), rest = full.subarray(64);
-    // мипов 1: записи (мипов+1) — конец в VTF / конец в .ttz
+    // 1 mip: (mips+1) records of end in VTF / end in .ttz
     const tth = new B().str('TTH\0').u8(1).u8(0).u8(1).u8(0).u32(64).u32(64).u32(0).u32(full.length).u32(0).bytes(head).u;
     const img = decodeVTF(await tthToVtf(tth, new Uint8Array(deflateSync(rest))));
     expect([img.width, img.height]).toEqual([2, 2]);
@@ -82,10 +82,10 @@ describe('VTMB', () => {
   it('MDL v2531 (вершины типа 1: u16 × масштаб) + VTX v107 (вершина 2 байта)', () => {
     const m = new B().str('IDST').u32(2531).u32(0).str('test.mdl');
     m.pad(292 - m.b.length).u32(1).u32(400).u32(1).u32(420).u32(1).u32(1).u32(424).u32(1).u32(432);
-    m.pad(400 - m.b.length).u32(48).pad(16); // текстура: имя @448
-    m.u32(456); // cdtexture -> строка @456
-    m.u16(0).pad(6); // скин @424
-    m.u32(0).u32(1).u32(1).u32(48); // часть тела @432 -> модель @480
+    m.pad(400 - m.b.length).u32(48).pad(16); // texture: name @448
+    m.u32(456); // cdtexture -> string @456
+    m.u16(0).pad(6); // skin @424
+    m.u32(0).u32(1).u32(1).u32(48); // body part @432 -> model @480
     m.str('Tex\0').pad(4).str('models/test/\0');
     m.pad(480 - m.b.length).str('ref.smd').pad(128 - 7).u32(0).f32(0).u32(1).u32(220).u32(3).u32(280).u32(0).u32(1);
     m.f32(10).f32(0).f32(0).f32(0.5).f32(0.5).f32(0.5);
@@ -101,7 +101,7 @@ describe('VTMB', () => {
     expect(mesh.materialPaths).toEqual(['materials/models/test/tex.vmt']);
     expect(Array.from(mesh.pos)).toEqual([10, 0, 0, 11, 0, 0, 10, 1, 0]);
     expect(mesh.uv[2]).toBeCloseTo(1); expect(mesh.uv[5]).toBeCloseTo(1);
-    expect(Math.abs(mesh.nor[2]!)).toBeCloseTo(1); // нормали типа 1 пересчитываются по геометрии
+    expect(Math.abs(mesh.nor[2]!)).toBeCloseTo(1); // type-1 normals are recomputed from the geometry
   });
 
   it('BSP v17: грань-квадрат, UV по texinfo, карта освещения, порядок вершин', async () => {
@@ -112,7 +112,7 @@ describe('VTMB', () => {
     expect(m.texture).toBe('test/mat');
     expect(m.indices.length).toBe(6);
     expect(Math.max(...Array.from(m.uv))).toBeCloseTo(1);
-    // треугольники смотрят по нормали плоскости (+Z)
+    // triangles face along the plane normal (+Z)
     const P = (i: number) => [m.pos[i * 3]!, m.pos[i * 3 + 1]!, m.pos[i * 3 + 2]!];
     const [a, b, c] = [P(m.indices[0]!), P(m.indices[1]!), P(m.indices[2]!)];
     expect((b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)).toBeGreaterThan(0);
@@ -122,18 +122,18 @@ describe('VTMB', () => {
   });
 
   it('BSP: карты освещения рельефа (SURF_BUMPLIGHT) — за обычной картой ещё три по базису', async () => {
-    // 2×2 сэмпла на блок: обычная (128), затем базис 0/1/2 — разная яркость (экспонента 0, R = G = B)
+    // 2×2 samples per block: the regular one (128), then basis 0/1/2 with different brightness (exponent 0, R = G = B)
     const blk = (v: number) => [v, v, v, 0, v, v, v, 0, v, v, v, 0, v, v, v, 0];
     const main = bspV17({ flags: 0x800, light: [...blk(128), ...blk(255), ...blk(64), ...blk(16)] });
     const model = await loadSourceBsp(main, { files: [], archives: [], sibling: async () => null, readPath: async () => null });
     const lm = model.lightmap!, bump = lm.bump!;
     expect(bump).toHaveLength(3);
     const uv2 = model.meshes[0]!.uv2!, x = Math.floor(uv2[0]! * lm.width), y = Math.floor(uv2[1]! * lm.height), o = (y * lm.width + x) * 3;
-    // гамма 1/2.2, половинная яркость: 255/255 -> 127/128, 64/255 -> ~68, 16/255 -> ~36
+    // gamma 1/2.2, half brightness: 255/255 -> 127/128, 64/255 -> ~68, 16/255 -> ~36
     expect(bump.map((b) => b[o])).toEqual([128, Math.round(Math.pow(64 / 255, 1 / 2.2) * 127.5), Math.round(Math.pow(16 / 255, 1 / 2.2) * 127.5)]);
     expect(lm.data[o]).toBe(Math.round(Math.pow(128 / 255, 1 / 2.2) * 127.5));
     expect(model.info.some((l) => l.includes('с рельефом'))).toBe(true);
-    // без флага рельефа карт базиса нет
+    // without the bump flag there are no basis maps
     const flat = await loadSourceBsp(bspV17(), { files: [], archives: [], sibling: async () => null, readPath: async () => null });
     expect(flat.lightmap!.bump).toBeUndefined();
   });
@@ -179,8 +179,8 @@ describe('VTMB', () => {
     for (const b of bones) m.str(b.n).pad(8 - b.n.length);
     m.pad(1024 - m.b.length).u32(1300 - 1024).f32(30).u32(1).u32(1).pad(32).u32(80).pad(20);
     m.pad(1104 - m.b.length);
-    // записи костей по 32 байта (смещения потоков — от записи), потом данные: корень — (0,0,0,1); a — без потоков;
-    // b — поворот +90° по Z в системе корня
+    // 32-byte bone records (stream offsets are from the record), then the data: root = (0,0,0,1); a has no streams;
+    // b = rotation +90° about Z in root space
     const rec = (data: number | null) => { m.f32(1).u32(0).u32(0).u32(0); for (let k = 0; k < 4; k++) m.u32(data === null ? 0 : data + k * 4); };
     rec(96); rec(null); rec(48);
     for (const rot of [[0, 0, 0, 1], [0, 0, S, S]]) for (const v of rot) m.u8(1).u8(1).i16(Math.round(v * 32767));
@@ -217,7 +217,7 @@ describe('VTMB', () => {
     const delta = mot([[0, { pos: [[0, [0, 0, 1]], [1, [0, 0, 1]]], rot: [[0, [S, 0, 0, S]], [1, [S, 0, 0, S]]] }]]);
     const a = vtmbCompose(base, delta, 'add', rest);
     const q = a.chan.get(0)!.rot![0]![1], t = a.chan.get(0)!.pos![0]![1];
-    // 90° + 90° по Z = 180°; позиция — покой + дельта
+    // 90° + 90° about Z = 180°; position = rest + delta
     expect(Math.abs(q[3]!)).toBeCloseTo(1, 5); expect(t).toEqual([0, 0, 1]);
     expect(a.chan.get(1)).toBe(base.chan.get(1));
   });
@@ -229,7 +229,7 @@ describe('VTMB', () => {
     const a = mo(0, 11), b = mo(2, 21);
     const blended = { ...a, blend: { motions: [a, b], cols: 2, rows: 1, x: 0.5, y: 0 } };
     sk.pose(blended, a.duration / 2, true);
-    // середина цикла у обеих: y = 5; x — среднее
+    // the middle of the loop for both: y = 5; x is the average
     expect(sk.world[12]).toBeCloseTo(1, 5); expect(sk.world[13]).toBeCloseTo(5, 5);
   });
 

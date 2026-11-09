@@ -1,4 +1,4 @@
-// Source 1 (MDL v44–49 + VVD + VTX, статика) и Troika Source (VTMB, MDL v2531: скелет, анимации, include-модели).
+// Source 1 (MDL v44–49 + VVD + VTX, static) and Troika Source (VTMB, MDL v2531: skeleton, animations, include models).
 import { cstr } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { quatMat } from '@gmvjs/core/math';
@@ -28,7 +28,7 @@ function parseVvd(buf: ArrayBuffer) {
 
 interface BodyPart { meshes: Array<{ material: number; numVertices: number; vertexOffset: number }>; vertBase: number; cumBase?: number }
 
-/** VTX: раскладка различается между версиями — перебираем размеры заголовков и проверяем границы. */
+/** VTX: the layout differs between versions, so header sizes are tried and bounds checked. */
 function parseVtx(buf: ArrayBuffer, parts: BodyPart[], vvdCount: number, sgSize: number, meshSize: number): number[][][] {
   const dv = new DataView(buf), I = (o: number) => dv.getInt32(o, true), U16 = (o: number) => dv.getUint16(o, true), out: number[][][] = [];
   const nBP = I(28), oBP = I(32);
@@ -60,9 +60,9 @@ function parseVtx(buf: ArrayBuffer, parts: BodyPart[], vvdCount: number, sgSize:
 }
 
 /**
- * VTX Troika (VTMB, версия 107): меш = u16 strip group, u16 флаги, i32 смещение; strip group 20 байт =
- * u16 вершин, u16 индексов, u32 ?, i32 смещения вершин/индексов/полос. Размер вершины разный (2 байта у статики,
- * 12 со скинингом) — считаем по разрыву до следующего блока; номер вершины меша — последние 2 байта.
+ * Troika VTX (VTMB, version 107): mesh = u16 strip group, u16 flags, i32 offset; strip group of 20 bytes =
+ * u16 vertices, u16 indices, u32 ?, i32 vertex/index/strip offsets. The vertex size varies (2 bytes for static,
+ * 12 with skinning), computed from the gap to the next block; the mesh vertex number is the last 2 bytes.
  */
 function parseVtxTroika(buf: ArrayBuffer, parts: BodyPart[], vertCount: number): number[][][] {
   const dv = new DataView(buf), I = (o: number) => dv.getInt32(o, true), U16 = (o: number) => dv.getUint16(o, true), out: number[][][] = [];
@@ -84,7 +84,7 @@ function parseVtxTroika(buf: ArrayBuffer, parts: BodyPart[], vertCount: number):
       }
     }
   }
-  // все блоки вершин/индексов файла (и LOD > 0) — чтобы найти конец каждого блока вершин
+  // all vertex/index blocks of the file (and LOD > 0), to find the end of each vertex block
   const scan = (o: number, n: number, f: (o: number) => void) => { for (let i = 0; i < n; i++) f(o + i * 8); };
   for (let b = 0; b < nBP; b++) {
     const bp = oBP + b * 8;
@@ -102,7 +102,7 @@ function parseVtxTroika(buf: ArrayBuffer, parts: BodyPart[], vertCount: number):
   for (const x of groups) {
     if (!x.nV) continue;
     const next = starts.find((o) => o > x.vo) ?? buf.byteLength, part = parts[x.b]!, mesh = part.meshes[x.k]!, idx = out[x.b]![x.k]!;
-    // обычно блок вершин кончается там, где начинается следующий; если между ними что-то ещё — пробуем 12 и 2 байта
+    // a vertex block usually ends where the next one starts; if something else is in between, try 12 and 2 bytes
     const fits = (sz: number) => { if (x.vo + x.nV * sz > buf.byteLength) return false; for (let i = 0; i < x.nV; i++) if (U16(x.vo + i * sz + sz - 2) >= mesh.numVertices) return false; return true; };
     const size = [Math.floor((next - x.vo) / x.nV), 12, 2].find((sz) => sz >= 2 && sz <= 16 && fits(sz));
     if (!size) throw new Error('VTX: не удалось определить размер вершины');
@@ -119,7 +119,7 @@ function parseVtxTroika(buf: ArrayBuffer, parts: BodyPart[], vertCount: number):
 
 interface SourceVerts { count: number; pos: Float32Array; nor: Float32Array | null; uv: Float32Array; bone?: Float32Array; weight?: Float32Array }
 
-/** Меши из VTX (LOD 0) по общему массиву вершин; материалы — через таблицу скинов и пути cdtextures. */
+/** Meshes from VTX (LOD 0) over the shared vertex array; materials via the skin table and cdtextures paths. */
 function sourceMeshes(parts: BodyPart[], vvd: SourceVerts, vtxBuf: ArrayBuffer, texNames: string[], skin0: number[], cd: string[]): Mesh[] {
   let tri: number[][][] | null = null, lastErr: unknown;
   if (vtxBuf.byteLength >= 36 && new DataView(vtxBuf).getInt32(0, true) === 107) tri = parseVtxTroika(vtxBuf, parts, vvd.count);
@@ -151,8 +151,8 @@ function sourceMeshes(parts: BodyPart[], vvd: SourceVerts, vtxBuf: ArrayBuffer, 
 }
 
 /**
- * MDL v2531 — ранний Source студии Troika (VTMB): имя модели 128 байт (заголовок сдвинут на +88 от v44),
- * вершины лежат в самом MDL (44 байта: веса 12, позиция, нормаль, UV), VVD нет; индексы — обычный .dx80.vtx.
+ * MDL v2531, Troika's early Source (VTMB): a 128-byte model name (the header is shifted by +88 from v44),
+ * vertices live in the MDL itself (44 bytes: weights 12, position, normal, UV), there is no VVD; indices are a regular .dx80.vtx.
  */
 export function loadVtmb(mdl: ArrayBuffer, vtxBuf: ArrayBuffer, skin = 0): Model {
   const dv = new DataView(mdl), u8 = new Uint8Array(mdl), I = (o: number) => dv.getInt32(o, true), F = (o: number) => dv.getFloat32(o, true);
@@ -164,8 +164,8 @@ export function loadVtmb(mdl: ArrayBuffer, vtxBuf: ArrayBuffer, skin = 0): Model
   for (let i = 0; i < nCd; i++) cd.push(cstr(u8, I(oCd + i * 4), 256).replace(/\\/g, '/').toLowerCase());
   const skin0: number[] = [], fam = Math.max(0, Math.min(skin, I(312) - 1));
   for (let i = 0; i < nSkinRef; i++) skin0.push(dv.getInt16(oSkin + (fam * nSkinRef + i) * 2, true));
-  // тип вершин модели (@156): 0 — 44 байта (веса, float позиция/нормаль/UV); 1 — 12 байт (u16 позиция × масштаб + смещение,
-  // u8 нормаль, u8 U/V); 2 — 8 байт (u8 позиция / 255 × размер + смещение). Нормали типов 1–2 грубые — пересчитываем.
+  // model vertex type (@156): 0 = 44 bytes (weights, float position/normal/UV); 1 = 12 bytes (u16 position × scale + offset,
+  // u8 normal, u8 U/V); 2 = 8 bytes (u8 position / 255 × size + offset). Normals of types 1–2 are coarse and are recomputed.
   interface Chunk { off: number; n: number; type: number; o: number[]; s: number[] }
   const parts: BodyPart[] = [], chunks: Chunk[] = [];
   let cum = 0;
@@ -190,7 +190,7 @@ export function loadVtmb(mdl: ArrayBuffer, vtxBuf: ArrayBuffer, skin = 0): Model
       if (c.type === 0) {
         const o = c.off + i * 44;
         for (let k = 0; k < 3; k++) { pos[g * 3 + k] = F(o + 12 + k * 4); nor[g * 3 + k] = F(o + 24 + k * 4); }
-        // веса u8[3] (сумма 255) и кости i16[3]
+        // weights u8[3] (sum 255) and bones i16[3]
         const sw = u8[o]! + u8[o + 1]! + u8[o + 2]! || 1;
         for (let k = 0; k < 3; k++) { const bi = dv.getInt16(o + 4 + k * 2, true); if (u8[o + k] && bi >= 0 && bi < vb.length) { vbone[g * 4 + k] = bi; vweight[g * 4 + k] = u8[o + k]! / sw; } }
         if (!u8[o] && !u8[o + 1] && !u8[o + 2]) vweight[g * 4] = 1;
@@ -205,7 +205,7 @@ export function loadVtmb(mdl: ArrayBuffer, vtxBuf: ArrayBuffer, skin = 0): Model
         uv[g * 2] = u8[o + 5]! / 255; uv[g * 2 + 1] = u8[o + 7]! / 255;
       }
     }
-  // у сжатых вершин (тип 1–2) весов нет — привязка к корню
+  // compressed vertices (types 1–2) have no weights: bound to the root
   if (skinned) { let g2 = 0; for (const c of chunks) { if (c.type) for (let i = 0; i < c.n; i++) vweight[(g2 + i) * 4] = 1; g2 += c.n; } }
   const meshes = sourceMeshes(parts, { count: cum, pos, nor: compact ? null : nor, uv, ...(skinned ? { bone: vbone, weight: vweight } : {}) }, vtxBuf, texNames, skin0, cd);
   const info = [`VTMB MDL v2531: частей тела ${nBody}, мешей ${meshes.length}, треугольников ${sumTris(meshes)}, текстур ${nTex}, костей ${vb.length}`];
@@ -244,7 +244,7 @@ export function loadSource(mdl: ArrayBuffer, vvdBuf: ArrayBuffer, vtxBuf: ArrayB
     info: [`Source MDL v${version}: частей тела ${nBody}, мешей ${meshes.length}, треугольников ${sumTris(meshes)}`, 'LOD 0, поза покоя. Скелет и анимации (sequences/.ani) — следующая часть.'] };
 }
 
-// ================= вход =================
+// ================= entry =================
 export async function loadSourceMdl(main: VFile, ctx: LoadContext): Promise<Model> {
   const buf = await main.arrayBuffer(), dv = new DataView(buf);
   if (buf.byteLength < 8 || dv.getInt32(0, true) !== 0x54534449) throw new Error('Не Source MDL (нет сигнатуры IDST)');
@@ -258,7 +258,7 @@ export async function loadSourceMdl(main: VFile, ctx: LoadContext): Promise<Mode
   }
   if (version === 2531) {
     let vtx: ArrayBuffer | null = null;
-    // модель из папки мода (Unofficial_Patch) может брать .vtx из packNNN.vpk: ищем и по пути от models/
+    // a model from a mod folder (Unofficial_Patch) may take its .vtx from packNNN.vpk: also look up by the path from models/
     const rel = main.path && /(^|\/)models\//.test(main.path) ? main.path.slice(main.path.search(/(^|\/)models\//)).replace(/^\//, '').replace(/\.mdl$/, '') : '';
     for (const s of ['.dx80.vtx', '.dx7_2bone.vtx', '.vtx']) {
       vtx = await ctx.sibling(base + s);
@@ -273,7 +273,7 @@ export async function loadSourceMdl(main: VFile, ctx: LoadContext): Promise<Mode
   throw new Error(`Source MDL версии ${version} не поддерживается`);
 }
 
-/** Модель по пути в архивах (реквизит карт): VTMB v2531 + .dx80.vtx или Source v44–49 + .vvd + .vtx. */
+/** Model by path in archives (map props): VTMB v2531 + .dx80.vtx or Source v44–49 + .vvd + .vtx. */
 export async function loadMdlByPath(path: string, read: (p: string) => Promise<Uint8Array | null>, skin = 0, anims = false): Promise<Model | null> {
   const ab = (u: Uint8Array | null) => (u ? (u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer) : null);
   const mdl = ab(await read(path));
@@ -294,14 +294,14 @@ export async function loadMdlByPath(path: string, read: (p: string) => Promise<U
   return null;
 }
 
-/** Общие анимации VTMB из include-моделей (рекурсивно): список сразу, данные кадров — при выборе. */
+/** Shared VTMB animations from include models (recursively): the list right away, frame data on selection. */
 export async function vtmbIncludeMotions(model: Model, buf: ArrayBuffer, read: (p: string) => Promise<Uint8Array | null>): Promise<void> {
   const vb = vtmbBones(buf), target = new Map(vb.map((b, i) => [b.name.toLowerCase(), i] as const));
   const seen = new Set<string>(), names = new Set(model.motions.map((m) => m.name.toLowerCase())), queue = vtmbIncludes(buf);
   let files = 0, missing = 0;
   const deltas = new Set<Motion>();
   vtmbAnimList(buf).forEach((d) => { if (d.flags & 0x10) { const m = model.motions.find((x) => x.name === d.name); if (m) deltas.add(m); } });
-  // последовательности со смешиванием (бег/ходьба по направлениям): анимации читаются при выборе
+  // blended sequences (running/walking by direction): animations are read on selection
   let blends = 0;
   const addBlends = (ib: ArrayBuffer, src: ReturnType<typeof vtmbBones>, label: string) => {
     const descs = new Map(vtmbAnimList(ib).map((d) => [d.index, d] as const));
@@ -315,7 +315,7 @@ export async function vtmbIncludeMotions(model: Model, buf: ArrayBuffer, read: (
         load: async () => {
           const cache = new Map<number, NodeMotion>();
           const motions = ds.map((d) => { let mo = cache.get(d!.index); if (!mo) cache.set(d!.index, (mo = decodeVtmbAnim(ib, d!, src, target))); return mo; });
-          // середина сетки по умолчанию (move_yaw 0 — вперёд)
+          // the grid middle by default (move_yaw 0 = forward)
           return { ...motions[0]!, name, blend: { motions, cols: sq.cols, rows: sq.rows, x: (sq.cols - 1) / 2, y: (sq.rows - 1) / 2, params: sq.params } };
         } };
       model.motions.push(stub);
@@ -336,7 +336,7 @@ export async function vtmbIncludeMotions(model: Model, buf: ArrayBuffer, read: (
     const src = vtmbBones(ib), label = path.split('/').pop()!.replace(/\.mdl$/, '');
     addBlends(ib, src, label);
     for (const d of vtmbAnimList(ib)) {
-      // одноимённые анимации разных файлов (idle01 у pc_idles и misc) — обе, вторая с именем файла
+      // same-named animations from different files (idle01 in pc_idles and misc): both, the second with the file name
       const dup = names.has(d.name.toLowerCase()), name = dup ? `${d.name} (${label})` : d.name;
       if (names.has(name.toLowerCase())) continue;
       names.add(name.toLowerCase());
@@ -346,7 +346,7 @@ export async function vtmbIncludeMotions(model: Model, buf: ArrayBuffer, read: (
       if (d.flags & 0x10) deltas.add(stub);
     }
   }
-  // частичные (…_layer) и дельта-анимации (…_delta, флаг 0x10) показываем поверх базовой стойки
+  // partial (…_layer) and delta animations (…_delta, flag 0x10) are shown over the base stance
   const rest = vb.map((b) => ({ t: b.pos, q: [b.q[3]!, b.q[0]!, b.q[1]!, b.q[2]!] }));
   const plain = (m: Motion) => m.name.toLowerCase().replace(/ \(.*\)$/, '');
   const byName = new Map<string, Motion>();
@@ -371,9 +371,9 @@ export async function vtmbIncludeMotions(model: Model, buf: ArrayBuffer, read: (
   if (files || missing) model.info.push(`Анимации: своих и общих ${model.motions.length} (include-моделей ${files}${missing ? `, не найдено ${missing}` : ''}); частичных и дельта-анимаций поверх стойки ${layered}; смешиваемых последовательностей ${blends}`);
 }
 
-/** Анимация для позы персонажа на карте: заданная сущностью, иначе «idle» (свои — раньше общих). */
+/** Animation for a character pose on a map: set by the entity, otherwise "idle" (own ones before shared ones). */
 export function pickIdle(motions: readonly Motion[], wanted?: string): Motion | null {
-  // анимации игрока (pc_idles и т. п.) — в последнюю очередь: у NPC в игре свои
+  // player animations (pc_idles and the like) come last: NPCs have their own in game
   const order = [...motions.filter((m) => !/^pc|pcidles/i.test(m.source ?? '')), ...motions.filter((m) => /^pc|pcidles/i.test(m.source ?? ''))];
   const by = (f: (n: string) => boolean) => order.find((m) => f(m.name.toLowerCase().replace(/ \(.*\)$/, '')));
   const w = wanted?.toLowerCase().replace(/^@/, '');
@@ -382,7 +382,7 @@ export function pickIdle(motions: readonly Motion[], wanted?: string): Motion | 
     ?? order.find((m) => !m.source) ?? null;
 }
 
-/** Запечь позу (кадр t анимации) в вершины скинованных мешей — для статичных персонажей на картах. */
+/** Bake a pose (frame t of an animation) into skinned mesh vertices, for static characters on maps. */
 export async function bakePose(model: Model, motion: Motion | null, t = 0): Promise<Mesh[]> {
   const sk = model.skeleton;
   if (!sk) return model.meshes;

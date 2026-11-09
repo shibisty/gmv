@@ -1,4 +1,4 @@
-// Английские тексты движка 4a (русские — в самих плагинах).
+// English texts of the 4a engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

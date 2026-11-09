@@ -1,6 +1,6 @@
-// Пакет UE2 как архив: объекты — записи. Текстуры и материалы — «<пакет>/<группа>/<имя>.utex» (декодируются в RGBA,
-// материалы — по цепочке до базовой текстуры), статические меши — «.ue2sm», скелетные — «.ue2skm».
-// Ссылки между пакетами (меш из .usx → материал из .utx) разрешаются по открытым пакетам сессии (по имени пакета).
+// A UE2 package as an archive: objects are entries. Textures and materials are "<package>/<group>/<name>.utex" (decoded to RGBA,
+// materials follow the chain to the base texture), static meshes are ".ue2sm", skeletal ones ".ue2skm".
+// References between packages (a mesh from .usx → a material from .utx) are resolved against the session's open packages (by package name).
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { packageRanges, UPackage, type UExport } from './ue2pkg';
@@ -9,7 +9,7 @@ import { decodeUeTexture, resolveMaterial, TEXTURE_CLASSES, type ObjResolver } f
 export interface Ue2Entry extends ArchiveEntry { exp: number; kind: 'tex' | 'sm' | 'skm' }
 export type Ue2Archive = Archive & { ue2: UPackage };
 
-/** Открытые пакеты по имени (нижний регистр, без расширения). */
+/** Open packages by name (lower case, without extension). */
 const opened = new Map<string, UPackage>();
 const pathIndex = new WeakMap<UPackage, Map<string, UExport>>();
 
@@ -25,13 +25,13 @@ function exportsByPath(pkg: UPackage): Map<string, UExport> {
   return m;
 }
 
-/** Объект по ссылке: экспорт этого пакета или импорт из другого открытого пакета. */
+/** Object by reference: an export of this package or an import from another open package. */
 export const resolveObj: ObjResolver = async (pkg, ref) => {
   if (ref > 0) { const exp = pkg.exports[ref - 1]; return exp ? { pkg, exp } : null; }
   if (ref < 0) {
     const im = pkg.imports[-ref - 1];
     if (!im) return null;
-    // путь внутри пакета-источника и сам пакет — по цепочке outer
+    // the path inside the source package and the package itself, along the outer chain
     const parts: string[] = [im.name];
     let o = im.outer, top = '';
     for (let k = 0; o && k < 16; k++) {
@@ -49,7 +49,7 @@ export const resolveObj: ObjResolver = async (pkg, ref) => {
   return null;
 };
 
-/** Текстура/материал по имени объекта во всех открытых пакетах (у моделей персонажей Lineage II текстуры назначает игра). */
+/** Texture/material by object name in all open packages (for Lineage II character models the game assigns textures). */
 let nameIndex: { size: number; map: Map<string, { pkg: UPackage; ref: number }> } | null = null;
 export function findMaterialByName(name: string): { pkg: UPackage; ref: number } | null {
   if (!nameIndex || nameIndex.size !== opened.size) {
@@ -59,7 +59,7 @@ export function findMaterialByName(name: string): { pkg: UPackage; ref: number }
   }
   return nameIndex.map.get(name.toLowerCase()) ?? null;
 }
-/** Первая по имени (по алфавиту) текстура, имя которой подходит под шаблон. */
+/** The first texture (alphabetically) whose name matches the pattern. */
 export function findMaterialMatching(re: RegExp): { pkg: UPackage; ref: number } | null {
   findMaterialByName('');
   let best: string | null = null;
@@ -82,7 +82,7 @@ export async function openUe2Package(file: BlobFile): Promise<Ue2Archive> {
   });
   const arch = createArchive<Ue2Entry>({
     name: file.name, kind: 'ue2', version: pkg.ver, entries,
-    // текстуры: ключи и с пакетом, и без него (ссылки из моделей бывают «Пакет.Группа.Имя» и просто «Имя»)
+    // textures: keys with and without the package (model references are "Package.Group.Name" or just "Name")
     textureKeys: (e) => { const k = e.path.replace(/\.utex$/, ''); return [k, k.slice(k.indexOf('/') + 1)]; },
     keepFirstTextureKey: true,
     async read(e) {
@@ -92,7 +92,7 @@ export async function openUe2Package(file: BlobFile): Promise<Ue2Archive> {
         const img = await decodeUeTexture(t.pkg, t.exp, resolveObj);
         return packRgba(img.width, img.height, img.rgba);
       }
-      // меш: номер экспорта и имя пакета (сам пакет загрузчик берёт у архива)
+      // mesh: export number and package name (the loader takes the package itself from the archive)
       return new TextEncoder().encode(JSON.stringify({ exp: e.exp }));
     },
   }) as Ue2Archive;
@@ -100,7 +100,7 @@ export async function openUe2Package(file: BlobFile): Promise<Ue2Archive> {
   return arch;
 }
 
-/** RGBA в простой контейнер для кодека «utex»: «GMVR», ширина, высота, пиксели. */
+/** RGBA into a simple container for the "utex" codec: "GMVR", width, height, pixels. */
 export function packRgba(w: number, h: number, rgba: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + rgba.length), dv = new DataView(out.buffer);
   out.set([0x47, 0x4d, 0x56, 0x52]); dv.setUint32(4, w, true); dv.setUint32(8, h, true); out.set(rgba, 12);

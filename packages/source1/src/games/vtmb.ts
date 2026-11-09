@@ -1,4 +1,4 @@
-// Vampire: The Masquerade – Bloodlines (Troika Source) — подпуть `@gmvjs/source1/vtmb`: пресет игры и движок только с ней.
+// Vampire: The Masquerade – Bloodlines (Troika Source) — subpath `@gmvjs/source1/vtmb`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { source1Engine } from '../index';
 

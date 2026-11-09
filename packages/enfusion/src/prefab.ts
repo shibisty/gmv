@@ -1,8 +1,8 @@
-// Префабы Enfusion (.et): сущность = модель из MeshObject (+ замены материалов) и дочерние префабы в слотах.
-// Слоты: SlotManagerComponent (двери, колёса, крыша, стёкла техники — PivotID кость родителя + Offset + Angles),
-// BaseLoadoutManagerComponent (одежда и снаряжение персонажа — на общем скелете, без смещения), AttachmentSlotComponent
-// (обвес оружия), VisualIdentity (голова и тело персонажа). Наследование префабов — «Класс : "{GUID}родитель.et"».
-// Оси Enfusion: X вправо, Y вверх, Z вперёд (левая система) — в просмотрщике flipZ.
+// Enfusion prefabs (.et): an entity = a model from MeshObject (+ material overrides) and child prefabs in slots.
+// Slots: SlotManagerComponent (doors, wheels, roof, vehicle glass: PivotID parent bone + Offset + Angles),
+// BaseLoadoutManagerComponent (character clothing and gear on the shared skeleton, no offset), AttachmentSlotComponent
+// (weapon attachments), VisualIdentity (character head and body). Prefab inheritance: "Class : "{GUID}parent.et"".
+// Enfusion axes: X right, Y up, Z forward (left-handed); flipZ in the viewer.
 import { boundsOf, skinnedBounds, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { NodeSkeleton } from '@gmvjs/core/skeleton';
 import { xobSkeleton } from './anm';
@@ -19,7 +19,7 @@ const mul = (a: M4, b: M4): M4 => {
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r]! * b[c * 4 + k]!; o[c * 4 + r] = s; }
   return o;
 };
-/** Кватернион [x, y, z, w] + перенос → матрица (столбцы). */
+/** Quaternion [x, y, z, w] + translation → matrix (columns). */
 export function quatMat(q: readonly number[], t: readonly number[]): M4 {
   const [x, y, z, w] = q as [number, number, number, number], m = ident();
   m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + z * w); m[2] = 2 * (x * z - y * w);
@@ -28,7 +28,7 @@ export function quatMat(q: readonly number[], t: readonly number[]): M4 {
   m[12] = t[0]!; m[13] = t[1]!; m[14] = t[2]!;
   return m;
 }
-/** Offset + Angles (градусы вокруг X, Y, Z; порядок Y·X·Z). */
+/** Offset + Angles (degrees about X, Y, Z; order Y·X·Z). */
 export function slotMat(off: readonly number[] | null, ang: readonly number[] | null): M4 {
   const r = (ang ?? [0, 0, 0]).map((d) => (d * Math.PI) / 180);
   const cx = Math.cos(r[0]!), sx = Math.sin(r[0]!), cy = Math.cos(r[1]!), sy = Math.sin(r[1]!), cz = Math.cos(r[2]!), sz = Math.sin(r[2]!);
@@ -41,7 +41,7 @@ export function slotMat(off: readonly number[] | null, ang: readonly number[] | 
   return m;
 }
 
-/** Мировые матрицы костей XOB (переносы и повороты — относительно родителя; дерево — «первый ребёнок / следующий брат»). */
+/** XOB bone world matrices (translations and rotations are parent-relative; the tree is "first child / next sibling"). */
 export function boneWorld(h: XobHead): Map<string, M4> {
   const out = new Map<string, M4>(), NONE = 0xffff;
   const visit = (i: number, parent: M4, depth: number): void => {
@@ -59,7 +59,7 @@ export function boneWorld(h: XobHead): Map<string, M4> {
 interface Cache { key: unknown; prefabs: Map<string, Promise<EnfNode | null>> }
 let cache: Cache = { key: null, prefabs: new Map() };
 
-/** Префаб с применённым наследованием (корневая сущность). */
+/** Prefab with inheritance applied (the root entity). */
 export function resolvePrefab(ref: string, ctx: LoadContext, depth = 0): Promise<EnfNode | null> {
   const key = enfusionPath(ref), k0 = ctx.archives[0] ?? null;
   if (cache.key !== k0) cache = { key: k0, prefabs: new Map() };
@@ -82,17 +82,17 @@ export function resolvePrefab(ref: string, ctx: LoadContext, depth = 0): Promise
 }
 
 const SLOT_CLS = /SlotInfo$|StorageSlot$/;
-/** Слоты, которые не дают видимых частей (свет, экипаж, инвентарь, служебные). */
+/** Slots that produce no visible parts (lights, crew, inventory, service ones). */
 const SKIP_SLOT = /Emissive|Light|Compartment|Salvage|EquipmentStorage|Probe/;
 const HIDE_SLOT = /^(SupplyStorage|ShadowAO|Shadow)|Shadow/i;
-/** Компоненты, внутри которых ищем слоты. */
+/** Components searched for slots. */
 const SLOT_HOSTS = /^(SlotManagerComponent|BaseLoadoutManagerComponent|BaseLoadoutClothComponent|AttachmentSlotComponent|WeaponComponent|MuzzleComponent|SightsComponent|.*AttachmentSlot.*|components|Slots)$/;
 
 export interface PrefabPart {
   name: string; xob: string; world: M4; remap: Map<string, string>; hidden: boolean;
-  /** Кость общего скелета, к которой часть прикреплена жёстко (оружие в руке, двери на кости машины) — следует анимации. */
+  /** Shared skeleton bone a part is rigidly attached to (weapon in hand, doors on a vehicle bone): it follows the animation. */
   bindBone?: string;
-  /** Тело персонажа (VisualIdentity Body): его секции скрываются под одеждой. */
+  /** Character body (VisualIdentity Body): its sections are hidden under clothing. */
   body?: boolean;
 }
 
@@ -102,7 +102,7 @@ export interface CollectOptions {
 }
 interface Walk { out: PrefabPart[]; warn: string[]; ctx: LoadContext; hide: Set<string>; bodyMap: Map<string, string[]> | null; weapons: boolean }
 
-/** Обойти префаб: модель, слоты (рекурсивно), идентичность персонажа, оружие. Секции тела под одеждой — в hideBody. */
+/** Walk a prefab: model, slots (recursively), character identity, weapons. Body sections under clothing go to hideBody. */
 export async function collectParts(ref: string, ctx: LoadContext, opt: CollectOptions = {}, warn: string[] = [], hideBody?: Set<string>, weapons = true): Promise<PrefabPart[]> {
   const w: Walk = { out: [], warn, ctx, hide: new Set(), bodyMap: null, weapons };
   await walkPrefab(ref, w, opt);
@@ -111,7 +111,7 @@ export async function collectParts(ref: string, ctx: LoadContext, opt: CollectOp
 }
 
 const inv = (m: M4): M4 => {
-  // обратная жёсткого преобразования: Rᵀ, −Rᵀt
+  // inverse of a rigid transform: Rᵀ, −Rᵀt
   const o = ident();
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[c * 4 + r] = m[r * 4 + c]!;
   for (let r = 0; r < 3; r++) o[12 + r] = -(o[r]! * m[12]! + o[4 + r]! * m[13]! + o[8 + r]! * m[14]!);
@@ -130,9 +130,9 @@ async function walkEntity(ent: EnfNode, ref: string, w: Walk, o: CollectOptions)
   let world = o.world ?? ident();
   const comps = enfChild(ent, 'components');
   const mo = comps?.children.find((c) => c.header[0] === 'MeshObject');
-  // одежда и снаряжение: на персонаже — «надетая» модель (WornModel), в MeshObject — модель предмета на земле
+  // clothing and gear: on the character the "worn" model (WornModel), in MeshObject the model of the item on the ground
   const cloth = comps?.children.find((c) => c.header[0] === 'BaseLoadoutClothComponent');
-  // скрыть части тела: список слота персонажа или OverrideMeshesToHide самой одежды
+  // hide body parts: the character slot's list or the clothing's own OverrideMeshesToHide
   const ov = enfChild(cloth, 'OverrideMeshesToHide');
   for (const k of ov ? ov.items : o.slotHide ?? []) w.hide.add(k);
   const obj = enfProp(cloth, 'WornModel') || enfProp(mo, 'Object');
@@ -145,20 +145,20 @@ async function walkEntity(ent: EnfNode, ref: string, w: Walk, o: CollectOptions)
   let bones = new Map<string, M4>();
   const useObj = !!obj && !/common\/models\/default\.xob$/i.test(enfusionPath(obj));
   if (useObj) bones = new Map(await xobBones(obj!, w.ctx));
-  // ChildPivotID: к точке родителя прикладывается кость самой части (snap_weapon магазина, глушителя, прицела)
+  // ChildPivotID: the part's own bone is applied to the parent's point (snap_weapon of a magazine, suppressor, sight)
   if (o.childPivot) {
     const cp = bones.get(o.childPivot) ?? [...bones].find(([k]) => k.toLowerCase() === o.childPivot!.toLowerCase())?.[1];
     if (cp) world = mul(world, inv(cp));
   }
   const isBody = /· тело$/.test(base);
   const same = useObj ? w.out.find((p) => enfusionPath(p.xob) === enfusionPath(obj!) && p.world.every((v, i) => Math.abs(v - world[i]!) < 1e-6)) : undefined;
-  // тело персонажа часто совпадает с моделью самой сущности (MeshObject персонажа = Basebody) — помечаем её
+  // the character body often equals the entity's own model (the character's MeshObject = Basebody): mark it
   if (same) { if (isBody) same.body = true; }
   else if (useObj) w.out.push({ name: base, xob: obj!, world, remap, hidden: !!o.hidden, bindBone: o.bindBone, body: isBody });
-  // кости родителя (одежда и навесное снаряжение сидят на скелете персонажа, детали двери — на скелете машины)
+  // parent bones (clothing and worn gear sit on the character skeleton, door parts on the vehicle skeleton)
   if (o.parentBones) for (const [k, v] of o.parentBones) if (!bones.has(k)) bones.set(k, v);
   const boneOf = (name: string) => bones.get(name) ?? [...bones].find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
-  // идентичность персонажа: голова и тело; таблица частей тела (PartType → секции модели)
+  // character identity: head and body; body part table (PartType → model sections)
   const vis = findDeep(comps, (n) => n.header.includes('VisualIdentity'));
   const bmc = vis?.children.find((c) => c.header[0] === 'BodyMeshesConfig');
   if (bmc?.parent && !w.bodyMap) w.bodyMap = await bodyMeshConfig(bmc.parent, w.ctx);
@@ -166,7 +166,7 @@ async function walkEntity(ent: EnfNode, ref: string, w: Walk, o: CollectOptions)
     const r = enfProp(vis, k);
     if (r) await walkPrefab(r, w, { world, label: `${base} · ${k === 'Head' ? 'голова' : 'тело'}`, depth: depth + 1, hidden: o.hidden, parentBones: bones, bindBone: o.bindBone });
   }
-  // слоты
+  // slots
   const slots: Array<{ s: EnfNode; host: EnfNode | undefined }> = [];
   const scan = (n: EnfNode | undefined, d: number): void => {
     for (const c of n?.children ?? []) {
@@ -180,17 +180,17 @@ async function walkEntity(ent: EnfNode, ref: string, w: Walk, o: CollectOptions)
     const pv = pivot ? boneOf(pivot) : undefined;
     if (pivot && !pv) w.warn.push(`${base}: нет кости ${pivot}`);
     const m = mul(world, mul(pv ?? ident(), slotMat(enfVec(s, 'Offset'), enfVec(s, 'Angles'))));
-    // кость, к которой часть приклеена: у корневой сущности — сама точка крепления, глубже — унаследованная
+    // the bone a part is glued to: the attachment point itself for the root entity, the inherited one deeper down
     const bindBone = o.bindBone ?? (depth === 0 && pv ? pivot : undefined);
     await walkPrefab(pref, w, { world: m, label: `${base} · ${name}`, depth: depth + 1, hidden: !!o.hidden || HIDE_SLOT.test(name), parentBones: pv ? undefined : bones, bindBone, childPivot: enfProp(s, 'ChildPivotID'), ...extra });
   };
   for (const { s, host } of slots) {
-    // магазин оружия: шаблон — в MuzzleComponent, точка — MagazinePosition
+    // weapon magazine: the template is in MuzzleComponent, the point is MagazinePosition
     const pref = enfProp(s, 'Prefab') || (s.header[0] === 'MagazinePosition' ? enfProp(host, 'MagazineTemplate') : undefined);
     if (!pref) continue;
     await place(pref, s, s.header[0] === 'MagazinePosition' ? 'магазин' : s.header[s.header.length - 1] ?? 'слот', { slotHide: enfChild(s, 'MeshesToHide')?.items });
   }
-  // дочерние сущности префаба (блок «{ … }» без заголовка): свои координаты относительно родителя
+  // the prefab's child entities (a "{ … }" block without a header): own coordinates relative to the parent
   for (const blk of ent.children) if (!blk.header.length) for (const ch of blk.children) {
     if (depth >= 8) break;
     if (/Probe|Light|Sound|Trigger|Decal/i.test(ch.header[0] ?? '')) continue;
@@ -200,7 +200,7 @@ async function walkEntity(ent: EnfNode, ref: string, w: Walk, o: CollectOptions)
     const m = mul(world, slotMat(enfVec(ch, 'coords'), enfVec(ch, 'angles')));
     await walkEntity(node, ch.parent ?? ref, w, { world: m, label: `${base} · ${ch.header[0] ?? 'дочерняя'}`, depth: depth + 1, hidden: o.hidden, bindBone: o.bindBone });
   }
-  // оружие персонажа: основное (меньший WeaponSlotIndex) — в правой руке (RightHandProp), остальные — на своих местах за спиной
+  // character weapons: the primary (lower WeaponSlotIndex) goes in the right hand (RightHandProp), the rest to their places on the back
   if (w.weapons && comps) {
     const ws = comps.children.filter((c) => c.header[0] === 'CharacterWeaponSlotComponent' && enfProp(c, 'WeaponTemplate'))
       .sort((a, b) => +(enfProp(a, 'WeaponSlotIndex') ?? 9) - +(enfProp(b, 'WeaponSlotIndex') ?? 9));
@@ -215,7 +215,7 @@ async function walkEntity(ent: EnfNode, ref: string, w: Walk, o: CollectOptions)
   }
 }
 
-/** BaseBodyMeshConfig.conf: PartType → секции модели тела (целая и раненая версии). */
+/** BaseBodyMeshConfig.conf: PartType → body model sections (intact and wounded versions). */
 async function bodyMeshConfig(ref: string, ctx: LoadContext): Promise<Map<string, string[]> | null> {
   const u = await ctx.readPath(enfusionPath(ref)).catch(() => null);
   if (!u) return null;
@@ -280,7 +280,7 @@ export async function loadPrefabModel(main: VFile, ctx: LoadContext): Promise<Mo
       loaded.push({ part: p, head: r.head, meshes: r.meshes, sections: r.sections });
     } catch (e) { warn.push(`${key}: ${(e as Error).message}`); }
   }
-  // общий скелет: самая «костистая» часть без смещения со скинингом (тело персонажа, корпус машины)
+  // shared skeleton: the "boniest" part without an offset that has skinning (the character body, the vehicle hull)
   const isIdent = (w: M4) => w.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-6);
   const master = loaded.filter((l) => isIdent(l.part.world) && l.meshes.some((m) => m.skinned)).sort((a, b) => b.head.bones.length - a.head.bones.length)[0]
     ?? loaded.filter((l) => isIdent(l.part.world) && l.head.bones.length > 1).sort((a, b) => b.head.bones.length - a.head.bones.length)[0];
@@ -289,9 +289,9 @@ export async function loadPrefabModel(main: VFile, ctx: LoadContext): Promise<Mo
   const masterIdx = new Map((skeleton?.nodes ?? []).map((n, i) => [n.name.toLowerCase(), i]));
   let hiddenBody = 0, bound = 0;
   for (const { part: p, head, meshes: ms, sections } of loaded) {
-    // кости части → кости общего скелета по именам (одежда, снаряжение)
+    // part bones → shared skeleton bones by name (clothing, gear)
     const map = skeleton && isIdent(p.world) ? head.bones.map((b) => masterIdx.get(b.name.toLowerCase()) ?? -1) : null;
-    // жёсткое крепление к кости скелета (оружие в руке, двери, колёса) — часть двигается с анимацией
+    // rigid attachment to a skeleton bone (weapon in hand, doors, wheels): the part moves with the animation
     const rigid = skeleton && p.bindBone ? masterIdx.get(p.bindBone.toLowerCase()) : undefined;
     for (const [mi, m] of ms.entries()) {
       const t = transform(m, p.world);
@@ -319,8 +319,8 @@ export async function loadPrefabModel(main: VFile, ctx: LoadContext): Promise<Mo
   if (bound) info.push(`Прикреплено к костям скелета (следуют анимации): мешей ${bound}`);
   if (noTex.size) info.push(`Без текстуры: ${[...noTex].slice(0, 6).join(', ')}${noTex.size > 6 ? '…' : ''}`);
   if (warn.length) info.push(`Замечания: ${[...new Set(warn)].slice(0, 6).join('; ')}`);
-  // оружие в руке: его анимация хвата (assets/…/<оружие>/anims/…/p_<оружие>_ik.anm) — слоем по умолчанию: движок
-  // кладёт её поверх анимации тела (поворот RightHandProp под оружие и пальцы на рукояти)
+  // weapon in hand: its grip animation (assets/…/<weapon>/anims/…/p_<weapon>_ik.anm) as the default layer: the engine
+  // lays it over the body animation (RightHandProp turned to the weapon and fingers on the grip)
   let grip: string | undefined;
   const held = loaded.find((l) => l.part.bindBone?.toLowerCase() === 'righthandprop');
   if (held) {

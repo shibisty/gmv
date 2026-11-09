@@ -1,7 +1,7 @@
-// Архивы 4A Engine (Metro 2033, 2010): индекс content.vfi + данные *.vfs0/1.
-// .vfi — цепочка чанков [id u32, размер u32]: −1 — заголовок (GUID), 0..N — архивы. Внутри архива: 0 — имя файла .vfs и его размер,
-// 1 — записи файлов [ключ u32, смещение, размер, сжатый размер, длина имени, имя XOR (младший байт ключа), 0], 2 — служебное.
-// Сжатые файлы — цепочка блоков QuickLZ (уровень 3).
+// 4A Engine archives (Metro 2033, 2010): content.vfi index + *.vfs0/1 data.
+// .vfi is a chain of chunks [id u32, size u32]: −1 = header (GUID), 0..N = archives. Inside an archive: 0 = .vfs file name and size,
+// 1 = file records [key u32, offset, size, compressed size, name length, name XORed (low byte of the key), 0], 2 = service data.
+// Compressed files are a chain of QuickLZ blocks (level 3).
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { quicklzDecompress } from './quicklz';
@@ -36,7 +36,7 @@ export function parseVfi(u: Uint8Array): Array<{ vfs: string; vfsSize: number; f
   return out;
 }
 
-/** Открыть content.vfi; файлы .vfs ищутся среди выбранных вместе с ним (или в той же папке). */
+/** Open content.vfi; .vfs files are looked up among the files selected with it (or in the same folder). */
 export async function openVfi(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive> {
   const arcs = parseVfi(await readRange(file, 0, file.size));
   const byName = new Map(siblings.map((f) => [f.name.toLowerCase(), f]));

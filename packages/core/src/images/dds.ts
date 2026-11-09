@@ -1,4 +1,4 @@
-// DDS: DXT1/3/5 (BC1–3), DX10 (BC1–3, RGBA8/BGRA8), несжатые 16/24/32 бит с масками.
+// DDS: DXT1/3/5 (BC1–3), DX10 (BC1–3, RGBA8/BGRA8), uncompressed 16/24/32-bit with masks.
 import type { DecodedImage } from '../types';
 
 /** 1 — DXT1, 3 — DXT3, 5 — DXT5. */
@@ -48,7 +48,7 @@ export function decodeDDS(buf: ArrayBuffer): DecodedImage {
   }
   const bpp = bits >> 3;
   if (bpp === 1) {
-    // 8 бит: яркость (L8, DDPF_LUMINANCE — карты блеска MudRunner) или только альфа (A8)
+    // 8-bit: luminance (L8, DDPF_LUMINANCE — MudRunner gloss maps) or alpha only (A8)
     const alphaOnly = !(pfFlags & 0x20000) && !(pfFlags & 0x40) && !!(pfFlags & 0x2);
     for (let i = 0; i < w * h; i++) { const v = dv.getUint8(off + i); out.set(alphaOnly ? [255, 255, 255, v] : [v, v, v, 255], i * 4); }
     return { width: w, height: h, rgba: out };
@@ -68,7 +68,7 @@ export function decodeDDS(buf: ArrayBuffer): DecodedImage {
   return { width: w, height: h, rgba: out };
 }
 
-/** Распаковка блоков DXT1/3/5 в RGBA. */
+/** Decode DXT1/3/5 blocks to RGBA. */
 export function decodeDXT(dv: DataView, off: number, w: number, h: number, kind: DxtKind): Uint8Array {
   const out = new Uint8Array(w * h * 4), bw = (w + 3) >> 2, bh = (h + 3) >> 2;
   const cr = [0, 0, 0, 0], cg = [0, 0, 0, 0], cb = [0, 0, 0, 0], ca = [255, 255, 255, 255], al = new Uint8Array(16);

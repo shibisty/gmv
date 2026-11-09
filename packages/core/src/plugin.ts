@@ -1,20 +1,20 @@
-// Интерфейс расширения: движок = набор плагинов форматов, архивов, кодеков текстур и пресетов игр.
+// Extension interface: an engine is a set of plugins for formats, archives, texture codecs and game presets.
 import type { Archive, BlobFile, DecodedImage, Mesh, Model, Motion, VFile } from './types';
 import type { TextureLibrary, TextureSource } from './textures';
 
-/** Степень готовности (для значка в интерфейсе). */
+/** Readiness level (for the badge in the UI). */
 export type SupportStatus = 'stable' | 'beta' | 'bridge';
 
 export interface LoadContext {
-  /** Все файлы, выбранные вместе с основным (.mtl, .bin, .vvd…). */
+  /** All files selected together with the main one (.mtl, .bin, .vvd…). */
   readonly files: readonly VFile[];
-  /** Открытые архивы и папки. */
+  /** Open archives and folders. */
   readonly archives: readonly Archive[];
-  /** Найти соседний файл: среди выбранных, затем в той же папке архива. */
+  /** Find a neighbouring file: among the selected ones, then in the same archive folder. */
   sibling(name: string): Promise<ArrayBuffer | null>;
-  /** Прочитать файл архива по полному пути (первый найденный). */
+  /** Read an archive file by full path (first match). */
   readPath(path: string): Promise<Uint8Array | null>;
-  /** Значения Model.options, выбранные пользователем (повторная загрузка с другими дисками, винилом…). */
+  /** Model.options values chosen by the user (reloading with other wheels, vinyl…). */
   readonly options?: Readonly<Record<string, string>>;
 }
 
@@ -27,35 +27,35 @@ export interface AfterLoadContext {
 }
 
 export interface FormatPlugin {
-  /** Уникальный id: '<движок>-<формат>', например 'xray-ogf'. */
+  /** Unique id: '<engine>-<format>', for example 'xray-ogf'. */
   id: string;
   title: string;
   engine: string;
-  /** Расширения без точки, нижний регистр. */
+  /** Extensions without the dot, lower case. */
   extensions: string[];
-  /** Файлы без расширения, которые открывает формат (по пути в архиве/папке), например «media/meshcache/…». */
+  /** Extensionless files the format opens (by path in an archive/folder), for example "media/meshcache/…". */
   pathPattern?: RegExp;
-  /** Расширения внешних анимаций, которые принимает модель этого формата. */
+  /** Extensions of external animations a model of this format accepts. */
   motionExtensions?: string[];
   status?: SupportStatus;
   /**
-   * Уверенность 0..1 по первым 256 байтам файла. 0 — точно не этот формат.
-   * Не задано — формат определяется только по расширению.
+   * Confidence 0..1 from the first 256 bytes of the file. 0 means definitely not this format.
+   * Not set: the format is detected by extension only.
    */
   sniff?(head: Uint8Array, name: string): number;
   load(main: VFile, ctx: LoadContext): Promise<Model>;
-  /** Поиск текстуры меша по правилам движка (материалы .vmt/.mtr/.mtl…). */
+  /** Find a mesh texture using the engine's rules (.vmt/.mtr/.mtl materials…). */
   resolveTexture?(mesh: Mesh, model: Model, lib: TextureLibrary): Promise<TextureSource | null>;
   /**
-   * Карты меша по правилам движка, если они не лежат отдельными файлами нормалей/PBR (Metro: «_bump» — высота и блик,
-   * нормали считаются из высоты). Возвращает готовые картинки.
+   * Mesh maps by the engine's rules when they are not separate normal/PBR files (Metro: "_bump" holds height and specular,
+   * normals are computed from height). Returns ready images.
    */
   resolveMaps?(mesh: Mesh, model: Model, lib: TextureLibrary): Promise<EngineMaps | null>;
-  /** Подгрузка сопутствующих файлов после загрузки (одноимённый .txd, анимации из папки…). */
+  /** Load companion files after loading (a same-named .txd, animations from the folder…). */
   afterLoad?(ctx: AfterLoadContext): Promise<void>;
 }
 
-/** Карты, собранные движком: нормали (касательное пространство, Y как в DirectX) и PBR-поверхность (R AO, G шероховатость, B металл, A блик). */
+/** Maps assembled by the engine: normals (tangent space, Y as in DirectX) and the PBR surface (R AO, G roughness, B metal, A specular). */
 export interface EngineMaps {
   normal?: { image: DecodedImage; packing?: 'rgb' | 'rg' | 'ag'; label?: string };
   surface?: { image: DecodedImage; label?: string };
@@ -66,18 +66,18 @@ export interface ArchivePlugin {
   title: string;
   engine: string;
   extensions: string[];
-  /** Расширения файлов-спутников (.dir для IMG, части VPK), которые не открываются сами по себе. */
+  /** Extensions of companion files (.dir for IMG, VPK parts) that are not opened on their own. */
   companionExtensions?: string[];
-  /** Открывать такие архивы автоматически, когда выбрана «Папка игры» (F.E.A.R. Online: десятки *.arch01 рядом с Game/). */
+  /** Open such archives automatically when a "Game folder" is chosen (F.E.A.R. Online: dozens of *.arch01 next to Game/). */
   openFromFolder?: boolean | ((head: Uint8Array, name: string) => boolean);
   sniff?(head: Uint8Array, name: string): number;
-  /** null — файл является частью другого архива (например, *_001.vpk) и пропускается. */
+  /** null: the file is part of another archive (for example *_001.vpk) and is skipped. */
   open(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive | null>;
 }
 
 /**
- * Поиск текстуры по имени материала через файлы материалов движка (.mtr, .mat…), независимо от формата модели.
- * Срабатывает, когда собственный поиск формата ничего не нашёл: например, .lwo/.ase из Doom 3 через assimp + .mtr из pk4.
+ * Texture lookup by material name through the engine's material files (.mtr, .mat…), regardless of the model format.
+ * Used when the format's own lookup found nothing: for example .lwo/.ase from Doom 3 via assimp + .mtr from pk4.
  */
 export interface MaterialResolver {
   id: string;
@@ -94,98 +94,98 @@ export interface TextureDictionaryResult {
   textures: Array<DecodedImage & { name: string }>;
   errors: string[];
 }
-/** Файл-словарь текстур (RenderWare .txd). */
+/** Texture dictionary file (RenderWare .txd). */
 export interface TextureDictionaryPlugin {
   id: string;
   extensions: string[];
   parse(buf: ArrayBuffer): TextureDictionaryResult | Promise<TextureDictionaryResult>;
 }
 
-/** Настройки интерфейса для пресета игры. */
+/** UI settings for a game preset. */
 export interface PresetUi {
-  /** Показать кнопку «Открыть архив…». */
+  /** Show the "Open archive…" button. */
   archives?: boolean;
   archiveExts?: string[];
   archiveLabel?: string;
-  /** Кнопка внешней анимации. */
+  /** External animation button. */
   motionLabel?: string;
-  /** Внешняя анимация имеет то же расширение, что и модель (.cast). */
+  /** The external animation has the same extension as the model (.cast). */
   motionAny?: boolean;
-  /** Переключатель «Z вверх». */
+  /** "Z up" toggle. */
   zUp?: boolean;
-  /** Переключатель «инвертировать вращение». */
+  /** "Invert rotation" toggle. */
   invertQuat?: boolean;
 }
 
 export interface GamePreset {
   id: string;
-  /** Группа в списке: «Игры», «Форматы (assimp)»… */
+  /** Group in the list: "Games", "Formats (assimp)"… */
   group: string;
   title: string;
   engine: string;
-  /** id форматов, которые открывает пресет. */
+  /** Ids of the formats the preset opens. */
   formats: string[];
-  /** Ограничить расширения моделей (по умолчанию — все расширения форматов). */
+  /** Restrict model extensions (default: all format extensions). */
   extensions?: string[];
   hint?: string;
   status?: SupportStatus;
   ui?: PresetUi;
-  /** Файлы-маркеры игры для автоопределения по папке. */
+  /** Game marker files for detection by folder. */
   markers?: string[];
 }
 
-/** Поле настроек экспорта (рисуется в окне экспорта). */
+/** Export settings field (drawn in the export dialog). */
 export interface ExportField {
   id: string;
   label: string;
   type: 'text' | 'number' | 'checkbox' | 'select';
-  /** Значение по умолчанию; функция — по модели и имени файла. */
+  /** Default value; a function receives the model and file name. */
   default?: string | number | boolean | ((model: Model, baseName: string) => string | number | boolean);
   placeholder?: string;
   hint?: string;
   options?: Array<{ value: string; label: string }>;
   min?: number;
   step?: number;
-  /** Показывать поле только для таких моделей (например, «объекты ссылками» — у сцен с экземплярами). */
+  /** Show the field only for such models (for example "objects as references" for scenes with instances). */
   when?(model: Model): boolean;
 }
 export type ExportValues = Record<string, string | number | boolean>;
 
-/** Текстура меша для писателя: исходный DDS (копируется как есть) или декодированная картинка. */
+/** Mesh texture for a writer: the source DDS (copied as is) or a decoded image. */
 export interface ExportTexture { name: string; dds?: Uint8Array; image?: DecodedImage | null }
 
 export interface ExportContext {
-  /** Пресет и движок, из которых открыта модель. */
+  /** Preset and engine the model was opened from. */
   preset: GamePreset;
   sourceEngine: string;
-  /** Имя исходного файла без расширения. */
+  /** Source file name without extension. */
   baseName: string;
-  /** Скрытые пользователем меши. */
+  /** Meshes hidden by the user. */
   hidden: ReadonlySet<number>;
   texture(meshIndex: number): Promise<ExportTexture | null>;
 }
 export interface ExportResult {
   files: Map<string, Uint8Array>;
   report: string[];
-  /** Имя архива для скачивания (без .zip). */
+  /** Name of the archive to download (without .zip). */
   name: string;
 }
 
-/** Куда можно выгрузить загруженную модель: целевой движок/формат и его настройки. */
+/** Where a loaded model can be exported: the target engine/format and its settings. */
 export interface ExporterPlugin {
   id: string;
-  /** Короткое название («X-Ray SDK 0.7 (ЗП)»). */
+  /** Short name ("X-Ray SDK 0.7 (CoP)"). */
   title: string;
-  /** Что получится и как этим пользоваться. */
+  /** What you get and how to use it. */
   description: string;
-  /** Целевой движок (id) или формат («obj»). */
+  /** Target engine (id) or format ("obj"). */
   target: string;
   /**
-   * Движки-источники, для которых выгрузка предназначена; не задано — подходит любая модель.
-   * Совпадение с движком открытой модели поднимает вариант в начало списка.
+   * Source engines the export is intended for; not set: any model fits.
+   * A match with the open model's engine moves the option to the top of the list.
    */
   from?: string[];
-  /** Только из перечисленных движков (иначе вариант не показывается). */
+  /** Only from the listed engines (otherwise the option is not shown). */
   onlyFrom?: boolean;
   fields: ExportField[];
   accepts?(model: Model): boolean;
@@ -196,22 +196,22 @@ export interface EnginePlugin {
   id: string;
   title: string;
   formats?: FormatPlugin[];
-  /** Выгрузка в формат этого движка. */
+  /** Export to this engine's format. */
   exporters?: ExporterPlugin[];
   archives?: ArchivePlugin[];
   codecs?: ImageCodec[];
   dictionaries?: TextureDictionaryPlugin[];
   materials?: MaterialResolver[];
   games?: GamePreset[];
-  /** Направление зелёного канала карт нормалей движка: 'gl' (Y вверх: id Tech, OpenGL-игры) или 'dx' (по умолчанию). */
+  /** Green channel direction of the engine's normal maps: 'gl' (Y up: id Tech, OpenGL games) or 'dx' (default). */
   normalY?: 'gl' | 'dx';
-  /** Тексты на других языках (русские — в полях самих плагинов). Реестр подключает их вместе с движком. */
+  /** Texts in other languages (Russian ones are in the plugins' own fields). The registry attaches them with the engine. */
   i18n?: { en?: EngineTexts };
-  /** Срез движка по играм (pickGames): полный движок, из которого он получен. */
+  /** Engine slice by games (pickGames): the full engine it was taken from. */
   base?: EnginePlugin;
 }
 
-/** Тексты движка на одном языке: название, группы пресетов, пресеты и варианты выгрузки по id. */
+/** Engine texts in one language: name, preset groups, presets and export options by id. */
 export interface EngineTexts {
   title?: string;
   groups?: Record<string, string>;
@@ -219,13 +219,13 @@ export interface EngineTexts {
   exporters?: Record<string, { title?: string; description?: string; fields?: Record<string, { label?: string; hint?: string; placeholder?: string }> }>;
 }
 
-/** Помощник для объявления движка с проверкой типов. */
+/** Helper for declaring an engine with type checking. */
 export const defineEngine = (e: EnginePlugin): EnginePlugin => e;
 
 /**
- * Движок, ограниченный выбранными играми: их пресеты и форматы, на которые они ссылаются (архивы, кодеки, словари,
- * материалы и выгрузка — все). Так устроены подпути пакетов движков (`@gmvjs/xray-v1/cop`). Два среза одного движка
- * в одном реестре объединяются.
+ * An engine limited to the chosen games: their presets and the formats they reference (archives, codecs, dictionaries,
+ * materials and export: all of them). This is how engine package subpaths work (`@gmvjs/xray-v1/cop`). Two slices of one engine
+ * in the same registry are merged.
  */
 export function pickGames(engine: EnginePlugin, ...ids: string[]): EnginePlugin {
   const base = engine.base ?? engine;

@@ -1,18 +1,20 @@
 # @gmvjs/cryengine3 — CryEngine 3/5
 
-CryEngine 3/5 (Crysis 2/3, Hunt: Showdown, Kingdom Come: Deliverance…): статика `.cgf/.cga/.skin` (CrCh) с материалами `.mtl`; остальное (Star Citizen `#ivo`, старые игры) — мост через Cryengine Converter (Collada, формат `assimp`).
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+CryEngine 3/5 (Crysis 2/3, Hunt: Showdown, Kingdom Come: Deliverance…): static `.cgf/.cga/.skin` (CrCh) with `.mtl` materials; the rest (Star Citizen `#ivo`, older games) through a bridge via Cryengine Converter (Collada, the `assimp` format).
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/cryengine3 @gmvjs/cryengine1
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { cryengine3Engine } from '@gmvjs/cryengine3';
 const session = new ViewerSession(createRegistry([cryengine3Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,30 +32,34 @@ import cgf from '@gmvjs/cryengine3/cgf';
 const session = new ViewerSession(createRegistry([cgf.engine]), cgf.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/cryengine3/cgf` | `cryengine` | CryEngine 3/5 (Crysis 2/3, Hunt, KCD…) — .cgf/.cga/.skin, статика | 🟡 бета | — |
-| `@gmvjs/cryengine3/dae` | `cryengine-dae` | CryEngine (Far Cry 1, Crysis, MWO, ArcheAge, Star Citizen…) — через Cryengine Converter (Collada) | 🔌 мост (через экспорт) | формат `assimp` из `@gmvjs/assimp` |
+| `@gmvjs/cryengine3/cgf` | `cryengine` | CryEngine 3/5 (Crysis 2/3, Hunt, KCD…) — .cgf/.cga/.skin, static | 🟡 beta | — |
+| `@gmvjs/cryengine3/dae` | `cryengine-dae` | CryEngine (Far Cry 1, Crysis, MWO, ArcheAge, Star Citizen…) — via Cryengine Converter (Collada) | 🔌 bridge (via export) | the `assimp` format from `@gmvjs/assimp` |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `cry3-cgf` | CryEngine 3+ CGF/CGA/SKIN (CrCh) | `.cgf`, `.cga`, `.skin`, `.cgam`, `.skinm` | 🟡 бета |
+| `cry3-cgf` | CryEngine 3+ CGF/CGA/SKIN (CrCh) | `.cgf`, `.cga`, `.skin`, `.cgam`, `.skinm` | 🟡 beta |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmvjs/cryengine1` — резолвер материалов `.mtl`
-- `@gmvjs/assimp` (peer, необязательный) — формат `assimp` для `dae`
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
+- `@gmvjs/cryengine1` — the `.mtl` material resolver
+- `@gmvjs/assimp` (peer, optional) — the `assimp` format for `dae`
 
-## Не сделано
+## Not done yet
 
-- Скелеты `.chr`, анимации
-- Нативный `#ivo` (Star Citizen)
+- `.chr` skeletons, animations
+- Native `#ivo` (Star Citizen)
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

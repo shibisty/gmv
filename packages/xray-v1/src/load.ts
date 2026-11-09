@@ -5,7 +5,7 @@ import type { XrayMotion } from './motion';
 import { parseOGF, parseOMF, type OgfBone } from './ogf';
 import { XraySkeleton } from './skeleton';
 
-/** Внешние анимации по расширению: .omf (по именам костей из S_SMPARAMS), .skl/.skls (ActorEditor). */
+/** External animations by extension: .omf (by bone names from S_SMPARAMS), .skl/.skls (ActorEditor). */
 async function motionsFromFile(file: VFile, bones: OgfBone[], skel: XraySkeleton, parts?: Array<{ name: string; bones: string[] }>): Promise<XrayMotion[]> {
   const buf = await file.arrayBuffer(), ext = (file.name.split('.').pop() ?? '').toLowerCase();
   if (ext === 'skl' || ext === 'skls') {
@@ -16,7 +16,7 @@ async function motionsFromFile(file: VFile, bones: OgfBone[], skel: XraySkeleton
   return parseOMF(buf, bones);
 }
 
-/** Анимации из S_MOTION_REFS / ссылок объекта: meshes/<ссылка>.omf в открытых архивах и папках. */
+/** Animations from S_MOTION_REFS / object references: meshes/<reference>.omf in the open archives and folders. */
 async function referencedMotions(refs: readonly string[], bones: OgfBone[], ctx?: LoadContext): Promise<{ list: XrayMotion[]; missing: string[] }> {
   const list: XrayMotion[] = [], missing: string[] = [];
   if (!ctx || !bones.length) return { list, missing };
@@ -56,7 +56,7 @@ export async function loadOgf(main: VFile, ctx?: LoadContext): Promise<Model> {
   };
 }
 
-/** Исходный объект SDK (.object): меши по поверхностям, текстуры из поверхностей. */
+/** A source SDK object (.object): meshes by surface, textures from the surfaces. */
 export async function loadObject(main: VFile, ctx?: LoadContext): Promise<Model> {
   const { parseObject, objectMeshes, objectSkeleton } = await import('./object');
   const o = parseObject(await main.arrayBuffer()), sk = objectSkeleton(o);
@@ -78,7 +78,7 @@ export async function loadObject(main: VFile, ctx?: LoadContext): Promise<Model>
   if (o.revision) info.push(`Автор: ${o.revision.owner}`);
   const model: Model = { meshes, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: true, info };
   if (!sk) return model;
-  // скелет: bind-поза из костей объекта (те же углы setXYZi, что в IK-данных OGF)
+  // skeleton: the bind pose from the object's bones (the same setXYZi angles as in OGF IK data)
   const bones: OgfBone[] = sk.bones.map((b) => ({ name: b.name, parent: b.parent, rot: b.rot, pos: b.pos }));
   const skel = XraySkeleton.auto(bones, meshes);
   const parts = sk.parts.length ? sk.parts : undefined;

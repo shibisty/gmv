@@ -16,10 +16,10 @@ describe('целостность реестра', () => {
     for (const g of reg.games) {
       expect(g.formats.length, g.id).toBeGreaterThan(0);
       for (const f of g.formats) expect(reg.format(f), `${g.id} -> ${f}`).toBeDefined();
-      expect(reg.presetExtensions(g).length + g.formats.filter((f) => reg.format(f)?.pathPattern).length, g.id).toBeGreaterThan(0); // расширения или шаблон пути (уровни 4A, кэш MudRunner)
+      expect(reg.presetExtensions(g).length + g.formats.filter((f) => reg.format(f)?.pathPattern).length, g.id).toBeGreaterThan(0); // extensions or a path pattern (4A levels, MudRunner cache)
     }
     for (const f of reg.formats) {
-      expect(f.extensions.length + (f.pathPattern ? 1 : 0), f.id).toBeGreaterThan(0); // расширение или шаблон пути
+      expect(f.extensions.length + (f.pathPattern ? 1 : 0), f.id).toBeGreaterThan(0); // extension or path pattern
       for (const e of f.extensions) expect(e).toBe(e.toLowerCase());
     }
   });
@@ -50,7 +50,7 @@ describe('автоопределение формата', () => {
     expect((await reg.detect(vfile(nif(34), 'pipboy.nif')))!.format.id).toBe('gamebryo-nif');
     expect((await reg.detect(vfile(nif(83), 'ironsword.nif')))!.format.id).toBe('creation-nif');
     expect((await reg.detect(vfile(nif(100), 'ironsword.nif')))!.format.id).toBe('creation-nif');
-    const only = (await import('../src/index')).gamebryoEngine; // без Creation Skyrim-NIF читает Gamebryo
+    const only = (await import('../src/index')).gamebryoEngine; // without Creation, Gamebryo reads Skyrim NIFs
     expect((await createRegistry([only]).detect(vfile(nif(83), 'a.nif')))!.format.id).toBe('gamebryo-nif');
     const bsa = (v: number) => file(head('BSA\0', u32(v)), 'meshes.bsa');
     expect((await reg.archiveFor(bsa(104)))?.id).toBe('bsa');
@@ -71,7 +71,7 @@ describe('автоопределение формата', () => {
   });
   it('сигнатура не совпала — формат исключается', async () => {
     expect(await reg.detect(file(enc('not a model at all'), 'x.fce'))).toBeNull();
-    // .md2 без IDP2: собственный загрузчик исключён, остаётся мост assimp
+    // .md2 without IDP2: the native loader is excluded, the assimp bridge remains
     const d = await reg.detect(file(enc('not a model at all'), 'x.md2'));
     expect(d!.format.id).toBe('assimp');
     expect(d!.candidates.map((c) => c.format.id)).not.toContain('idtech-md2');

@@ -1,26 +1,26 @@
-// Модель P3D (ODOL) -> общая Model: один визуальный LOD, меши по секциям, скрытые выделения (camo…) для текстур из конфига.
+// P3D (ODOL) model -> common Model: one visual LOD, meshes by section, hidden selections (camo…) for textures from the config.
 import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { Mesh, Model, SurfaceInfo } from '@gmvjs/core/types';
 import { lodKind, parseOdol, type OdolLod, type OdolModel } from './odol';
 
 export interface ArmaMeshInfo {
-  /** Имена именованных выделений, в которые входит секция (camo, camo1, insignia…). */
+  /** Names of the named selections the section belongs to (camo, camo1, insignia…). */
   selections: string[];
-  /** Номер секции в LOD. */
+  /** Section number in the LOD. */
   section: number;
-  /** Текстура секции из модели (может быть пустой у скрытых выделений). */
+  /** Section texture from the model (may be empty for hidden selections). */
   texture: string;
-  /** Материал (.rvmat). */
+  /** Material (.rvmat). */
   material: string;
 }
 
-/** Процедурная текстура «#(argb,8,8,3)color(r,g,b,a)» -> цвет. */
+/** Procedural texture "#(argb,8,8,3)color(r,g,b,a)" -> color. */
 export function proceduralColor(t: string): number[] | null {
   const m = /^#\(\w+,\d+,\d+,\d+\)color\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(t);
   return m ? [+m[1]!, +m[2]!, +m[3]!] : null;
 }
 
-/** Стадия _smdi rvmat: файл (G — блик, B — глянец) или процедурный цвет «#(argb,8,8,3)color(r,g,b,a,smdi)». */
+/** rvmat _smdi stage: a file (G = specular, B = gloss) or a procedural color "#(argb,8,8,3)color(r,g,b,a,smdi)". */
 export function smdiSurface(stage: string | undefined): SurfaceInfo | undefined {
   if (!stage) return undefined;
   const m = /color\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(stage);
@@ -28,7 +28,7 @@ export function smdiSurface(stage: string | undefined): SurfaceInfo | undefined 
   return { specular: { map: stage, channel: 1 }, gloss: { map: stage, channel: 2 }, source: 'Arma _smdi' };
 }
 
-/** Номер LOD для показа: первый визуальный (разрешение < 1000), иначе «вид пилота», иначе 0. */
+/** LOD number to show: the first visual one (resolution < 1000), otherwise the "pilot view", otherwise 0. */
 export function pickLod(o: OdolModel, prefer?: number): number {
   if (prefer !== undefined && prefer >= 0 && prefer < o.resolutions.length) return prefer;
   const vis = o.resolutions.findIndex((r) => r < 1000);
@@ -37,22 +37,22 @@ export function pickLod(o: OdolModel, prefer?: number): number {
   return view >= 0 ? view : 0;
 }
 
-/** Меши LOD. matrix (3×4, как у прокси Arma: 3×3 + перенос) — для вложенных моделей. */
-/** center — ModelInfo.boundingCenter: вершины ODOL хранятся относительно него. */
+/** LOD meshes. matrix (3×4, like Arma proxies: 3×3 + translation) is for nested models. */
+/** center = ModelInfo.boundingCenter: ODOL vertices are stored relative to it. */
 export function lodMeshes(lod: OdolLod, prefix = '', matrix?: Float32Array, center: number[] = [0, 0, 0]): Mesh[] {
   const meshes: Mesh[] = [];
   const wide = lod.wide;
-  // смещение грани в байтах (как в бинарных секциях): треугольник 16/8, четырёхугольник 20/10
+  // face offset in bytes (as in binary sections): triangle 16/8, quad 20/10
   const offs = new Int32Array(lod.faces.length + 1);
   const tri = wide ? 16 : 8, quad = wide ? 20 : 10;
   for (let i = 0; i < lod.faces.length; i++) offs[i + 1] = offs[i]! + (lod.faces[i]!.length === 4 ? quad : tri);
   const inSel = (s: number) => lod.selections.filter((x) => x.sectional && x.sections.includes(s)).map((x) => x.name);
   const selOf = (s: number) => inSel(s).filter((n) => !/^proxy:/i.test(n));
-  // треугольники-прокси (места для обвеса/снаряжения) в игре не рисуются; бинаризатор выносит их в свои секции
+  // proxy triangles (places for attachments/gear) are not drawn in game; the binarizer moves them into their own sections
   const proxyCount = new Map<number, number>();
   for (const p of lod.proxies) proxyCount.set(p.section, (proxyCount.get(p.section) ?? 0) + 1);
   lod.sections.forEach((sec, si) => {
-    // треугольник-прокси (место для обвеса/снаряжения) и вспышка выстрела (zasleh) в игре не видны
+    // a proxy triangle (place for attachments/gear) and the muzzle flash (zasleh) are not visible in game
     const all = inSel(si);
     if (all.some((n) => /^proxy:/i.test(n)) || all.some((n) => /^zasleh/i.test(n))) return;
     const idx: number[] = [];
@@ -66,7 +66,7 @@ export function lodMeshes(lod: OdolLod, prefix = '', matrix?: Float32Array, cent
       if (v.length === 4) idx.push(v[0]!, v[2]!, v[3]!);
     }
     if (!idx.length) return;
-    // компактный меш секции
+    // compact section mesh
     const map = new Map<number, number>(), order: number[] = [];
     const local = new Uint32Array(idx.length);
     idx.forEach((g, k) => { let l = map.get(g); if (l === undefined) { l = order.length; map.set(g, l); order.push(g); } local[k] = l; });
@@ -89,13 +89,13 @@ export function lodMeshes(lod: OdolLod, prefix = '', matrix?: Float32Array, cent
     const sels = selOf(si);
     const mesh: Mesh = {
       name: `${prefix}${sels[0] ?? `секция ${si}`}`, texture: proceduralColor(texture) ? '' : texture, material: mat, normalMap: nohq && !/^#/.test(nohq) ? nohq : undefined,
-      // _smdi: G — сила блика, B — глянец (схема spec/gloss, металличности нет)
+      // _smdi: G = specular strength, B = gloss (spec/gloss scheme, no metalness)
       surface: smdiSurface(smdi), vertexCount: n, pos, nor, uv,
       bone: new Float32Array(n * 4), weight: new Float32Array(n * 4), indices: local, skinned: false,
     };
     const col = proceduralColor(texture);
     if (col) mesh.color = col;
-    else if (/characters_f\\heads\\|\\hl_\w*_co\.paa$/i.test(texture)) mesh.color = [0.78, 0.6, 0.5]; // кожа из файлов игры: цвет, если текстуры нет
+    else if (/characters_f\\heads\\|\\hl_\w*_co\.paa$/i.test(texture)) mesh.color = [0.78, 0.6, 0.5]; // skin from the game files: a color if there is no texture
     (mesh as Mesh & { arma?: ArmaMeshInfo }).arma = { selections: sels, section: si, texture, material: mat };
     meshes.push(mesh);
   });

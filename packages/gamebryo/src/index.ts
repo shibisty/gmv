@@ -1,19 +1,19 @@
-// Gamebryo (Bethesda): NIF 20.2.0.7 + архивы BSA — Fallout 3 / New Vegas. Skyrim LE/SE — движок Creation (@gmvjs/creation1), разбор NIF и BSA общий.
+// Gamebryo (Bethesda): NIF 20.2.0.7 + BSA archives — Fallout 3 / New Vegas. Skyrim LE/SE is Creation Engine 1 (@gmvjs/creation1); NIF and BSA parsing is shared.
 import { ascii, hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['bsa'], archiveLabel: 'Открыть .bsa…', zUp: true, motionLabel: '+ .kf' };
 
-/** Версия Bethesda (bsver) из заголовка NIF: 0 — нет или не NIF. FO3/FNV — 34, Skyrim LE — 83, SSE — 100, FO4 — 130. */
+/** Bethesda version (bsver) from the NIF header: 0 = none or not a NIF. FO3/FNV = 34, Skyrim LE = 83, SSE = 100, FO4 = 130. */
 export function nifBsver(h: Uint8Array): number {
   let e = 0;
   while (e < 64 && e < h.length && h[e] !== 10) e++;
-  const p = e + 1; // версия u32, порядок байт u8, user version u32, число блоков u32, bsver u32
+  const p = e + 1; // u32 version, u8 byte order, u32 user version, u32 block count, u32 bsver
   if (p + 17 > h.length || u32le(h, p + 5) < 3) return 0;
   return u32le(h, p + 13);
 }
-/** Версия BSA (103 Oblivion, 104 FO3/FNV/Skyrim LE, 105 SSE); 0 — не BSA. */
+/** BSA version (103 Oblivion, 104 FO3/FNV/Skyrim LE, 105 SSE); 0 = not a BSA. */
 export const bsaVersion = (h: Uint8Array): number => (hasMagic(h, 'BSA\0') && h.length >= 8 ? u32le(h, 4) : 0);
 export const isNif = (h: Uint8Array): boolean => /^(Gamebryo|NetImmerse)/.test(ascii(h, 0, Math.min(h.length, 20)));
 
@@ -31,7 +31,7 @@ export const gamebryoEngine = defineEngine({
       extensions: ['nif'],
       motionExtensions: ['kf'],
       status: 'stable',
-      // NIF Skyrim и новее (bsver ≥ 83) — формат creation-nif; без @gmvjs/creation1 читается и здесь
+      // Skyrim and newer NIFs (bsver ≥ 83) belong to creation-nif; without @gmvjs/creation1 they are read here too
       sniff: (h) => (!isNif(h) ? 0 : nifBsver(h) >= 83 ? 0.5 : 1),
       load: async (main, ctx) => (await import('./load')).loadNif(main, ctx),
     },

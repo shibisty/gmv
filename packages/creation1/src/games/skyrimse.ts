@@ -1,4 +1,4 @@
-// The Elder Scrolls V: Skyrim Special Edition — подпуть `@gmvjs/creation1/skyrimse`: пресет игры и движок только с ней.
+// The Elder Scrolls V: Skyrim Special Edition — subpath `@gmvjs/creation1/skyrimse`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { creation1Engine } from '../index';
 

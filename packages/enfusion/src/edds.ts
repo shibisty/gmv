@@ -1,6 +1,6 @@
-// Текстуры Enfusion (.edds): заголовок DDS (+ DX10), затем таблица мипов от меньшего к большему: {«COPY» | «LZ4 », u32 размер},
-// затем данные в том же порядке. «LZ4 »: u32 распакованный размер, затем блоки {u24 размер, u8 признак последнего}; словарь —
-// весь предыдущий вывод (блоки по 64 КБ). Форматы: BC1–BC5, BC7, RGBA8/BGRA8/BGRX8, несжатые по маскам.
+// Enfusion textures (.edds): a DDS header (+ DX10), then a mip table from smallest to largest: {"COPY" | "LZ4 ", u32 size},
+// then the data in the same order. "LZ4 ": u32 unpacked size, then blocks {u24 size, u8 last flag}; the dictionary is
+// all previous output (64 KB blocks). Formats: BC1–BC5, BC7, RGBA8/BGRA8/BGRX8, uncompressed by masks.
 import { lz4Block } from '@gmvjs/codecs';
 import { decodeBC7 } from '@gmvjs/core/images/bc7';
 import { decodeDDS, decodeDXT } from '@gmvjs/core/images/dds';
@@ -9,7 +9,7 @@ import { decodeBC45 } from '@gmvjs/core/images/bc45';
 
 const DDS = 0x20534444, DX10 = 0x30315844;
 
-/** Цепочка LZ4 Enfusion: блоки {u24 размер, u8 флаг (бит 7 — последний)}, вывод подряд. Возвращает позицию после цепочки. */
+/** Enfusion LZ4 chain: blocks {u24 size, u8 flag (bit 7 = last)}, output in sequence. Returns the position after the chain. */
 export function lz4Chain(src: Uint8Array, p: number, out: Uint8Array, flagMask = 0x80): number {
   let dp = 0;
   for (let guard = 0; guard < 1 << 16; guard++) {
@@ -26,8 +26,8 @@ export function lz4Chain(src: Uint8Array, p: number, out: Uint8Array, flagMask =
 
 interface Mip { kind: 'COPY' | 'LZ4 '; size: number; off: number; level: number }
 
-/** Декодировать .edds; maxSide — предел стороны (берётся наибольший подходящий мип). */
-/** Сколько байт от начала файла нужно для мипа ≤ maxSide (мипы лежат от меньшего к большему); null — не EDDS. */
+/** Decode an .edds; maxSide limits the side (the largest fitting mip is taken). */
+/** How many bytes from the file start are needed for a mip ≤ maxSide (mips go from smallest to largest); null means not EDDS. */
 export function eddsBytesNeeded(u: Uint8Array, maxSide: number): number | null {
   if (u.length < 152) return null;
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
@@ -58,7 +58,7 @@ export function decodeEdds(buf: ArrayBuffer, maxSide = 2048): DecodedImage {
   let p = 128, dxgi = 0;
   if (pfFlags & 4 && fourCC === DX10) { dxgi = dv.getUint32(128, true); p = 148; }
   const hdrEnd = p;
-  // таблица мипов: от меньшего (уровень count-1) к большему (0)
+  // mip table: from smallest (level count-1) to largest (0)
   const mips: Mip[] = [];
   for (let i = 0; i < count; i++) {
     const t = String.fromCharCode(u[p]!, u[p + 1]!, u[p + 2]!, u[p + 3]!);
@@ -97,7 +97,7 @@ export function decodeEdds(buf: ArrayBuffer, maxSide = 2048): DecodedImage {
       default: throw new Error(`EDDS: формат DXGI ${dxgi} не поддерживается`);
     }
   }
-  // без DX10: собираем обычный DDS из заголовка и выбранного мипа
+  // without DX10: build a regular DDS from the header and the chosen mip
   const dds = new Uint8Array(hdrEnd + data.length);
   dds.set(u.subarray(0, hdrEnd)); dds.set(data, hdrEnd);
   const ddv = new DataView(dds.buffer);

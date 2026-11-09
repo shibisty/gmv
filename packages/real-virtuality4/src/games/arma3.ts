@@ -1,4 +1,4 @@
-// Arma 3 — подпуть `@gmvjs/real-virtuality4/arma3`: пресет игры и движок только с ней.
+// Arma 3 — subpath `@gmvjs/real-virtuality4/arma3`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { realVirtuality4Engine } from '../index';
 

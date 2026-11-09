@@ -1,14 +1,14 @@
-// Двоичные объекты Dunia (.fcb, «nbCF» — FCbn в little-endian), версия 2 (Far Cry 2).
-// Заголовок: u32 магия, u16 версия 2, u16 флаги 0, u32 всего объектов, u32 всего значений; затем корневой объект.
-// Объект: счётчик детей (u8; 0xFF — далее u32; 0xFE — u32 номер уже прочитанного объекта — ссылка),
-//   u32 хеш типа (CRC-32 имени класса: «Sector», «Entity», «CGraphicComponent»…), счётчик значений,
-//   значения: u32 хеш имени, размер (счётчик; 0xFE — u32 смещение назад до такого же значения), байты; затем дети.
-// Имён в файле нет — только CRC-32 (по описанию классов Gibbed.Dunia, configs/Far Cry 2/binary_classes.xml).
+// Dunia binary objects (.fcb, "nbCF" = FCbn in little-endian), version 2 (Far Cry 2).
+// Header: u32 magic, u16 version 2, u16 flags 0, u32 total objects, u32 total values; then the root object.
+// Object: child counter (u8; 0xFF = u32 follows; 0xFE = u32 number of an already read object, a reference),
+//   u32 type hash (CRC-32 of the class name: "Sector", "Entity", "CGraphicComponent"…), value counter,
+//   values: u32 name hash, size (counter; 0xFE = u32 back offset to an identical value), bytes; then the children.
+// The file has no names, only CRC-32 (per the Gibbed.Dunia class descriptions, configs/Far Cry 2/binary_classes.xml).
 import { crc32 } from '@gmvjs/core/writers/zip';
 
 export interface FcbObject { type: number; values: Map<number, Uint8Array>; children: FcbObject[] }
 
-/** CRC-32 имени класса/поля, как в .fcb. */
+/** CRC-32 of a class/field name, as in .fcb. */
 export const fcbHash = (name: string): number => crc32(new TextEncoder().encode(name)) >>> 0;
 
 export function parseFcb(u: Uint8Array): FcbObject {
@@ -38,7 +38,7 @@ export function parseFcb(u: Uint8Array): FcbObject {
       const at = p;
       const [size, back] = count();
       if (back) {
-        // то же значение уже записано раньше: смещение назад от начала этого счётчика
+        // the same value was written earlier: back offset from the start of this counter
         const save = p; p = at - size;
         const [s2, again] = count();
         if (again) throw new Error('.fcb: двойная ссылка значения');
@@ -64,7 +64,7 @@ export const fcbVec3 = (v: Uint8Array | undefined): number[] | undefined => {
   const d = dvOf(v); return [d.getFloat32(0, true), d.getFloat32(4, true), d.getFloat32(8, true)];
 };
 
-/** Обход дерева: все объекты с типом type. */
+/** Tree walk: all objects of type `type`. */
 export function fcbFind(root: FcbObject, type: number, out: FcbObject[] = [], seen = new Set<FcbObject>()): FcbObject[] {
   if (seen.has(root)) return out;
   seen.add(root);

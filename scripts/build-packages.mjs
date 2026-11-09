@@ -1,4 +1,4 @@
-// Сборка всех публикуемых пакетов @gmvjs/* в порядке зависимостей (пакету нужны .d.ts тех, от кого он зависит).
+// Building all publishable @gmvjs/* packages in dependency order (a package needs the .d.ts of its dependencies).
 import { execSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';

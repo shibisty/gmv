@@ -1,7 +1,7 @@
-// RenderWare (GTA III / Vice City / San Andreas): DFF + TXD, архивы IMG v1/v2.
+// RenderWare 3 (GTA III / Vice City / San Andreas): DFF + TXD, IMG v1/v2 archives.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
-// TXD разбирается синхронно, поэтому модуль подключается статически (он небольшой).
+// TXD is parsed synchronously, so the module is imported statically (it is small).
 import { parseTxd } from './txd';
 import { EN } from './i18n';
 
@@ -19,10 +19,10 @@ export const renderwareV3Engine = defineEngine({
       engine: 'renderware-v3',
       extensions: ['dff'],
       status: 'beta',
-      // первый чанк — Clump (0x10) или словарь UV-анимаций (0x2B) перед ним
+      // the first chunk is a Clump (0x10) or a UV animation dictionary (0x2B) before it
       sniff: (h) => (u32le(h, 0) === 0x10 ? 1 : u32le(h, 0) === 0x2b ? 0.6 : 0.2),
       load: async (main) => (await import('./dff')).convertDff(await main.arrayBuffer()),
-      // модель из архива: подгружаем одноимённый .txd рядом
+      // a model from an archive: load the same-named .txd next to it
       async afterLoad({ main, addTextureDictionary }) {
         if (!main.archive || !main.path) return;
         const e = main.archive.lookup(main.path.replace(/\.dff$/, '.txd'));

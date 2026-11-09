@@ -1,4 +1,4 @@
-// Английские тексты движка xray-v1 (русские — в самих плагинах).
+// English texts of the xray-v1 engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

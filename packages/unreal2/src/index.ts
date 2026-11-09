@@ -1,14 +1,14 @@
-// Unreal Engine 2: нативно — пакеты Lineage II (.usx/.utx/.ukx, карты .unr); любые игры UE2 — через экспорт ActorX (PSK/PSKX/PSA).
-// Мост PSK общий для всех версий: pskFormat() и @gmvjs/unreal2/psk берут пакеты @gmvjs/unreal1, unreal3, unreal4, unreal5.
+// Unreal Engine 2: natively, Lineage II packages (.usx/.utx/.ukx, .unr maps); any UE2 game via ActorX export (PSK/PSKX/PSA).
+// The PSK bridge is shared by all versions: pskFormat() and @gmvjs/unreal2/psk are used by the @gmvjs/unreal1, unreal3, unreal4, unreal5 packages.
 import { baseName, hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type FormatPlugin, type GamePreset } from '@gmvjs/core/plugin';
 import type { TextureLibrary } from '@gmvjs/core/textures';
 import { EN } from './i18n';
 
-/** Интерфейс пресетов-мостов PSK. */
+/** UI of the PSK bridge presets. */
 export const pskUi: GamePreset['ui'] = { motionLabel: '+ .psa', zUp: true };
 
-/** Имя материала -> вероятные имена текстур (M_/MI_ -> T_ + _D/_BaseColor…). */
+/** Material name -> likely texture names (M_/MI_ -> T_ + _D/_BaseColor…). */
 export function guessTexture(mat: string, lib: TextureLibrary) {
   const base = baseName(mat).toLowerCase().replace(/\.[^.]+$/, ''), stem = base.replace(/^(mi|m|mat)_/, '');
   const names = new Set<string>();
@@ -17,7 +17,7 @@ export function guessTexture(mat: string, lib: TextureLibrary) {
   return null;
 }
 
-/** Формат ActorX PSK/PSKX (+ PSA) для движка версии N: id «<движок>-psk». */
+/** ActorX PSK/PSKX (+ PSA) format for engine version N: id "<engine>-psk". */
 export function pskFormat(engine: string): FormatPlugin {
   return {
     id: `${engine}-psk`, title: 'ActorX PSK/PSKX', engine, extensions: ['psk', 'pskx'], motionExtensions: ['psa'], status: 'bridge',
@@ -35,7 +35,7 @@ export const unreal2Engine = defineEngine({
     {
       id: 'ue2', title: 'Пакеты Unreal Engine 2 (.usx, .utx, .ukx; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx'],
       sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
-      // в «Папке игры» пакеты открываются сами: читаются только заголовок и таблицы, объекты — по выбору
+      // in the "Game folder" packages open by themselves: only the header and tables are read, objects on selection
       openFromFolder: (_h, name) => /\.(usx|utx|ukx)$/i.test(name),
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),
     },

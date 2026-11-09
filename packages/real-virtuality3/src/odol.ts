@@ -1,6 +1,6 @@
-// ODOL — бинаризованные модели P3D (Arma: Armed Assault … Arma 3, DayZ), версии 28–75.
-// Читаются заголовок, ModelInfo (чтобы дойти до адресов LOD), затем нужные LOD целиком:
-// вершины, нормали, UV, грани, секции (текстура/материал), именованные выделения и прокси.
+// ODOL: binarized P3D models (Arma: Armed Assault … Arma 3, DayZ), versions 28–75.
+// Read the header, ModelInfo (to reach the LOD addresses), then the needed LODs in full:
+// vertices, normals, UVs, faces, sections (texture/material), named selections and proxies.
 import { lzo1xDecompress } from '@gmvjs/codecs';
 import { lzssDecompress } from './lzss';
 
@@ -14,16 +14,16 @@ export interface OdolLod {
   pos: Float32Array;
   nor: Float32Array;
   uv: Float32Array;
-  /** Грани: индексы вершин (3 или 4). */
+  /** Faces: vertex indices (3 or 4). */
   faces: Int32Array[];
   sections: OdolSection[];
   selections: OdolSelection[];
   proxies: OdolProxy[];
   properties: Array<[string, string]>;
-  /** Индексы костей (подскелет -> скелет) и веса на вершину (до 4 пар «кость, вес»). */
+  /** Bone indices (subskeleton -> skeleton) and per-vertex weights (up to 4 "bone, weight" pairs). */
   subSkeleton: Int32Array;
   boneRef: Uint8Array;
-  /** Индексы граней int32 (v ≥ 69): влияет на смещения граней в секциях. */
+  /** int32 face indices (v ≥ 69): affects face offsets in sections. */
   wide: boolean;
 }
 export interface OdolModel {
@@ -33,7 +33,7 @@ export interface OdolModel {
   modelClass: string;
   centerOfMass: number[];
   boundingCenter: number[];
-  /** Ленивая загрузка LOD по номеру. */
+  /** Lazy LOD loading by number. */
   lod(i: number): OdolLod;
 }
 
@@ -57,7 +57,7 @@ class R {
     this.p = end + 1;
     return s;
   }
-  /** Сжатый блок ожидаемого размера: LZO (v ≥ 44, флаг-байт с v64) или LZSS, если ≥ 1024 байт. */
+  /** Compressed block of expected size: LZO (v ≥ 44, a flag byte since v64) or LZSS if ≥ 1024 bytes. */
   compressed(size: number): Uint8Array {
     if (size === 0) return new Uint8Array(0);
     if (this.v >= 44) {
@@ -72,15 +72,15 @@ class R {
     this.p = end;
     return data;
   }
-  /** Сжатый массив: u32 count + блок count*elem. */
+  /** Compressed array: u32 count + a block of count*elem. */
   carr(elem: number): { n: number; data: Uint8Array } { const n = this.u32(); return { n, data: this.compressed(n * elem) }; }
-  /** «Condensed»-массив: count, флаг «все одинаковые» (+ одно значение) или сжатый блок. */
+  /** "Condensed" array: count, an "all equal" flag (+ one value) or a compressed block. */
   condensed(elem: number): { n: number; data: Uint8Array; fill: boolean } {
     const n = this.u32();
     if (this.bool()) { const one = this.u8.slice(this.p, this.p + elem); this.p += elem; return { n, data: one, fill: true }; }
     return { n, data: this.compressed(n * elem), fill: false };
   }
-  /** Индексы вершин: u16 до v69, int32 после. */
+  /** Vertex indices: u16 before v69, int32 after. */
   indexArray(): Int32Array {
     const w = this.v >= 69 ? 4 : 2, { n, data } = this.carr(w), dv = new DataView(data.buffer, data.byteOffset, data.byteLength), out = new Int32Array(n);
     for (let i = 0; i < n; i++) out[i] = w === 4 ? dv.getInt32(i * 4, true) : (dv.getUint16(i * 2, true) === 0xffff ? -1 : dv.getUint16(i * 2, true));
@@ -98,7 +98,7 @@ export function parseOdol(u8: Uint8Array): OdolModel {
   const r = new R(u8, v);
   r.p = 8;
   if (v >= 59) r.u32(); // appID
-  if (v >= 58) r.str(); // muzzleFlash / префикс
+  if (v >= 58) r.str(); // muzzleFlash / prefix
   if (v >= 74) r.skip(8);
   const nLods = r.u32(), resolutions: number[] = [];
   for (let i = 0; i < nLods; i++) resolutions.push(r.f32());
@@ -121,7 +121,7 @@ export function parseOdol(u8: Uint8Array): OdolModel {
   if (v >= 37) r.skip(5);
   if (v >= 48) r.skip(4);
   r.bool(); // animated
-  // скелет
+  // skeleton
   let skeleton: OdolModel['skeleton'] = null;
   const skName = r.str();
   if (skName) {
@@ -137,7 +137,7 @@ export function parseOdol(u8: Uint8Array): OdolModel {
   if (v >= 72) r.skip(4);
   if (v >= 53) r.skip(1);
   if (v >= 54) r.skip(1);
-  r.skip(12); // memory … hitpoints (12 байт)
+  r.skip(12); // memory … hitpoints (12 bytes)
   r.skip(4); // minShadow
   if (v >= 38) r.skip(1);
   const modelClass = r.str();
@@ -146,7 +146,7 @@ export function parseOdol(u8: Uint8Array): OdolModel {
   if (v >= 31) r.skip(4);
   if (v >= 57) r.skip(nLods * 12);
 
-  // ---------- анимации (только пропуск) ----------
+  // ---------- animations (skipped only) ----------
   if (v >= 30 && r.bool()) {
     const nAnim = r.u32(), types: number[] = [];
     for (let i = 0; i < nAnim; i++) {
@@ -188,7 +188,7 @@ export function parseOdol(u8: Uint8Array): OdolModel {
 
 function readLod(r: R, resolution: number): OdolLod {
   const v = r.v;
-  // прокси
+  // proxies
   const proxies: OdolProxy[] = [];
   for (let n = r.u32(), i = 0; i < n; i++) {
     const model = r.str(), m = new Float32Array(12);
@@ -210,7 +210,7 @@ function readLod(r: R, resolution: number): OdolLod {
   for (let n = r.u32(), i = 0; i < n; i++) materials.push(readMaterial(r));
   r.indexArray(); // pointToVertex
   r.indexArray(); // vertexToPoint
-  // грани
+  // faces
   const nFaces = r.u32();
   r.u32(); r.u16();
   const faces: Int32Array[] = new Array(nFaces);
@@ -237,18 +237,18 @@ function readLod(r: R, resolution: number): OdolLod {
   const selections: OdolSelection[] = [];
   for (let n = r.u32(), i = 0; i < n; i++) {
     const name = r.str();
-    r.indexArray(); // грани
+    r.indexArray(); // faces
     r.i32();
     const sectional = r.bool();
     const sc = r.carr(4), sdv = new DataView(sc.data.buffer, sc.data.byteOffset, sc.data.byteLength), sects: number[] = [];
     for (let k = 0; k < sc.n; k++) sects.push(sdv.getInt32(k * 4, true));
     const vertices = r.indexArray();
-    r.compressed(r.u32()); // веса вершин
+    r.compressed(r.u32()); // vertex weights
     selections.push({ name, sectional, sections: sects, vertices });
   }
   const properties: Array<[string, string]> = [];
   for (let n = r.u32(), i = 0; i < n; i++) properties.push([r.str(), r.str()]);
-  for (let n = r.u32(), i = 0; i < n; i++) { r.f32(); r.skip(12 * r.u32()); } // кадры
+  for (let n = r.u32(), i = 0; i < n; i++) { r.f32(); r.skip(12 * r.u32()); } // frames
   r.skip(12); // colorTop, color, special
   r.bool(); // vertexBoneRefIsSimple
   r.u32(); // sizeOfRestData
@@ -274,7 +274,7 @@ function readLod(r: R, resolution: number): OdolLod {
   };
   readUV();
   for (let n = r.u32(), i = 1; i < n; i++) readUV();
-  // вершины и нормали
+  // vertices and normals
   const pv = r.carr(12), pdv = new DataView(pv.data.buffer, pv.data.byteOffset, pv.data.byteLength), pos = new Float32Array(pv.n * 3);
   for (let i = 0; i < pv.n * 3; i++) pos[i] = pdv.getFloat32(i * 4, true);
   const nor = new Float32Array(pv.n * 3);
@@ -289,18 +289,18 @@ function readLod(r: R, resolution: number): OdolLod {
     const nc = r.condensed(12), ndv = new DataView(nc.data.buffer, nc.data.byteOffset, nc.data.byteLength);
     for (let i = 0; i < nc.n * 3; i++) nor[i] = ndv.getFloat32(nc.fill ? (i % 3) * 4 : i * 4, true);
   }
-  // ST (касательные) — пропуск
+  // ST (tangents): skipped
   r.carr(v >= 45 ? 8 : 24);
-  // веса костей: 12 байт на вершину (nSmall + 4 пары «индекс подскелета, вес»)
+  // bone weights: 12 bytes per vertex (nSmall + 4 "subskeleton index, weight" pairs)
   const br = r.carr(12), boneRef = new Uint8Array(br.data);
   r.carr(32); // neighborBoneRef
   return { resolution, textures, materials, pos, nor, uv: uvSets[0] ?? new Float32Array(pv.n * 2), faces, sections, selections, proxies, properties, subSkeleton, boneRef, wide };
 }
 
-/** Встроенный материал (бинаризованный .rvmat): нужны имя и текстуры стадий. */
+/** Embedded material (binarized .rvmat): the name and stage textures are needed. */
 function readMaterial(r: R): { name: string; stages: string[] } {
   const name = r.str(), mv = r.u32();
-  r.skip(6 * 16 + 4 + 16); // 6 цветов RGBA, specularPower, pixel/vertex shader, mainLight, fogMode
+  r.skip(6 * 16 + 4 + 16); // 6 RGBA colors, specularPower, pixel/vertex shader, mainLight, fogMode
   if (mv === 3) r.skip(1);
   if (mv >= 6) r.str(); // surface
   if (mv >= 4) r.skip(8);
@@ -316,7 +316,7 @@ function readMaterial(r: R): { name: string; stages: string[] } {
   return { name, stages };
 }
 
-/** Тип LOD по разрешению: визуальные < 1000, «вид из кабины» 1000–1200, далее тени/геометрия/память. */
+/** LOD type by resolution: visual < 1000, "cockpit view" 1000–1200, then shadows/geometry/memory. */
 export function lodKind(res: number): string {
   if (res < 1000) return `визуальный ${res.toFixed(res % 1 ? 2 : 0)}`;
   if (res < 1200) return 'вид пилота';

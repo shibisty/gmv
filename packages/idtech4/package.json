@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/idtech4",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "gmv: id Tech 4 (Doom 3, Quake 4)",
   "keywords": [
     "gmv",
@@ -51,7 +51,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.1"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

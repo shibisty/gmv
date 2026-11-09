@@ -1,18 +1,20 @@
 # @gmvjs/xray-v1 — X-Ray Engine 1.x
 
-X-Ray Engine 1.x (S.T.A.L.K.E.R.: 1.0 — Тень Чернобыля, 1.5 — Чистое небо, 1.6 — Зов Припяти; версии разборщик различает сам): модели OGF v4 со скелетами и анимациями (встроенные и внешние `.omf`, части тела), архивы `.db`/`.xdb` (в том числе зашифрованные `gamedata.db*` Тени Чернобыля), скомпилированные уровни с травой из `level.details`, детали `.dm`, исходники SDK (`.object`, `.skl/.skls`, сцены `.level`) и выгрузка в X-Ray SDK 0.7.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+X-Ray Engine 1.x (S.T.A.L.K.E.R.: 1.0 Shadow of Chernobyl, 1.5 Clear Sky, 1.6 Call of Pripyat; the parser tells the versions apart itself): OGF v4 models with skeletons and animations (embedded and external `.omf`, body parts), `.db`/`.xdb` archives (including Shadow of Chernobyl's encrypted `gamedata.db*`), compiled levels with grass from `level.details`, `.dm` details, SDK sources (`.object`, `.skl/.skls`, `.level` scenes) and export to X-Ray SDK 0.7.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/xray-v1 @gmvjs/codecs
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { xrayV1Engine } from '@gmvjs/xray-v1';
 const session = new ViewerSession(createRegistry([xrayV1Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,43 +32,47 @@ import soc from '@gmvjs/xray-v1/soc';
 const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/xray-v1/soc` | `stalker-soc` | S.T.A.L.K.E.R.: Тень Чернобыля | 🟡 бета | `soc-key.ts`; ключ таблиц файлов `gamedata.db*` ищется в `bin/XR_3DA.exe` пользователя — ключей в пакете нет |
-| `@gmvjs/xray-v1/cs` | `stalker-cs` | S.T.A.L.K.E.R.: Чистое небо | 🟡 бета | — |
-| `@gmvjs/xray-v1/cop` | `stalker-cop` | S.T.A.L.K.E.R.: Зов Припяти | 🟡 бета | — |
-| `@gmvjs/xray-v1/sdk` | — | выгрузка в X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; используется и для карт Metro | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
+| `@gmvjs/xray-v1/soc` | `stalker-soc` | S.T.A.L.K.E.R.: Shadow of Chernobyl | 🟡 beta | `soc-key.ts`; the `gamedata.db*` file table key is looked up in the user's `bin/XR_3DA.exe`; the package contains no keys |
+| `@gmvjs/xray-v1/cs` | `stalker-cs` | S.T.A.L.K.E.R.: Clear Sky | 🟡 beta | — |
+| `@gmvjs/xray-v1/cop` | `stalker-cop` | S.T.A.L.K.E.R.: Call of Pripyat | 🟡 beta | — |
+| `@gmvjs/xray-v1/sdk` | — | export to X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; also used for Metro maps | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `xray-ogf` | X-Ray OGF | `.ogf` + анимации `.omf`, `.skl`, `.skls` | 🟡 бета |
-| `xray-object` | X-Ray SDK .object | `.object` + анимации `.omf`, `.skl`, `.skls` | 🟡 бета |
-| `xray-level` | X-Ray: скомпилированный уровень (level + level.geom) | по пути `/(^|\/)levels\/[^/]+\/level$/` | 🟡 бета |
-| `xray-dm` | X-Ray: деталь (.dm — трава, кусты) | `.dm` | 🟡 бета |
-| `xray-scene` | X-Ray SDK: уровень (.level + scene_object.part) | `.level` | 🟡 бета |
+| `xray-ogf` | X-Ray OGF | `.ogf` + `.omf`, `.skl`, `.skls` animations | 🟡 beta |
+| `xray-object` | X-Ray SDK .object | `.object` + `.omf`, `.skl`, `.skls` animations | 🟡 beta |
+| `xray-level` | X-Ray: compiled level (level + level.geom) | by path `/(^|\/)levels\/[^/]+\/level$/` | 🟡 beta |
+| `xray-dm` | X-Ray: detail (.dm: grass, bushes) | `.dm` | 🟡 beta |
+| `xray-scene` | X-Ray SDK: level (.level + scene_object.part) | `.level` | 🟡 beta |
 
-## Архивы
+## Archives
 
-- `xray-db` — X-Ray .db / .xdb (Чистое небо, Зов Припяти) (`.db`, `.xdb`, `.db0`, `.xdb0`, `.db1`, `.xdb1`, `.db2`, `.xdb2`…)
+- `xray-db` — X-Ray .db / .xdb (Clear Sky, Call of Pripyat) (`.db`, `.xdb`, `.db0`, `.xdb0`, `.db1`, `.xdb1`, `.db2`, `.xdb2`…)
 
-## Выгрузка
+## Export
 
-- `xray-sdk` — S.T.A.L.K.E.R.: исходники X-Ray SDK 0.7 (подпуть `@gmvjs/xray-v1/sdk`)
+- `xray-sdk` — S.T.A.L.K.E.R.: X-Ray SDK 0.7 sources (subpath `@gmvjs/xray-v1/sdk`)
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 - `@gmvjs/codecs` — LZO
 
-## Не сделано
+## Not done yet
 
-- OGF старше v4 и двоичные `.level` старых SDK (нет образцов)
-- SDK: проверка в LevelEditor, сопоставление материалов с шейдерами/gamemtl, запись OGF/OMF
+- OGF older than v4 and binary `.level` files of old SDKs (no samples)
+- SDK: checking in LevelEditor, mapping materials to shaders/gamemtl, writing OGF/OMF
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

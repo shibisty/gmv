@@ -1,9 +1,9 @@
-// Архивы LithTech Jupiter EX (F.E.A.R., F.E.A.R. 2/3, F.E.A.R. Online): *.Arch00 / *.Arch01, сигнатура «LTAR», версия 3.
-// Заголовок 48 байт: «LTAR», u32 версия, u32 размер таблицы имён, u32 число папок, u32 число файлов, 3×u32, 16 байт (хэш).
-// Затем таблица имён (строки с нулём, выровнены по 4), записи файлов по 32 байта
-// [u32 имя, u64 смещение, u64 размер в архиве, u64 размер, u32 сжатие] и записи папок по 16 байт
-// [u32 имя (полный путь), u32 первая вложенная, u32 следующая соседняя, u32 число файлов]. Файлы идут подряд по папкам
-// в порядке записей папок. Сжатие (не 0) — zlib (в F.E.A.R. Online не встречается: все 25 тыс. файлов без сжатия).
+// LithTech Jupiter EX archives (F.E.A.R., F.E.A.R. 2/3, F.E.A.R. Online): *.Arch00 / *.Arch01, signature "LTAR", version 3.
+// 48-byte header: "LTAR", u32 version, u32 name table size, u32 folder count, u32 file count, 3×u32, 16 bytes (hash).
+// Then the name table (null-terminated strings aligned to 4), 32-byte file records
+// [u32 name, u64 offset, u64 size in the archive, u64 size, u32 compression] and 16-byte folder records
+// [u32 name (full path), u32 first child, u32 next sibling, u32 file count]. Files follow folder by folder
+// in folder record order. Compression (non-zero) is zlib (not used in F.E.A.R. Online: all 25 thousand files are uncompressed).
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
@@ -12,7 +12,7 @@ interface LtarEntry extends ArchiveEntry { off: number; packed: number; size: nu
 
 export interface LtarIndex { version: number; files: Array<{ path: string; off: number; packed: number; size: number; comp: number }> }
 
-/** Разобрать индекс (первые байты архива до конца записей папок). */
+/** Parse the index (the archive's first bytes up to the end of the folder records). */
 export function parseLtarIndex(u: Uint8Array): LtarIndex {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (u.length < 48 || u[0] !== 0x4c || u[1] !== 0x54 || u[2] !== 0x41 || u[3] !== 0x52) throw new Error('Не архив LithTech (нет «LTAR»)');

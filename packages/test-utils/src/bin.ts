@@ -1,4 +1,4 @@
-// Построитель синтетических двоичных файлов для тестов.
+// Builder of synthetic binary files for tests.
 export class Bin {
   private buf = new Uint8Array(256);
   private dv = new DataView(this.buf.buffer);
@@ -26,16 +26,16 @@ export class Bin {
   f32(v: number) { this.ensure(4); this.dv.setFloat32(this.pos, v, this.le); this.pos += 4; return this; }
   f32s(...v: number[]) { for (const x of v) this.f32(x); return this; }
   bytes(b: ArrayLike<number>) { this.ensure(b.length); this.buf.set(b, this.pos); this.pos += b.length; return this; }
-  /** ASCII без нуля. */
+  /** ASCII without a zero. */
   ascii(s: string) { for (let i = 0; i < s.length; i++) this.u8(s.charCodeAt(i)); return this; }
   /** ASCII + 0. */
   cstr(s: string) { return this.ascii(s).u8(0); }
-  /** ASCII, дополненная нулями до n байт. */
+  /** ASCII padded with zeros to n bytes. */
   fixed(s: string, n: number) { const start = this.pos; this.ascii(s.slice(0, n)); this.zeros(n - (this.pos - start)); return this; }
   zeros(n: number) { this.ensure(n); this.pos += n; return this; }
-  /** Перейти к смещению (с расширением). */
+  /** Move to an offset (growing the buffer). */
   seek(p: number) { if (p > this.buf.length) this.ensure(p - this.pos); this.pos = p; return this; }
-  /** Записать u32 по смещению, не сдвигая позицию. */
+  /** Write a u32 at an offset without moving the position. */
   patchU32(at: number, v: number) { this.dv.setUint32(at, v >>> 0, this.le); return this; }
   patchI32(at: number, v: number) { this.dv.setInt32(at, v, this.le); return this; }
   align(n: number) { while (this.pos % n) this.u8(0); return this; }
@@ -43,14 +43,14 @@ export class Bin {
   toU8(): Uint8Array { return this.buf.slice(0, this.pos); }
 }
 
-/** Файл в стиле браузерного File (Node 20+ имеет глобальный File). */
+/** A browser-style File (Node 20+ has a global File). */
 export function file(data: ArrayBuffer | Uint8Array | string, name: string, relPath?: string): File {
   const f = new File([data as BlobPart], name);
   if (relPath) Object.defineProperty(f, 'webkitRelativePath', { value: relPath });
   return f;
 }
 
-/** VFile в памяти (как запись архива). */
+/** An in-memory VFile (like an archive entry). */
 export function vfile(data: ArrayBuffer | Uint8Array, name: string, path?: string) {
   const ab = data instanceof Uint8Array ? data.slice().buffer : data;
   return { name, path, arrayBuffer: async () => ab.slice(0) };

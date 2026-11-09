@@ -1,4 +1,4 @@
-// Far Cry 2 (2008) — подпуть `@gmvjs/dunia1/farcry2`: пресет игры и движок только с ней.
+// Far Cry 2 (2008) — subpath `@gmvjs/dunia1/farcry2`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { dunia1Engine } from '../index';
 

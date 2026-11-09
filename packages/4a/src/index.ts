@@ -1,4 +1,4 @@
-// 4A Engine (Metro 2033): архивы content.vfi + *.vfs, уровни (геометрия + объекты level.bin), модели, текстуры.
+// 4A Engine (Metro 2033): content.vfi + *.vfs archives, levels (geometry + level.bin objects), models, textures.
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
@@ -16,7 +16,7 @@ export const fourAEngine = defineEngine({
       extensions: [],
       pathPattern: /(^|\/)maps\/[^/]+\/level$/,
       status: 'beta',
-      // чанк 1 (4 байта) — версия 16 у Metro 2033 (у X-Ray там u16 14 + u16 качество)
+      // chunk 1 (4 bytes): version 16 in Metro 2033 (X-Ray has u16 14 + u16 quality there)
       sniff: (h) => (h[0] === 1 && h[4] === 4 && h[8] === 16 && h[9] === 0 && h[10] === 0 ? 1 : 0),
       load: async (main, ctx) => (await import('./level')).loadMetroLevel(main, ctx),
       resolveTexture: async (mesh, _model, lib) => (await import('./level')).resolveMetroTexture(mesh.texture, lib),
@@ -29,10 +29,10 @@ export const fourAEngine = defineEngine({
       extensions: ['model', 'mesh'],
       motionExtensions: ['motion'],
       status: 'beta',
-      // первый чанк — 0x01 заголовок (64 байта) или 0x09 меши
+      // first chunk: 0x01 header (64 bytes) or 0x09 meshes
       sniff: (h) => ((h[0] === 1 && h[4] === 64 && h[1] === 0 && h[5] === 0) || (h[0] === 9 && h[1] === 0 && h[2] === 0 && h[3] === 0) ? 1 : 0),
       load: async (main, ctx) => (await import('./model')).loadMetroModel(main, ctx),
-      // анимации скелета из того же архива (motions/<папка из .skeleton>): список, данные — при выборе
+      // skeleton animations from the same archive (motions/<folder from .skeleton>): the list now, data on selection
       afterLoad: async (ctx) => {
         const arc = ctx.main.archive, path = ctx.main.path ?? '';
         if (!arc || !ctx.model.loadMotions) return;
@@ -51,7 +51,7 @@ export const fourAEngine = defineEngine({
       engine: '4a',
       extensions: ['vfi'],
       companionExtensions: ['vfs0', 'vfs1', 'vfs2'],
-      // первый чанк — заголовок с id −1 и длиной 20
+      // first chunk: header with id −1 and length 20
       sniff: (h) => (h[0] === 0xff && h[1] === 0xff && h[2] === 0xff && h[3] === 0xff && h[4] === 20 ? 1 : 0),
       open: async (file, siblings) => (await import('./vfs')).openVfi(file, siblings),
     },

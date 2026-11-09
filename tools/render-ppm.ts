@@ -1,9 +1,9 @@
-// Отладка: простой программный рендер модели в PPM (без браузера). Не часть сборки.
+// Debugging: a simple software render of a model to PPM (without a browser). Not part of the build.
 import { writeFileSync } from 'node:fs';
 import type { Model } from '../packages/core/src/index';
 export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: number; zUp?: boolean; tex?: Map<number, { width: number; height: number; rgba?: Uint8Array }>; clipY?: number; W?: number; H?: number } = {}) {
   const W = opt.W ?? 900, H = opt.H ?? 700, zb = new Float32Array(W * H).fill(-1e9), img = Buffer.alloc(W * H * 3, 40);
-  // скелет: вершины в текущей позе (как в шейдере: сумма весов skin-матриц)
+  // skeleton: vertices in the current pose (as in the shader: the weighted sum of skin matrices)
   const posed = m.meshes.map((me) => {
     const sk = m.skeleton;
     if (!sk) return me.pos;
@@ -30,7 +30,7 @@ export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: nu
   const yaw = opt.yaw ?? 0.6, pitch = opt.pitch ?? 0.3, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const tr = (x0: number, y0: number, z0: number) => {
     let x = x0 - c[0]!, y = y0 - c[1]!, z = z0 - c[2]!;
-    if (opt.zUp) [y, z] = [z, -y]; // в Y-up
+    if (opt.zUp) [y, z] = [z, -y]; // to Y-up
     if (m.flipZ) z = -z;
     const X = cy * x + sy * z, Z = -sy * x + cy * z;
     const Y2 = cp * y - sp * Z, D = sp * y + cp * Z;
@@ -41,7 +41,7 @@ export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: nu
     for (let i = 0; i < me.indices.length; i += 3) {
       const ids = [me.indices[i]!, me.indices[i + 1]!, me.indices[i + 2]!];
       const P = posed[mi]!;
-      if (opt.clipY !== undefined && ids.some((v) => P[v * 3 + 1]! > opt.clipY!)) continue; // разрез: убрать всё выше (потолки)
+      if (opt.clipY !== undefined && ids.some((v) => P[v * 3 + 1]! > opt.clipY!)) continue; // cut: remove everything above (ceilings)
       const p = ids.map((v) => tr(P[v * 3]!, P[v * 3 + 1]!, P[v * 3 + 2]!));
       const e1 = [0, 1, 2].map((k) => P[ids[1]! * 3 + k]! - P[ids[0]! * 3 + k]!), e2 = [0, 1, 2].map((k) => P[ids[2]! * 3 + k]! - P[ids[0]! * 3 + k]!);
       const nx = e1[1]! * e2[2]! - e1[2]! * e2[1]!, ny = e1[2]! * e2[0]! - e1[0]! * e2[2]!, nz = e1[0]! * e2[1]! - e1[1]! * e2[0]!;

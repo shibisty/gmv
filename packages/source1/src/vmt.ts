@@ -1,9 +1,9 @@
-// Материал Source (.vmt, KeyValues): $basetexture, «patch»-материалы (include), признаки прозрачности.
+// Source material (.vmt, KeyValues): $basetexture, "patch" materials (include), transparency flags.
 export function vmtBase(text: string): string {
   return vmtKey(text, '$basetexture');
 }
 
-/** Значение ключа KeyValues (кавычки необязательны, комментарии // пропускаются). */
+/** KeyValues key value (quotes are optional, // comments are skipped). */
 export function vmtKey(text: string, key: string): string {
   const k = key.replace(/\$/g, '\\$');
   const t = text.replace(/\/\/[^\r\n]*/g, '');
@@ -19,5 +19,5 @@ export function vmtInfo(text: string): VmtInfo {
   return { shader, base: vmtBase(text), include: shader === 'patch' ? vmtKey(text, 'include') : '', alphaTest: on('$alphatest'), translucent: on('$translucent') || on('$additive') };
 }
 
-/** Путь материала/текстуры: «Models\\X\\Y» -> «models/x/y» (без materials/ и расширения). */
+/** Material/texture path: "Models\\X\\Y" -> "models/x/y" (without materials/ and extension). */
 export const matStem = (p: string): string => p.replace(/\\/g, '/').toLowerCase().replace(/^\/+/, '').replace(/^materials\//, '').replace(/\.(vmt|vtf|tth)$/, '');

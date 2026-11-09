@@ -1,4 +1,4 @@
-// Английские тексты движка vostok (русские — в самих плагинах).
+// English texts of the vostok engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

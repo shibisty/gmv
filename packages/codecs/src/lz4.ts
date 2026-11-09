@@ -1,6 +1,6 @@
-// LZ4: блок и frame-формат (BSA v105, Skyrim SE). Собственная реализация без зависимостей.
+// LZ4: block and frame format (BSA v105, Skyrim SE). Own dependency-free implementation.
 
-/** Распаковать один LZ4-блок из src[sp..ep) в dst начиная с dp. Возвращает новый dp. */
+/** Decompress one LZ4 block from src[sp..ep) into dst starting at dp. Returns the new dp. */
 export function lz4Block(src: Uint8Array, sp: number, ep: number, dst: Uint8Array, dp: number): number {
   while (sp < ep) {
     const token = src[sp++]!;
@@ -20,15 +20,15 @@ export function lz4Block(src: Uint8Array, sp: number, ep: number, dst: Uint8Arra
   return dp;
 }
 
-/** Распаковать LZ4 frame (сигнатура 0x184D2204) известного размера. */
+/** Decompress an LZ4 frame (signature 0x184D2204) of known size. */
 export function lz4Frame(src: Uint8Array, outSize: number): Uint8Array {
   const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
   if (dv.getUint32(0, true) !== 0x184d2204) throw new Error('LZ4: нет сигнатуры кадра');
   const flg = src[4]!;
   let p = 6;
-  if (flg & 0x08) p += 8; // размер содержимого
-  if (flg & 0x01) p += 4; // id словаря
-  p += 1; // контрольная сумма заголовка
+  if (flg & 0x08) p += 8; // content size
+  if (flg & 0x01) p += 4; // dictionary id
+  p += 1; // header checksum
   const blockSum = !!(flg & 0x10), out = new Uint8Array(outSize);
   let dp = 0;
   for (;;) {

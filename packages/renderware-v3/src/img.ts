@@ -1,4 +1,4 @@
-// IMG: v1 (GTA III / Vice City: .dir + .img) и v2 (San Andreas: «VER2»). Размеры и смещения — в секторах по 2048 байт.
+// IMG: v1 (GTA III / Vice City: .dir + .img) and v2 (San Andreas: "VER2"). Sizes and offsets are in 2048-byte sectors.
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 

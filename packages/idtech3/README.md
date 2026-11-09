@@ -1,18 +1,20 @@
 # @gmvjs/idtech3 — id Tech 3
 
-id Tech 3: Quake III Arena — MD3 (покадровая анимация вершин), архивы pk3 (ZIP из ядра). Код кадров — из [`@gmvjs/idtech2`](../idtech2/README.md).
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+id Tech 3: Quake III Arena — MD3 (per-frame vertex animation), pk3 archives (ZIP from the core). The frame code comes from [`@gmvjs/idtech2`](../idtech2/README.md).
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/idtech3 @gmvjs/idtech2
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { idtech3Engine } from '@gmvjs/idtech3';
 const session = new ViewerSession(createRegistry([idtech3Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,30 +32,34 @@ import quake3 from '@gmvjs/idtech3/quake3';
 const session = new ViewerSession(createRegistry([quake3.engine]), quake3.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/idtech3/quake3` | `quake3` | Quake III Arena — MD3 | 🟡 бета | — |
+| `@gmvjs/idtech3/quake3` | `quake3` | Quake III Arena — MD3 | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `idtech-md3` | Quake III MD3 | `.md3` | 🟡 бета |
+| `idtech-md3` | Quake III MD3 | `.md3` | 🟡 beta |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmvjs/idtech2` — покадровые модели (`@gmvjs/idtech2/frames`)
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
+- `@gmvjs/idtech2` — per-frame models (`@gmvjs/idtech2/frames`)
 
-## Не сделано
+## Not done yet
 
-- Теги MD3 и сборка игрока
-- Скрипты `.shader`
+- MD3 tags and player assembly
+- `.shader` scripts
 - MDC/MDS
-- Карты BSP
+- BSP maps
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

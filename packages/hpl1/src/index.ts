@@ -1,4 +1,4 @@
-// HPL Engine 1 (Penumbra): модели Collada через assimp.
+// HPL Engine 1 (Penumbra): Collada models via assimp.
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 

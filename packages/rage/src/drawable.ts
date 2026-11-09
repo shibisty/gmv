@@ -1,4 +1,4 @@
-// Drawable RAGE (GTA V, Gen8): модели LOD «High» -> геометрии (вершинный/индексный буферы) + шейдеры (текстуры).
+// RAGE Drawable (GTA V, Gen8): "High" LOD models -> geometries (vertex/index buffers) + shaders (textures).
 import { half } from '@gmvjs/core/binary';
 import type { Mesh } from '@gmvjs/core/types';
 import { joaat, type Resource } from './rsc';
@@ -10,7 +10,7 @@ const TYPE_SIZE = [0, 4, 4, 8, 0, 8, 12, 16, 4, 4, 4, 0, 0, 0, 0, 0];
 export interface ShaderInfo { name: number; diffuse: string; normal: string; textures: string[] }
 export interface DrawableInfo { name: string; meshes: Mesh[]; shaders: ShaderInfo[]; embedded: number; bones: number }
 
-/** Шейдеры группы: имена текстур (первая — диффузная по хэшу параметра). */
+/** Group shaders: texture names (the first is the diffuse by parameter hash). */
 export function readShaders(r: Resource, sg: number): { shaders: ShaderInfo[]; texDict: number } {
   if (!sg) return { shaders: [], texDict: 0 };
   const texDict = r.ptr(sg + 0x8), shaders: ShaderInfo[] = [];
@@ -66,7 +66,7 @@ function readGeometry(r: Resource, g: number): { pos: Float32Array; nor: Float32
   return { pos, nor, uv, idx };
 }
 
-/** Drawable по смещению (DrawableBase). lod: 0 — High. */
+/** Drawable at an offset (DrawableBase). lod: 0 = High. */
 export function readDrawable(r: Resource, d: number, label = '', lod = 0): DrawableInfo {
   const { shaders, texDict } = readShaders(r, r.ptr(d + 0x10));
   const lists = [0x50, 0x58, 0x60, 0x68].map((o) => r.ptr(d + o));
@@ -92,14 +92,14 @@ export function readDrawable(r: Resource, d: number, label = '', lod = 0): Drawa
   return { name: '', meshes, shaders, embedded: texDict, bones: sk ? r.u16(sk + 0x5e) : 0 };
 }
 
-/** Словарь drawable (.ydd): хэши имён и указатели. */
+/** Drawable dictionary (.ydd): name hashes and pointers. */
 export function readDrawableDictionary(r: Resource): Array<{ hash: number; at: number }> {
   const hp = r.ptr(0x20), hn = r.u16(0x28), ds = r.ptr(0x30), dn = r.u16(0x38), out: Array<{ hash: number; at: number }> = [];
   for (let i = 0; i < dn; i++) { const at = r.ptr(ds + i * 8); if (at) out.push({ hash: i < hn && hp ? r.u32(hp + i * 4) : 0, at }); }
   return out;
 }
 
-/** Фрагмент (.yft): основной drawable и дополнительные (детали машин). */
+/** Fragment (.yft): the main drawable and extra ones (vehicle parts). */
 export function readFragmentDrawables(r: Resource): number[] {
   const main = r.ptr(0x30), arr = r.ptr(0x38), cnt = r.u32(0x48), out: number[] = [];
   if (main) out.push(main);

@@ -1,8 +1,8 @@
-// Карты Unreal Engine 2 (Lineage II, MAPS/xx_yy.unr): ландшафт TerrainInfo и расстановка StaticMeshActor.
-// Ландшафт: карта высот G16 (TerrainMap), шаг TerrainScale (X, Y — на клетку, Z — на 1/256 высоты от 32768),
-// центр — Location; слои — текстуры с масками AlphaMap (наложение по вершинам, как у Far Cry 2), дыры —
-// QuadVisibilityBitmap. Акторы: StaticMesh, Location, Rotation, DrawScale, DrawScale3D, Skins.
-// Пространство UE — левое: Y отражается, ×0.01 — метры (как у мешей). BSP-геометрия (Model) пока не строится.
+// Unreal Engine 2 maps (Lineage II, MAPS/xx_yy.unr): TerrainInfo terrain and StaticMeshActor placement.
+// Terrain: a G16 height map (TerrainMap), step TerrainScale (X, Y per cell, Z per 1/256 of height from 32768),
+// centre = Location; layers are textures with AlphaMap masks (per-vertex blending, as in Far Cry 2), holes come from
+// QuadVisibilityBitmap. Actors: StaticMesh, Location, Rotation, DrawScale, DrawScale3D, Skins.
+// UE space is left-handed: Y is mirrored, ×0.01 = metres (as for meshes). BSP geometry (Model) is not built yet.
 import { boundsOf } from '@gmvjs/core/geometry';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
@@ -13,7 +13,7 @@ import { decodeUeTexture, readUeTextureMip, TEXF } from './ue2tex';
 
 const S = 0.01;
 
-/** Значение свойства-структуры Vector / Rotator (двоичные). */
+/** Value of a Vector / Rotator struct property (binary). */
 export function propVec(p: Map<string, UProp>, k: string, def: number[]): number[] {
   const v = p.get(k)?.value as { struct?: string; data?: Uint8Array } | undefined;
   if (!v?.data || v.data.length < 12) return def;
@@ -21,14 +21,14 @@ export function propVec(p: Map<string, UProp>, k: string, def: number[]): number
   return v.struct === 'Rotator' ? [dv.getInt32(0, true), dv.getInt32(4, true), dv.getInt32(8, true)] : [dv.getFloat32(0, true), dv.getFloat32(4, true), dv.getFloat32(8, true)];
 }
 
-/** Оси поворота UE (Pitch, Yaw, Roll в 1/65536 оборота): X, Y, Z как в FRotationMatrix. */
+/** UE rotation axes (Pitch, Yaw, Roll in 1/65536 of a turn): X, Y, Z as in FRotationMatrix. */
 export function rotatorAxes(r: number[]): number[][] {
   const a = (v: number) => (v * Math.PI) / 32768, P = a(r[0]!), Y = a(r[1]!), R = a(r[2]!);
   const CP = Math.cos(P), SP = Math.sin(P), CY = Math.cos(Y), SY = Math.sin(Y), CR = Math.cos(R), SR = Math.sin(R);
   return [[CP * CY, CP * SY, SP], [SR * SP * CY - CR * SY, SR * SP * SY + CR * CY, -SR * CP], [-(CR * SP * CY + SR * SY), CY * SR - CR * SP * SY, CR * CP]];
 }
 
-/** Матрица актора в нашем пространстве (column-major): T(Location) · R(Rotation) · масштаб, с отражением Y. */
+/** Actor matrix in our space (column-major): T(Location) · R(Rotation) · scale, with Y mirrored. */
 export function actorMatrix(loc: number[], rot: number[], scale: number[]): number[] {
   const ax = rotatorAxes(rot), sg = [1, -1, 1], M = new Array(16).fill(0);
   for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) M[c * 4 + r] = sg[r]! * ax[c]![r]! * scale[c]! * sg[c]!;
@@ -36,7 +36,7 @@ export function actorMatrix(loc: number[], rot: number[], scale: number[]): numb
   return M;
 }
 
-/** Массив ссылок (динамическое свойство-массив объектов). */
+/** Reference array (a dynamic object array property). */
 function objList(pkg: UPackage, p: UProp | undefined): number[] {
   const v = p?.value as { array?: Uint8Array } | undefined;
   if (!v?.array) return typeof p?.value === 'number' ? [p.value] : [];
@@ -45,7 +45,7 @@ function objList(pkg: UPackage, p: UProp | undefined): number[] {
 
 interface Layer { tex: DecodedImage | null; name: string; alpha: Float32Array | null; us: number; vs: number }
 
-/** Ландшафт: меш на слой (нижний — основа, остальные — наложение с прозрачностью по вершинам). */
+/** Terrain: a mesh per layer (the bottom one is the base, the others are overlays with per-vertex opacity). */
 async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[]): Promise<Mesh[]> {
   const hRef = propObj(props, 'TerrainMap'), hit = hRef ? await resolveObj(pkg, hRef) : null;
   if (!hit) { info.push(`Ландшафт: карта высот ${hRef ? pkg.objPath(hRef) : '—'} не найдена (откройте папку игры: Textures/T_xx_yy.utx)`); return []; }
@@ -54,12 +54,12 @@ async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[])
   const W = hm.w, H = hm.h, hv = new DataView(hm.data.buffer, hm.data.byteOffset, hm.data.byteLength);
   const sc = propVec(props, 'TerrainScale', [64, 64, 64]), loc = propVec(props, 'Location', [0, 0, 0]);
   const height = (i: number, j: number) => hv.getUint16((Math.min(H - 1, j) * W + Math.min(W - 1, i)) * 2, true);
-  // видимость клеток: биты по клеткам (j·W + i), 1 — видна
+  // cell visibility: bits per cell (j·W + i), 1 = visible
   const vis = (props.get('QuadVisibilityBitmap')?.value as { array?: Uint8Array } | undefined)?.array;
   let visBits: Uint8Array | null = null;
   if (vis) { try { const r = new UReader(vis, pkg.ver, pkg.lic), n = r.idx(); visBits = r.bytes(Math.min(n * 4, r.u8.length - r.pos)); } catch { visBits = null; } }
   const quadVisible = (i: number, j: number) => { if (!visBits) return true; const b = j * W + i; return ((visBits[b >> 3] ?? 255) >> (b & 7)) & 1; };
-  // вершины в нашем пространстве
+  // vertices in our space
   const nv = W * H, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const v = j * W + i;
@@ -75,10 +75,10 @@ async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[])
   for (let j = 0; j + 1 < H; j++) for (let i = 0; i + 1 < W; i++) {
     if (!quadVisible(i, j)) continue;
     const v = j * W + i;
-    // порядок после отражения Y — против часовой сверху
+    // after mirroring Y the order is counter-clockwise from above
     idx.push(v, v + W, v + 1, v + 1, v + W, v + W + 1);
   }
-  // слои
+  // layers
   const layers: Layer[] = [];
   for (let k = 0; k < 32; k++) {
     const raw = props.get(k ? `Layers[${k}]` : 'Layers')?.value as { data?: Uint8Array } | undefined;
@@ -105,14 +105,14 @@ async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[])
   if (!layers.length) layers.push({ tex: null, name: '', alpha: null, us: 1, vs: 1 });
   const meshes: Mesh[] = [];
   layers.forEach((L, k) => {
-    // наложения с пустой маской пропускаются
+    // overlays with an empty mask are skipped
     if (k > 0 && L.alpha && !L.alpha.some((a) => a > 0.02)) return;
     const uv = new Float32Array(nv * 2), tw = L.tex?.width ?? 256, th = L.tex?.height ?? 256;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const v = j * W + i;
       uv[v * 2] = ((i - W / 2) * sc[0]! + loc[0]!) / (L.us * tw); uv[v * 2 + 1] = ((j - H / 2) * sc[1]! + loc[1]!) / (L.vs * th);
     }
-    // у наложения — только клетки, где маска не нулевая
+    // an overlay has only the cells where the mask is non-zero
     let tri = idx;
     if (k > 0 && L.alpha) { tri = []; for (let q = 0; q < idx.length; q += 3) if (L.alpha[idx[q]!]! > 0.02 || L.alpha[idx[q + 1]!]! > 0.02 || L.alpha[idx[q + 2]!]! > 0.02) tri.push(idx[q]!, idx[q + 1]!, idx[q + 2]!); }
     if (!tri.length) return;

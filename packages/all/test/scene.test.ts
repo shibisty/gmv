@@ -4,7 +4,7 @@ import { allEngines } from '../src/index';
 import { applyPlacement, instanceAt, pickRay, rotatePlacement, sceneLeaves, sceneTree, translatePlacement, visibleIndices } from '@gmvjs/core/scene';
 import { exportObj } from '@gmvjs/core/writers/obj';
 
-/** Сцена: меш «пол» (квадрат 10×10 в XZ на y=0) и меш объектов с двумя экземплярами треугольника-прототипа. */
+/** Scene: a "floor" mesh (10×10 square in XZ at y=0) and an objects mesh with two instances of a prototype triangle. */
 function scene(): Model {
   const proto = { pos: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), nor: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1), uv: new Float32Array(6), indices: Uint32Array.of(0, 1, 2) };
   const floor = { name: 'пол', texture: 'floor', vertexCount: 4, pos: Float32Array.of(-5, 0, -5, 5, 0, -5, 5, 0, 5, -5, 0, 5), nor: Float32Array.of(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0), uv: new Float32Array(8), bone: new Float32Array(16), weight: new Float32Array(16), indices: Uint32Array.of(0, 2, 1, 0, 3, 2), skinned: false };
@@ -55,9 +55,9 @@ describe('сцена: слои, видимость, поворот, выбор �
 
   it('выбор лучом: ближайший треугольник, пропуск скрытых мешей и вырожденных треугольников, срез', () => {
     const m = scene();
-    // сверху вниз в точку (2.2, ·, 0.2): сначала треугольник «a» (плоскость z = 0 — луч вдоль −Y её не пересекает), затем пол
+    // straight down to the point (2.2, ·, 0.2): first triangle "a" (the plane z = 0; a ray along −Y does not hit it), then the floor
     expect(pickRay(m, [0, 10, 0], [0, -1, 0])).toMatchObject({ mesh: 0, index: 0 });
-    // вдоль −Z на высоте 0.2: треугольник «a» на z = 0
+    // along −Z at height 0.2: triangle "a" at z = 0
     const hit = pickRay(m, [2.2, 0.2, 10], [0, 0, -1])!;
     expect(hit).toMatchObject({ mesh: 1, index: 0 });
     expect(hit.t).toBeCloseTo(10);
@@ -89,7 +89,7 @@ describe('сцена: слои, видимость, поворот, выбор �
     const obj = new TextDecoder().decode(r.files.get('test_level.obj'));
     expect(obj).toContain('mtllib test_level.mtl');
     expect(obj.match(/^f /gm)).toHaveLength(1);
-    expect(obj).toContain('v -2.00000 0.00000 -1.00000'); // экземпляр b (z = 1) после отражения Z
+    expect(obj).toContain('v -2.00000 0.00000 -1.00000'); // instance b (z = 1) after Z mirroring
     expect(obj).toContain('f 1/1/1 3/3/3 2/2/2');
     expect(obj).toContain('vt 0.00000 1.00000');
     expect(new TextDecoder().decode(r.files.get('test_level.mtl'))).toContain('map_Kd textures/box_0.dds');

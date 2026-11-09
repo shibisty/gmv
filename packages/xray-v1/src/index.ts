@@ -1,4 +1,4 @@
-// X-Ray Engine (S.T.A.L.K.E.R.): OGF v4 + анимации OMF, архивы .db/.xdb.
+// X-Ray Engine 1.x (S.T.A.L.K.E.R.): OGF v4 + OMF animations, .db/.xdb archives.
 import { ascii, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
@@ -19,7 +19,7 @@ export const xrayV1Engine = defineEngine({
       extensions: ['ogf'],
       motionExtensions: ['omf', 'skl', 'skls'],
       status: 'beta',
-      // первый чанк — OGF_HEADER (id 1), затем байт версии; иначе не уверены, но и не исключаем
+      // the first chunk is OGF_HEADER (id 1), then a version byte; otherwise not certain, but not excluded either
       sniff: (h) => (u32le(h, 0) === 1 ? (h[8] === 4 ? 1 : 0.6) : 0.2),
       load: async (main, ctx) => (await import('./load')).loadOgf(main, ctx),
     },
@@ -40,8 +40,8 @@ export const xrayV1Engine = defineEngine({
       extensions: [],
       pathPattern: /(^|\/)levels\/[^/]+\/level$/,
       status: 'beta',
-      // первый чанк — заголовок уровня (id 1, 4 байта: версия и качество)
-      sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 4 && u32le(h, 8) !== 16 ? 0.9 : 0), // 16 — версия уровня Metro 2033 (4A)
+      // the first chunk is the level header (id 1, 4 bytes: version and quality)
+      sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 4 && u32le(h, 8) !== 16 ? 0.9 : 0), // 16 is the Metro 2033 (4A) level version
       load: async (main, ctx) => (await import('./level')).loadLevel(main, ctx),
     },
     {
@@ -50,7 +50,7 @@ export const xrayV1Engine = defineEngine({
       engine: 'xray-v1',
       extensions: ['dm'],
       status: 'beta',
-      // начинается с имени шейдера (латиница, «\\», «_»)
+      // starts with a shader name (Latin letters, "\\", "_")
       sniff: (h) => (/^[\w\\.-]{2,}\0/.test(ascii(h, 0, Math.min(h.length, 64))) ? 0.8 : 0),
       load: async (main) => {
         const { parseDM, dmMesh } = await import('./details');
@@ -65,7 +65,7 @@ export const xrayV1Engine = defineEngine({
       engine: 'xray-v1',
       extensions: ['level'],
       status: 'beta',
-      // SDK 0.7 (ЗП) сохраняет сцену как ini; бинарные .level старых SDK пока не читаются
+      // SDK 0.7 (CoP) saves the scene as ini; binary .level files of older SDKs are not read yet
       sniff: (h) => (/^\s*\[(build_params|camera|guid|level_options|level_tag|version)\]/.test(ascii(h, 0, Math.min(h.length, 64))) ? 1 : 0),
       load: async (main, ctx) => (await import('./scene')).loadSceneLevel(main, ctx),
     },
@@ -76,11 +76,11 @@ export const xrayV1Engine = defineEngine({
       title: 'X-Ray .db / .xdb (Чистое небо, Зов Припяти)',
       engine: 'xray-v1',
       extensions: DB_EXTS,
-      // ТЧ: исполняемый файл игры — спутник архивов (из него берётся ключ таблиц файлов)
+      // SoC: the game executable is an archive companion (the file table key is taken from it)
       companionExtensions: ['exe'],
-      // в «Папке игры» архивы открываются сами (читается только таблица файлов): ЧН/ЗП — с заголовком, ТЧ — gamedata.db*
+      // in the "Game folder" archives open by themselves (only the file table is read): CS/CoP with a header, SoC gamedata.db*
       openFromFolder: (h, name) => u32le(h, 0) === 0x29a || (u32le(h, 0) === 0 && /^gamedata\.db[0-9a-z]$/i.test(name)),
-      // ЧН/ЗП начинаются с текстового чанка [header] (id 0x29A), ТЧ и моды — с чанка данных (id 0)
+      // CS/CoP start with the text [header] chunk (id 0x29A), SoC and mods with the data chunk (id 0)
       sniff: (h) => (u32le(h, 0) === 0x29a ? 1 : u32le(h, 0) === 0 ? 0.5 : 0),
       open: async (file, siblings) => (await import('./db')).openXrayDb(file, siblings),
     },
@@ -116,7 +116,7 @@ export const xrayV1Engine = defineEngine({
   ],
 });
 
-/** Выгрузка модели/уровня в исходники X-Ray SDK (.object, .level, текстуры); модуль подгружается по требованию. */
+/** Export of a model/level into X-Ray SDK sources (.object, .level, textures); the module is loaded on demand. */
 export async function exportXraySdk(...args: Parameters<typeof import('./export').exportXraySdk>): ReturnType<typeof import('./export').exportXraySdk> {
   return (await import('./export')).exportXraySdk(...args);
 }

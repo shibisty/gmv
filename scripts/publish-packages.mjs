@@ -1,6 +1,6 @@
-// Публикация пакетов @gmvjs/* в npm: по порядку зависимостей, только публикуемые (не private), уже опубликованные версии
-// пропускаются — после сбоя скрипт можно просто запустить снова. Аргументы передаются в `npm publish` (--dry-run, --otp=…, --tag …).
-// Перед запуском: `npm login`, затем `npm run build` (или `npm run release`, где сборка и проверки — первыми).
+// Publishing @gmvjs/* packages to npm: in dependency order, publishable (non-private) ones only, already published versions
+// are skipped, so after a failure the script can simply be run again. Arguments are passed to `npm publish` (--dry-run, --otp=…, --tag …).
+// Before running: `npm login`, then `npm run build` (or `npm run release`, which runs the build and checks first).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

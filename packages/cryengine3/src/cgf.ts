@@ -1,5 +1,5 @@
-// CryEngine (.cgf/.cga/.skin) в контейнере «CrCh» с потоковой геометрией (DataStream / MeshSubsets). Только статика (LOD0, поза покоя),
-// без трансформов узлов и скелета. Раскладка проверяется по границам чанков; при несовпадении — понятная ошибка.
+// CryEngine (.cgf/.cga/.skin) in the "CrCh" container with streamed geometry (DataStream / MeshSubsets). Static only (LOD0, rest pose),
+// without node transforms or skeleton. The layout is validated against chunk bounds; on mismatch, a clear error.
 import { half } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, sumTris } from '@gmvjs/core/geometry';
 import type { Mesh, Model } from '@gmvjs/core/types';
@@ -28,7 +28,7 @@ export function parseChunks(buf: ArrayBuffer): { ver: number; chunks: CgfChunk[]
 }
 
 function readStream(dv: DataView, c: CgfChunk): Stream | null {
-  for (const skip of [0, 16, 20]) { // тело чанка может начинаться с повторного заголовка
+  for (const skip of [0, 16, 20]) { // a chunk body may start with a repeated header
     const p = c.off + skip;
     if (p + 24 > c.off + c.size) continue;
     const type = dv.getUint32(p + 4, true), n = dv.getUint32(p + 8, true), bpe = dv.getUint32(p + 12, true);
@@ -43,7 +43,7 @@ function readSubsets(dv: DataView, c: CgfChunk): Array<{ first: number; count: n
     if (p + 16 > c.off + c.size) continue;
     const n = dv.getUint32(p + 4, true);
     if (!n || n > 4096) continue;
-    const rs = Math.floor((c.off + c.size - p - 16) / n); // размер записи зависит от версии (36–48), берём из размера чанка
+    const rs = Math.floor((c.off + c.size - p - 16) / n); // the record size depends on the version (36–48), taken from the chunk size
     if (rs < 28 || rs > 64) continue;
     const out: Array<{ first: number; count: number; mat: number }> = [];
     for (let i = 0; i < n; i++) { const o = p + 16 + i * rs; out.push({ first: dv.getUint32(o, true), count: dv.getUint32(o + 4, true), mat: dv.getUint32(o + 16, true) }); }
@@ -83,14 +83,14 @@ export function convertCgf(buf: ArrayBuffer): Model {
   const subsets = subsetChunks[Math.min(gi, subsetChunks.length - 1)] ?? [{ first: 0, count: idx.length, mat: 0 }];
   const nor = computeNormals(pos, idx), meshes: Mesh[] = [];
   for (const s of subsets) {
-    if (s.first > idx.length || s.count > idx.length) continue; // запись не прошла проверку диапазона
+    if (s.first > idx.length || s.count > idx.length) continue; // the record failed the range check
     const list = idx.subarray(s.first, Math.min(idx.length, s.first + s.count));
     if (list.length < 3) continue;
     meshes.push({ name: `subset (mat ${s.mat})`, texture: '', matId: s.mat, shader: '', vertexCount: nv, pos, nor, uv, bone: new Float32Array(nv * 4), weight: new Float32Array(nv * 4),
       indices: makeIndices(nv, list), skinned: false });
   }
   if (!meshes.length) throw new Error('В CGF нет треугольников');
-  // имя материала из чанка MtlName: самая длинная печатная ASCII-строка
+  // material name from the MtlName chunk: the longest printable ASCII string
   let mtlName = '';
   const mc = chunks.find((c) => c.type === T.mtlname);
   if (mc) {

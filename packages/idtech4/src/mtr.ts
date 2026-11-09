@@ -1,4 +1,4 @@
-// Материалы Doom 3 / Quake 4 (.mtr/.mat): имя материала -> diffusemap. Упрощённый сканер токенов.
+// Doom 3 / Quake 4 materials (.mtr/.mat): material name -> diffusemap. A simplified token scanner.
 export function parseMtr(text: string, map: Map<string, string> = new Map()): Map<string, string> {
   const clean = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
   const re = /"([^"]*)"|\{|\}|[^\s{}"]+/g;
@@ -13,7 +13,7 @@ export function parseMtr(text: string, map: Map<string, string> = new Map()): Ma
       diffuseStage = depth > 1 ? false : diffuseStage;
     } else if (t === '}') {
       depth--;
-      if (depth === 0 && cur) { const p = cur.diffuse || cur.editor || cur.anyMap; /* эффекты (blend add/filter) — первая карта стадии */ if (p && name && !map.has(name)) map.set(name, p); cur = null; }
+      if (depth === 0 && cur) { const p = cur.diffuse || cur.editor || cur.anyMap; /* effects (blend add/filter): the first map of the stage */ if (p && name && !map.has(name)) map.set(name, p); cur = null; }
       diffuseStage = false;
     } else if (depth === 0) { if (l !== 'table' && l !== 'material' && l !== 'skin' && l !== 'particle') last = t; }
     else if (cur) {

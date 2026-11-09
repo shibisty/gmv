@@ -1,7 +1,7 @@
-// Архивы Enfusion (Arma Reforger, DayZ 1.x): IFF «FORM» (размер big-endian) + «PAC1», чанки HEAD (28 байт), DATA (данные
-// файлов), FILE — дерево: запись {u8 тип (0 папка, 1 файл), u8 длина имени, имя}; у папки u32 число детей, у файла
-// {u32 смещение в .pak, u32 размер в архиве, u32 исходный размер, u32, u16, u8 сжатие (1 — zlib), u8 уровень, u32 время}.
-// Читаются только заголовок и дерево (у 2-гигабайтных .pak дерево — в конце файла).
+// Enfusion archives (Arma Reforger, DayZ 1.x): IFF "FORM" (big-endian size) + "PAC1", chunks HEAD (28 bytes), DATA (file
+// data), FILE = the tree: record {u8 type (0 folder, 1 file), u8 name length, name}; a folder has u32 child count, a file
+// {u32 offset in .pak, u32 size in the archive, u32 original size, u32, u16, u8 compression (1 = zlib), u8 level, u32 time}.
+// Only the header and the tree are read (in 2 GB .pak files the tree is at the end of the file).
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
@@ -11,12 +11,12 @@ export interface PakEntry extends ArchiveEntry { off: number; csize: number; usi
 const tag = (u: Uint8Array, p: number) => String.fromCharCode(u[p]!, u[p + 1]!, u[p + 2]!, u[p + 3]!);
 const be32 = (u: Uint8Array, p: number) => ((u[p]! << 24) | (u[p + 1]! << 16) | (u[p + 2]! << 8) | u[p + 3]!) >>> 0;
 
-/** Путь ресурса Enfusion → ключ записи: без «{GUID}», прямые косые, нижний регистр. */
+/** Enfusion resource path → entry key: without "{GUID}", forward slashes, lower case. */
 export const enfusionPath = (ref: string): string => ref.replace(/^\{[0-9A-Fa-f]{16}\}/, '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
 
 export const isEnfusionPak = (h: Uint8Array): boolean => h.length >= 12 && tag(h, 0) === 'FORM' && tag(h, 8) === 'PAC1';
 
-/** Дерево FILE → записи (пути как в игре, в нижнем регистре для поиска). */
+/** FILE tree → entries (paths as in the game, lower-cased for lookup). */
 export function parsePakTree(b: Uint8Array, file: BlobFile): PakEntry[] {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), out: PakEntry[] = [], dec = new TextDecoder();
   let p = 0;
@@ -45,15 +45,15 @@ export async function readPakEntry(e: PakEntry): Promise<Uint8Array> {
   return u.length === e.usize ? u : u.subarray(0, e.usize);
 }
 
-/** Начало записи (n байт) — без чтения целиком, если запись не сжата; сжатая читается полностью. */
+/** Start of an entry (n bytes) without reading it whole, if the entry is uncompressed; a compressed one is read fully. */
 export async function readPakHead(e: PakEntry, n: number): Promise<Uint8Array> {
   if (e.zlib || e.csize <= n) return readPakEntry(e);
   return readRange(e.file, e.off, e.off + n);
 }
 
 /**
- * Начало ресурса по пути: сначала first байт, по ним need() говорит, сколько нужно всего (null — весь файл).
- * Сжатые записи и ресурсы не из .pak читаются целиком через fallback.
+ * Start of a resource by path: first `first` bytes, from which need() tells how many are needed in total (null = the whole file).
+ * Compressed entries and resources outside .pak are read whole via fallback.
  */
 export async function readPakPrefix(archives: readonly Archive[], path: string, first: number, need: (head: Uint8Array) => number | null, fallback: () => Promise<Uint8Array | null>): Promise<Uint8Array | null> {
   const key = enfusionPath(path);
@@ -84,7 +84,7 @@ export async function openEnfusionPak(file: BlobFile): Promise<Archive> {
   return createArchive<PakEntry>({
     name: file.name, kind: 'enfusion-pak', version: 1, entries,
     read: readPakEntry,
-    // ссылки ресурсов: «{GUID}Assets/…» — без GUID, без учёта регистра
+    // resource references "{GUID}Assets/…": without the GUID, case-insensitive
     lookup: (path) => byPath.get(enfusionPath(path)) ?? null,
   });
 }

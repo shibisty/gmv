@@ -1,4 +1,4 @@
-// Source 2 (Dota 2, CS2, Half-Life: Alyx): пока только мост — модели, выгруженные в glTF/GLB, читает формат assimp (@gmvjs/assimp).
+// Source 2 (Dota 2, CS2, Half-Life: Alyx): a bridge only for now; models exported to glTF/GLB are read by the assimp format (@gmvjs/assimp).
 import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 

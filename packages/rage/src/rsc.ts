@@ -1,10 +1,10 @@
-// Ресурсы RAGE (GTA V, RDR2-PC не поддерживается): заголовок RSC7 + raw deflate.
-// После распаковки — системный сегмент, затем графический. Указатели: 0x5xxxxxxx — системный, 0x6xxxxxxx — графический.
+// RAGE resources (GTA V; RDR2-PC is not supported): RSC7 header + raw deflate.
+// After decompression: the system segment, then the graphics segment. Pointers: 0x5xxxxxxx = system, 0x6xxxxxxx = graphics.
 import { inflateRaw } from '@gmvjs/core/codecs/zlib';
 
 export const RSC7 = 0x37435352;
 
-/** Размер сегмента по флагам (как в заголовке RPF/RSC7). */
+/** Segment size from flags (as in the RPF/RSC7 header). */
 export function sizeFromFlags(f: number): number {
   const s = ((f >>> 27) & 1) + (((f >>> 26) & 1) << 1) + (((f >>> 25) & 1) << 2) + (((f >>> 24) & 1) << 3) +
     (((f >>> 17) & 0x7f) << 4) + (((f >>> 11) & 0x3f) << 5) + (((f >>> 7) & 0xf) << 6) + (((f >>> 5) & 3) << 7) + (((f >>> 4) & 1) << 8);
@@ -16,7 +16,7 @@ export class Resource {
   constructor(readonly u8: Uint8Array, readonly version: number, readonly sysSize: number) {
     this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   }
-  /** Указатель (u64) по смещению -> смещение в данных; 0 — null. */
+  /** Pointer (u64) at an offset -> offset in the data; 0 = null. */
   ptr(at: number): number {
     const lo = this.dv.getUint32(at, true);
     if (!lo) return 0;
@@ -36,7 +36,7 @@ export class Resource {
     for (let i = at; i < (e < 0 ? this.u8.length : e); i++) s += String.fromCharCode(this.u8[i]!);
     return s;
   }
-  /** Список указателей «pointer, count u16, capacity u16» по смещению. */
+  /** A "pointer, count u16, capacity u16" pointer list at an offset. */
   ptrList(at: number): number[] {
     const p = this.ptr(at), n = this.u16(at + 8), out: number[] = [];
     for (let i = 0; i < n && p; i++) out.push(this.ptr(p + i * 8));
@@ -57,7 +57,7 @@ export async function openResource(buf: ArrayBuffer): Promise<Resource> {
   return new Resource(data, version, sys);
 }
 
-/** Хэш Jenkins one-at-a-time (joaat), как в RAGE: имена в нижнем регистре. */
+/** Jenkins one-at-a-time hash (joaat) as in RAGE: names in lower case. */
 export function joaat(s: string): number {
   let h = 0;
   for (const ch of s.toLowerCase()) {

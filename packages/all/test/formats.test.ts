@@ -24,7 +24,7 @@ import {
 } from '@gmvjs/test-utils/fixtures';
 
 const enc = (s: string) => new TextEncoder().encode(s);
-/** Позиция вершины после скининга текущей позой. */
+/** Vertex position after skinning with the current pose. */
 function skinned(m: Model, mesh: number, v: number): number[] {
   const me = m.meshes[mesh]!, sk = m.skeleton!, x = me.pos[v * 3]!, y = me.pos[v * 3 + 1]!, z = me.pos[v * 3 + 2]!, o = [0, 0, 0];
   for (let k = 0; k < 4; k++) {
@@ -57,7 +57,7 @@ describe('id Tech', () => {
     expect(m.motions).toHaveLength(1);
     const mo = m.motions[0] as VertexMotion;
     expect([mo.kind, mo.name, mo.count]).toEqual(['vertex', 'stand', 2]);
-    m.animate!(mo, 0.05, false); // половина между кадрами при 10 fps
+    m.animate!(mo, 0.05, false); // halfway between frames at 10 fps
     expect(m.meshes[0]!.pos[0]).toBeCloseTo(5);
   });
   it('MD3', () => {
@@ -118,7 +118,7 @@ describe('X-Ray OGF', () => {
     const m = await loadOgf(vfile(makeOgf(true), 'stalker.ogf'));
     expect(m.skeleton!.n).toBe(1);
     m.skeleton!.pose(m.motions[0]!, 0, true);
-    expect(skinned(m, 0, 1)).toEqual([1, 0.5, 0]); // кость сдвинута на 0.5 по Y
+    expect(skinned(m, 0, 1)).toEqual([1, 0.5, 0]); // bone moved by 0.5 along Y
   });
   it('неверная версия', () => {
     const buf = new Uint8Array(makeOgf(false));
@@ -136,7 +136,7 @@ describe('Unreal ActorX', () => {
     expect(skinned(m, 0, 2)).toEqual([0, 0, 1]);
     const [walk] = await m.loadMotions!(vfile(makePsa(), 'anims.psa'));
     expect([walk!.name, walk!.frames]).toEqual(['walk', 2]);
-    m.skeleton!.pose(walk!, 0.1, false); // второй кадр при 10 fps
+    m.skeleton!.pose(walk!, 0.1, false); // second frame at 10 fps
     expect(skinned(m, 0, 2)).toEqual([2, 0, 1]);
   });
 });
@@ -150,7 +150,7 @@ describe('Cast', () => {
     const [fire] = await m.loadMotions!(vfile(makeCastAnim(), 'fire.cast'));
     expect([fire!.name, fire!.frames]).toEqual(['fire', 10]);
     m.skeleton!.pose(fire!, 9 / 30, false);
-    expect(skinned(m, 0, 2)).toEqual([3, 1, 0]); // j_bolt сдвинута по X на 3 (ty/tz — из позы покоя)
+    expect(skinned(m, 0, 2)).toEqual([3, 1, 0]); // j_bolt moved along X by 3 (ty/tz come from the rest pose)
   });
   it('файл анимации вместо модели -> MotionOnlyError', () => {
     expect(() => convertCast(parseCast(makeCastAnim()))).toThrow(MotionOnlyError);
@@ -197,7 +197,7 @@ describe('EA', () => {
     valid(m);
     expect(m.meshes[0]!.name).toBe(':HB (tex 0)');
     expect(m.meshes[0]!.texture).toBe('car00');
-    expect(m.bounds.max).toEqual([2, 0, 4]); // длинная ось -> Z, короткая -> Y
+    expect(m.bounds.max).toEqual([2, 0, 4]); // long axis -> Z, short -> Y
   });
 });
 

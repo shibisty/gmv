@@ -1,4 +1,4 @@
-// The Elder Scrolls V: Skyrim (LE) — подпуть `@gmvjs/creation1/skyrim`: пресет игры и движок только с ней.
+// The Elder Scrolls V: Skyrim (LE) — subpath `@gmvjs/creation1/skyrim`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { creation1Engine } from '../index';
 

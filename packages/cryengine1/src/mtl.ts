@@ -1,4 +1,4 @@
-// Материал CryEngine (.mtl, XML): текстура Diffuse для каждого подматериала (индекс = MatID подмеша).
+// CryEngine material (.mtl, XML): the Diffuse texture of every submaterial (index = submesh MatID).
 import { decodeText, normPath } from '@gmvjs/core/binary';
 import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
 import type { Mesh, Model } from '@gmvjs/core/types';
@@ -24,7 +24,7 @@ export function parseCryMtl(xml: string): string[] {
   return [diffuseOf(xml)];
 }
 
-/** .mtl CryEngine (XML): подматериал (MatID) -> Diffuse. Общий для CryEngine 1 и 3 (@gmvjs/cryengine3). */
+/** CryEngine .mtl (XML): submaterial (MatID) -> Diffuse. Shared by CryEngine 1 and 3 (@gmvjs/cryengine3). */
 export async function resolveCryMtl(mesh: Mesh, model: Model, lib: TextureLibrary): Promise<TextureSource | null> {
   if (mesh.matId === undefined) return null;
   const cands: string[] = [], mtlName = model.meta?.mtlName as string | undefined, src = model.meta?.sourcePath as string | undefined;

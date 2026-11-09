@@ -70,7 +70,7 @@ describe('Vostok: скелет и анимации', () => {
     const bind = parseBindPose(makeBindPose([{ name: 'arm', pos: [0, 1, 0] }, { name: 'hand', pos: [0, 1.5, 0] }]));
     const nodes = skeletonNodes(bones, bind);
     expect(Array.from(nodes[2]!.local).slice(12, 15)).toEqual([0, 0.5, 0]);
-    // кость hand едет по X от 0 до 0.3 за 3 кадра
+    // bone hand moves along X from 0 to 0.3 over 3 frames
     const ch = [...Array(9)].map((_, i) => (i === 0 ? { knots: [0, 0, 0, 0, 3], values: [0, 0.1, 0.2, 0.3] } : constant(i >= 6 ? 1 : 0, 3)));
     const m = buildMotion('move', makeBSpline(ch), ['hand'], bones);
     expect([m.frames, m.duration]).toEqual([4, 0.1]);
@@ -116,7 +116,7 @@ describe('Vostok: комплекты персонажей и уровни', () =
     const m = (await s.loadModel([a.fileOf(a.lookup('projects/test_level/day.vlevel')!)]))!;
     expect(m.info.join('\n')).toMatch(/Объектов: 4, показано 3 \(моделей 2, треугольников 6\)[\s\S]*Модели не найдены: 1 \(props\/missing\)/);
     expect(m.instances?.placements.map((p) => p.name)).toEqual(['box', 'box', 'terrain']);
-    // второй ящик: масштаб 2 и поворот вокруг Y на −90° (углы как у костей: R = Rz(−z)·Ry(−y)·Rx(−x)) — (1,0,0) -> (0,0,2)
+    // the second box: scale 2 and a −90° rotation about Y (angles as for bones: R = Rz(−z)·Ry(−y)·Rx(−x)): (1,0,0) -> (0,0,2)
     const p = m.meshes[0]!.pos, at = (v: number) => Array.from(p.subarray(v * 3, v * 3 + 3)).map((x) => +x.toFixed(3) + 0);
     expect(at(4 + 1)).toEqual([0, 0, 7]);
   });
@@ -146,9 +146,9 @@ describe('Vostok: комплекты персонажей и уровни', () =
       model_def: [{ name: 'flora/a', probability: 0, scale: 2 }, { name: 'flora/b', probability: 1, scale: 0.5 }] }] }] as never);
     expect(layer!.models.map((m) => m.name)).toEqual(['flora/a', 'flora/b']);
     const list = vegInstances(layer!, veg.pos, veg.nor);
-    expect(list.map((x) => x.model)).toEqual([1, 1, 1]); // вероятность 0 — модель не ставится
+    expect(list.map((x) => x.model)).toEqual([1, 1, 1]); // probability 0: the model is not placed
     const M = list[1]!.M;
-    // масштаб 0.5, ось Y модели — по нормали (1,0,0), перенос — позиция
+    // scale 0.5, the model Y axis along the normal (1,0,0), translation = position
     expect([M[4], M[5], M[6]].map((v) => +v!.toFixed(4) + 0)).toEqual([0.5, 0, 0]);
     expect([M[12], M[13], M[14]]).toEqual([4, 5, 6]);
     expect(vegInstances(layer!, veg.pos, veg.nor).map((x) => Array.from(x.M))).toEqual(list.map((x) => Array.from(x.M)));

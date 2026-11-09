@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/hpl2",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "gmv: HPL Engine 2 (Amnesia)",
   "keywords": [
     "gmv",
@@ -49,8 +49,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/assimp": "^0.1.0",
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/assimp": "^0.1.1",
+    "@gmvjs/core": "^0.1.1"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

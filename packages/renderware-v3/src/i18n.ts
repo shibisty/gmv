@@ -1,4 +1,4 @@
-// Английские тексты движка renderware-v3 (русские — в самих плагинах).
+// English texts of the renderware-v3 engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

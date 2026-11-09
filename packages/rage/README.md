@@ -1,18 +1,20 @@
 # @gmvjs/rage — RAGE (GTA V)
 
-RAGE (GTA V, моды): `.ydr`, `.ydd`, `.yft`, словари `.ytd` (DXT, BC4/5, BC7), пешеходы из компонентов.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+RAGE (GTA V, mods): `.ydr`, `.ydd`, `.yft`, `.ytd` dictionaries (DXT, BC4/5, BC7), pedestrians assembled from components.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/rage
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { rageEngine } from '@gmvjs/rage';
 const session = new ViewerSession(createRegistry([rageEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,30 +32,34 @@ import gta5 from '@gmvjs/rage/gta5';
 const session = new ViewerSession(createRegistry([gta5.engine]), gta5.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/rage/gta5` | `gta5` | GTA V (моды: ydr/ydd/yft/ytd) | 🟡 бета | — |
+| `@gmvjs/rage/gta5` | `gta5` | GTA V (mods: ydr/ydd/yft/ytd) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `rage-ydr` | GTA V drawable (.ydr) | `.ydr` | 🟡 бета |
-| `rage-ydd` | GTA V словарь drawable (.ydd: одежда, части персонажа) | `.ydd` | 🟡 бета |
-| `rage-yft` | GTA V фрагмент (.yft: машины, персонажи) | `.yft` | 🟡 бета |
+| `rage-ydr` | GTA V drawable (.ydr) | `.ydr` | 🟡 beta |
+| `rage-ydd` | GTA V drawable dictionary (.ydd: clothing, character parts) | `.ydd` | 🟡 beta |
+| `rage-yft` | GTA V fragment (.yft: vehicles, characters) | `.yft` | 🟡 beta |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Архивы RPF (AES; ключи — от пользователя)
-- Машины из частей `.yft`
+- RPF archives (AES; keys must come from the user)
+- Vehicles assembled from `.yft` parts
 - GTA IV, RDR
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

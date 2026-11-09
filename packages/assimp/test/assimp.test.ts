@@ -1,4 +1,4 @@
-// Мост assimp на настоящем assimpjs (WASM в Node): проверка имён полей 'assjson' и конвертации сцены.
+// The assimp bridge on real assimpjs (WASM in Node): checks 'assjson' field names and scene conversion.
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { configureAssimp, type AssimpJs } from '../src/index';
@@ -8,7 +8,7 @@ import { vfile } from '@gmvjs/test-utils/bin';
 const require = createRequire(import.meta.url);
 const enc = (s: string) => new TextEncoder().encode(s);
 
-/** glTF: треугольник со скином на 2 костях и анимация сдвига кости b1 по X (0 -> 2 за 1 с). */
+/** glTF: a triangle skinned to 2 bones and an animation moving bone b1 along X (0 -> 2 over 1 s). */
 function skinnedGltf(): string {
   const buf = new ArrayBuffer(264), dv = new DataView(buf);
   const f = (o: number, ...v: number[]) => v.forEach((x, i) => dv.setFloat32(o + i * 4, x, true));
@@ -66,7 +66,7 @@ describe('assimp (настоящий assimpjs)', () => {
     expect(m.meshes[0]!.texture).toBe('textures/red.png');
     expect(m.meshes[0]!.material).toBe('red');
     expect(m.meshes[0]!.indices.length).toBe(6);
-    expect(m.meshes[0]!.uv[3]).toBeCloseTo(1); // v перевёрнута: 1 - 0
+    expect(m.meshes[0]!.uv[3]).toBeCloseTo(1); // v is flipped: 1 - 0
   });
 
   it('glTF: скин, кости и анимация (каналы, ключи, ticks per second)', async () => {

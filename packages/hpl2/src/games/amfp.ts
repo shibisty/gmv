@@ -1,4 +1,4 @@
-// Amnesia: A Machine for Pigs (HPL2) — подпуть `@gmvjs/hpl2/amfp`: пресет игры и движок только с ней.
+// Amnesia: A Machine for Pigs (HPL2) — subpath `@gmvjs/hpl2/amfp`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { hpl2Engine } from '../index';
 

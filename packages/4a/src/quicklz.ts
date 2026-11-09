@@ -1,15 +1,15 @@
-// QuickLZ 1.5 (уровень 3), распаковка. 4A Engine (Metro 2033) сжимает им файлы архивов .vfs.
-// Блок: байт флагов (бит 0 — сжато, бит 1 — длинный заголовок 9 байт, биты 2–3 — уровень), размер блока с заголовком,
-// размер данных; затем 32-битные «слова управления» (бит = совпадение, старший бит — граница слова) и данные.
+// QuickLZ 1.5 (level 3), decompression. 4A Engine (Metro 2033) compresses .vfs archive files with it.
+// Block: flags byte (bit 0 = compressed, bit 1 = long 9-byte header, bits 2–3 = level), block size including header,
+// data size; then 32-bit "control words" (bit = match, the top bit marks the word boundary) and data.
 const BITLUT = [4, 0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0];
 
-/** Размеры блока по заголовку: [длина заголовка, размер блока с заголовком, размер данных]. */
+/** Block sizes from the header: [header length, block size with header, data size]. */
 export function quicklzHeader(src: Uint8Array, p = 0): [number, number, number] {
   const f = src[p]!, long = (f & 2) !== 0, rd = (o: number) => (long ? (src[o]! | (src[o + 1]! << 8) | (src[o + 2]! << 16) | (src[o + 3]! << 24)) >>> 0 : src[o]!);
   return long ? [9, rd(p + 1), rd(p + 5)] : [3, rd(p + 1), rd(p + 2)];
 }
 
-/** Распаковать один блок QuickLZ, начиная с p, в out с позиции op. Возвращает число записанных байт. */
+/** Decompress one QuickLZ block starting at p into out at position op. Returns the number of bytes written. */
 export function quicklzBlock(src: Uint8Array, p: number, out: Uint8Array, op: number): number {
   const f = src[p]!, [hl, csize, dsize] = quicklzHeader(src, p);
   if (op + dsize > out.length) throw new Error('QuickLZ: выход за границы буфера');
@@ -50,7 +50,7 @@ export function quicklzBlock(src: Uint8Array, p: number, out: Uint8Array, op: nu
   }
 }
 
-/** Распаковать цепочку блоков QuickLZ до размера size. */
+/** Decompress a chain of QuickLZ blocks up to size bytes. */
 export function quicklzDecompress(src: Uint8Array, size: number): Uint8Array {
   const out = new Uint8Array(size);
   let p = 0, op = 0;

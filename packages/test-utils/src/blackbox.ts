@@ -1,5 +1,5 @@
-// Синтетические файлы Black Box (NFS World): чанки, блоки сжатия, JDLZ, кодировщик EA HUFF (коды по 2 бита),
-// GEOMETRY.bin машины с одним объектом и пакет текстур TPK со сжатой записью.
+// Synthetic Black Box files (NFS World): chunks, compression blocks, JDLZ, an EA HUFF encoder (2-bit codes),
+// a car GEOMETRY.bin with one object and a TPK texture pack with a compressed record.
 
 export class B {
   b: number[] = [];
@@ -17,13 +17,13 @@ export class B {
 export const chunk = (id: number, body: Uint8Array): Uint8Array => new B().u32(id).u32(body.length).bytes(body).u;
 export const cat = (...parts: Uint8Array[]): Uint8Array => { const w = new B(); for (const p of parts) w.bytes(p); return w.u; };
 
-/** JDLZ: «abc» литералами, затем короткая ссылка (расстояние 3, длина 6) → «abcabcabc». */
+/** JDLZ: "abc" as literals, then a short reference (distance 3, length 6) → "abcabcabc". */
 export function jdlzSample(): Uint8Array {
   const body = [0x08, 0x01, 0x61, 0x62, 0x63, 0x02, 0x03];
   return new B().str('JDLZ').u8(2).u8(0x10).u16(0).u32(9).u32(16 + body.length).bytes(body).u;
 }
 
-/** EA HUFF 0x30FB: до 4 символов, все коды длины 2; clue — символ-побег (повтор / конец). */
+/** EA HUFF 0x30FB: up to 4 symbols, all codes of length 2; clue is the escape symbol (repeat / end). */
 export function huffEncode(data: Uint8Array, clue: number): Uint8Array {
   const bits: number[] = [];
   const put = (v: number, n: number) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
@@ -34,13 +34,13 @@ export function huffEncode(data: Uint8Array, clue: number): Uint8Array {
     bits.push(1); put(v - (1 << n) + 4, n);
   };
   const set = new Set([...data, clue]);
-  for (let f = 0; set.size < 4; f++) set.add(f); // недостающие символы — заполнители
+  for (let f = 0; set.size < 4; f++) set.add(f); // missing symbols are placeholders
   const syms = [...set].sort((a, b) => a - b);
   if (syms.length !== 4) throw new Error('кодировщик теста: не больше 4 символов (с clue)');
   put(0x30fb, 16); put(data.length, 24); put(clue, 8);
-  num(0); num(4); // длина 1 — 0 кодов, длина 2 — 4 кода: дерево полное
+  num(0); num(4); // length 1: 0 codes, length 2: 4 codes; the tree is complete
   let last = -1;
-  for (const s of syms) { num(s - last - 1); last = s; } // «прыжок» по ещё не занятым байтам
+  for (const s of syms) { num(s - last - 1); last = s; } // a "jump" over the bytes not yet taken
   const code = (s: number) => put(syms.indexOf(s), 2);
   for (let i = 0; i < data.length;) {
     let run = 1; while (i + run < data.length && data[i + run] === data[i]) run++;
@@ -54,7 +54,7 @@ export function huffEncode(data: Uint8Array, clue: number): Uint8Array {
   return out;
 }
 
-/** Блок сжатия 0x55441122: тело (JDLZ / «HUFF» + 16 байт заголовка / как есть) пишется в вывод со смещения outOff. */
+/** Compression block 0x55441122: the body (JDLZ / "HUFF" + 16-byte header / as is) is written to the output at outOff. */
 export function block(body: Uint8Array, usize: number, outOff: number): Uint8Array {
   return new B().u32(0x55441122).u32(usize).u32(24 + body.length).u32(outOff).u32(0).u32(0).bytes(body).u;
 }
@@ -63,7 +63,7 @@ export const huffBlock = (data: Uint8Array, clue: number, outOff: number): Uint8
   return block(new B().str('HUFF').u8(1).u8(0x10).u16(0).u32(data.length).u32(h.length + 16).bytes(h).u, data.length, outOff);
 };
 
-/** Вершина 32 байта: позиция s16/4096, UV s16/4096, цвет, нормаль s16/32767, касательная. */
+/** 32-byte vertex: position s16/4096, UV s16/4096, color, normal s16/32767, tangent. */
 export function vertex(w: B, p: [number, number, number], uv: [number, number], n: [number, number, number]): void {
   w.i16(Math.round(p[0] * 4096)).i16(Math.round(p[1] * 4096)).i16(Math.round(p[2] * 4096)).i16(4096);
   w.i16(Math.round(uv[0] * 4096)).i16(Math.round(uv[1] * 4096));
@@ -74,7 +74,7 @@ export function vertex(w: B, p: [number, number, number], uv: [number, number], 
 
 const pad11 = (n: number) => new B().pad(n, 0x11).u;
 
-/** Объект 0x80134010: имя, единичная матрица, один подмеш (текстура tex) из треугольника. */
+/** Object 0x80134010: name, identity matrix, one submesh (texture tex) of a triangle. */
 export function nfsObject(name: string, tex: number): Uint8Array {
   const hdr = new B().pad(64);
   for (let k = 0; k < 16; k++) hdr.f32(k % 5 === 0 ? 1 : 0);
@@ -92,9 +92,9 @@ export function nfsObject(name: string, tex: number): Uint8Array {
   return chunk(0x80134010, cat(chunk(0x134011, hdr.u), chunk(0x134012, new B().u32(tex).u32(0).u), mesh));
 }
 
-/** GEOMETRY.bin: таблица объектов, затем объекты — первый в блоке JDLZ-обёртке «как есть», второй без блоков. */
+/** GEOMETRY.bin: an object table, then the objects; the first in a JDLZ block wrapper "as is", the second without blocks. */
 export function nfsGeometry(objs: Array<{ hash: number; data: Uint8Array; packed?: boolean }>): Uint8Array {
-  const head = 24 + objs.length * 36; // 0x80134000{0x80134001{0x134004{таблица}}}
+  const head = 24 + objs.length * 36; // 0x80134000{0x80134001{0x134004{table}}}
   let off = head;
   const bodies = objs.map((o) => (o.packed ? cat(block(o.data.subarray(0, 40), o.data.length, 0), block(o.data.subarray(40), o.data.length, 40)) : o.data));
   const table = new B();
@@ -103,7 +103,7 @@ export function nfsGeometry(objs: Array<{ hash: number; data: Uint8Array; packed
   return cat(top, ...bodies);
 }
 
-/** TPK со сжатой записью: пиксели (HUFF или как есть) + TextureInfo 212 байт (хеш, размеры, имя, FourCC). */
+/** TPK with a compressed record: pixels (HUFF or as is) + a 212-byte TextureInfo (hash, dimensions, name, FourCC). */
 export function nfsTpk(hash: number, name: string, w: number, h: number, fourcc: string, pixels: Uint8Array, huff = false): Uint8Array {
   const info = new B().pad(12).u32(hash).pad(8).u32(pixels.length).u32(0).u32(w).u32(h);
   info.pad(144 - info.b.length).u8(name.length + 1).str(name).u8(0);
@@ -112,7 +112,7 @@ export function nfsTpk(hash: number, name: string, w: number, h: number, fourcc:
   const entries = new B(), head = (body: Uint8Array) => chunk(0xb3310000, cat(chunk(0x33310001, new B().u32(9).str('CARTEMPLATETEXTURES_TEST').pad(124 - 28).u), chunk(0x33310002, new B().u32(hash).u32(0).u), body));
   const placeholder = chunk(0x33310003, new B().pad(36).u);
   const blocks = cat(huff ? huffBlock(pixels, 0x7f, 0) : block(pixels, pixels.length, 0), block(info.u, info.u.length, pixels.length));
-  const dataStart = 8 + head(placeholder).length + 8 + 8; // TPK, заголовок, 0xB3320000, 0x33320002 — смещения в файле
+  const dataStart = 8 + head(placeholder).length + 8 + 8; // TPK, header, 0xB3320000, 0x33320002: offsets in the file
   entries.u32(hash).u32(dataStart).u32(blocks.length).u32(us).u32(212).u32(0x600).pad(12);
   return chunk(0xb3300000, cat(head(chunk(0x33310003, entries.u)), chunk(0xb3320000, chunk(0x33320002, blocks))));
 }

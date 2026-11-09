@@ -1,5 +1,5 @@
-// Выгрузка в Wavefront OBJ + MTL (Blender, 3ds Max, любой 3D-редактор): геометрия в bind-позе, Y вверх, правосторонняя система;
-// текстуры — DDS рядом (исходный DDS копируется, остальное — без сжатия). Скрытые меши и экземпляры не выгружаются.
+// Export to Wavefront OBJ + MTL (Blender, 3ds Max, any 3D editor): geometry in the bind pose, Y up, right-handed;
+// textures as DDS alongside (a source DDS is copied, the rest is written uncompressed). Hidden meshes and instances are not exported.
 import type { ExportContext, ExportResult, ExportValues } from '../plugin';
 import { visibleIndices } from '../scene';
 import type { Model } from '../types';
@@ -17,7 +17,7 @@ export async function exportObj(model: Model, v: ExportValues, ctx: ExportContex
     if (ctx.hidden.has(i)) continue;
     const m = model.meshes[i]!, idx = visibleIndices(model, i);
     if (idx.length < 3) continue;
-    // материал на текстуру
+    // one material per texture
     const key = m.texture || `mesh_${i}`;
     let mat = texOf.get(key);
     if (!mat) {
@@ -54,7 +54,7 @@ export async function exportObj(model: Model, v: ExportValues, ctx: ExportContex
       lines.push(`vn ${(a / l).toFixed(4)} ${(b / l).toFixed(4)} ${(c / l).toFixed(4)}`);
     }
     for (let t = 0; t + 2 < idx.length; t += 3) {
-      // отражённая (левая) система — обход разворачивается
+      // mirrored (left-handed) system: winding is reversed
       const p = [idx[t]!, model.flipZ ? idx[t + 2]! : idx[t + 1]!, model.flipZ ? idx[t + 1]! : idx[t + 2]!].map((q) => q + base);
       lines.push(`f ${p.map((q) => `${q}/${q}/${q}`).join(' ')}`);
     }

@@ -82,7 +82,7 @@ describe('ViewerSession', () => {
   it('ошибка загрузки сохраняет lastFailure для диагностики', async () => {
     const { s, log } = newSession('quake2');
     const bad = new Uint8Array(makeMd2());
-    new DataView(bad.buffer).setInt32(4, 7, true); // версия 7 вместо 8 — сигнатура совпадает, загрузчик отказывает
+    new DataView(bad.buffer).setInt32(4, 7, true); // version 7 instead of 8: the signature matches, the loader refuses
     await s.loadModel([file(bad, 'broken.md2')]);
     expect(log.at(-1)).toMatch(/^!Ошибка: Не MD2/);
     expect(s.lastFailure?.format).toBe('idtech-md2');

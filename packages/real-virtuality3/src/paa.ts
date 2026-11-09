@@ -1,5 +1,5 @@
-// PAA/PAC (текстуры Arma/DayZ/OFP): тип u16, теги «GGAT», палитра, мипмапы (u16 w, u16 h, u24 размер).
-// DXT1–5: бит 0x8000 ширины — данные сжаты LZO. ARGB4444/1555/8888, AI88: LZSS, если размер меньше ожидаемого.
+// PAA/PAC (Arma/DayZ/OFP textures): u16 type, "GGAT" tags, palette, mipmaps (u16 w, u16 h, u24 size).
+// DXT1–5: bit 0x8000 of the width means LZO-compressed data. ARGB4444/1555/8888, AI88: LZSS if the size is smaller than expected.
 import { decodeDXT, type DxtKind } from '@gmvjs/core/images/dds';
 import { lzo1xDecompress } from '@gmvjs/codecs';
 import type { DecodedImage } from '@gmvjs/core/types';
@@ -22,7 +22,7 @@ export function paaInfo(u8: Uint8Array): PaaInfo {
     if (tag === 'CGVA' && len >= 4) avgColor = dv.getUint32(p + 12, true);
     p += 12 + len;
   }
-  p += 2 + 3 * dv.getUint16(p, true); // палитра
+  p += 2 + 3 * dv.getUint16(p, true); // palette
   const mips: PaaInfo['mips'] = [];
   while (p + 4 <= u8.length) {
     let w = dv.getUint16(p, true);
@@ -37,7 +37,7 @@ export function paaInfo(u8: Uint8Array): PaaInfo {
   return { type: t.name, mips, avgColor };
 }
 
-/** Декодировать PAA: берётся наибольший мип не крупнее maxSide (экономия памяти на 4K-текстурах). */
+/** Decode a PAA: the largest mip no bigger than maxSide is taken (saves memory on 4K textures). */
 export function decodePaa(buf: ArrayBuffer, maxSide = 2048): DecodedImage {
   const u8 = new Uint8Array(buf), info = paaInfo(u8), t = TYPES[new DataView(buf).getUint16(0, true)]!;
   const mip = info.mips.find((m) => Math.max(m.w, m.h) <= maxSide) ?? info.mips[info.mips.length - 1];
@@ -50,7 +50,7 @@ export function decodePaa(buf: ArrayBuffer, maxSide = 2048): DecodedImage {
     return { width: w, height: h, rgba: decodeDXT(new DataView(data.buffer, data.byteOffset, data.byteLength), 0, w, h, t.dxt) };
   }
   const need = w * h * t.bpp!;
-  const data = lzssDecompress(u8, mip.off, need, true).data; // несжатые форматы в PAA всегда упакованы LZSS
+  const data = lzssDecompress(u8, mip.off, need, true).data; // uncompressed formats in PAA are always LZSS-packed
   const rgba = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     let r = 0, g = 0, b = 0, a = 255;

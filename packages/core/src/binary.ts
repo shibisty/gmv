@@ -1,27 +1,27 @@
-// Мелкие помощники чтения двоичных данных.
+// Small helpers for reading binary data.
 
-/** ASCII-строка до нуля или до n байт. */
+/** ASCII string up to a zero byte or n bytes. */
 export function cstr(u8: Uint8Array, start: number, maxLen: number): string {
   let s = '';
   for (let i = 0; i < maxLen && u8[start + i]; i++) s += String.fromCharCode(u8[start + i]!);
   return s;
 }
 
-/** ASCII-строка в диапазоне [a, b) до первого нуля. */
+/** ASCII string in [a, b) up to the first zero byte. */
 export function cstrRange(u8: Uint8Array, a: number, b: number): string {
   let s = '';
   for (let i = a; i < b && u8[i]; i++) s += String.fromCharCode(u8[i]!);
   return s;
 }
 
-/** ASCII в диапазоне [a, b) без остановки на нуле. */
+/** ASCII in [a, b) without stopping at zero bytes. */
 export function ascii(u8: Uint8Array, a: number, b: number): string {
   let s = '';
   for (let i = a; i < b; i++) s += String.fromCharCode(u8[i]!);
   return s;
 }
 
-/** Четыре символа как little-endian uint32. */
+/** Four characters as a little-endian uint32. */
 export const fourCC = (s: string): number =>
   (s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24)) >>> 0;
 
@@ -33,19 +33,19 @@ export function half(x: number): number {
   return s * 2 ** (e - 15) * (1 + f / 1024);
 }
 
-/** Копия содержимого Uint8Array как отдельный ArrayBuffer. */
+/** Copy of a Uint8Array's contents as a separate ArrayBuffer. */
 export function toArrayBuffer(u8: Uint8Array): ArrayBuffer {
   return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;
 }
 
-/** Первые n байт файла (для автоопределения). */
+/** First n bytes of a file (for format detection). */
 export async function readHead(file: Blob | { arrayBuffer(): Promise<ArrayBuffer> }, n = 64): Promise<Uint8Array> {
   if (typeof Blob !== 'undefined' && file instanceof Blob) return new Uint8Array(await file.slice(0, n).arrayBuffer());
   const buf = await file.arrayBuffer();
   return new Uint8Array(buf, 0, Math.min(n, buf.byteLength));
 }
 
-/** Совпадают ли первые байты с ASCII-сигнатурой. */
+/** Whether the first bytes match an ASCII signature. */
 export function hasMagic(head: Uint8Array, magic: string, offset = 0): boolean {
   if (head.length < offset + magic.length) return false;
   for (let i = 0; i < magic.length; i++) if (head[offset + i] !== magic.charCodeAt(i)) return false;

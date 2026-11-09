@@ -1,4 +1,4 @@
-// Загрузка модели F.E.A.R. Online: .mdl -> .mesh, материалы из базы игры (Game/database/Loki.gamedb) -> текстуры .tex.
+// Loading an F.E.A.R. Online model: .mdl -> .mesh, materials from the game database (Game/database/Loki.gamedb) -> .tex textures.
 import { normPath } from '@gmvjs/core/binary';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import { MotionOnlyError, type Archive, type Mesh, type Model, type Motion, type VFile } from '@gmvjs/core/types';
@@ -11,7 +11,7 @@ import { buildModel, parseMdl, parseMesh, pickLod, type LtMdl } from './model';
 
 const dbCache = new WeakMap<Archive, Promise<GameDb | null>>();
 
-/** База игры из открытых архивов/папок: database/loki.gamedb (или самая большая .gamedb в папке database). */
+/** Game database from the open archives/folders: database/loki.gamedb (or the largest .gamedb in the database folder). */
 export async function findGameDb(archives: readonly Archive[]): Promise<GameDb | null> {
   for (const a of archives) {
     let p = dbCache.get(a);
@@ -28,7 +28,7 @@ export async function findGameDb(archives: readonly Archive[]): Promise<GameDb |
   return null;
 }
 
-/** Материалы модели по пути .mdl в базе (путь внутри папки игры может начинаться с «…/game/»). */
+/** Model materials by .mdl path in the database (a path inside the game folder may start with "…/game/"). */
 export function materialsFor(db: GameDb | null, mdlPath: string): string[] | null {
   if (!db) return null;
   const parts = normPath(mdlPath).split('/');
@@ -43,7 +43,7 @@ export async function readAny(ctx: LoadContext, path: string, main: VFile): Prom
   const p = normPath(path);
   const direct = await ctx.readPath(p);
   if (direct) return direct;
-  // папка игры: файлы лежат под «…/game/»; архив модели — рядом
+  // game folder: files live under "…/game/"; the model's archive is next to it
   const prefix = main.path ? main.path.slice(0, Math.max(0, main.path.lastIndexOf('/game/') + 6)) : '';
   if (prefix) { const r = await ctx.readPath(prefix + p); if (r) return r; }
   const sib = await ctx.sibling(p.split('/').pop()!);
@@ -53,7 +53,7 @@ export async function readAny(ctx: LoadContext, path: string, main: VFile): Prom
 export async function loadLithtechModel(main: VFile, ctx: LoadContext): Promise<Model> {
   let u: Uint8Array = new Uint8Array(await main.arrayBuffer());
   let mdlFile = main.path ?? main.name;
-  // открыт .mesh — ищем одноимённый .mdl (LOD, палитры костей)
+  // a .mesh was opened: look for the same-named .mdl (LODs, bone palettes)
   if (String.fromCharCode(u[0]!, u[1]!, u[2]!, u[3]!) === 'MESH') {
     const mp = (main.path ?? main.name).replace(/\.mesh$/i, '.mdl');
     const mu = await readAny(ctx, mp, main);
@@ -80,7 +80,7 @@ async function finish(mdl: LtMdl | null, meshU: Uint8Array, mdlPath: string, mai
   let mats = materialsFor(db, mdlPath);
   if (mats) {
     info.push(`Материалы из базы игры: ${mats.filter(Boolean).length}`);
-    // пустой слот в базе — деталь, которой у этого варианта нет (маска игрока «Mask_LOD» без маски): скрыта, включается в слоях
+    // an empty slot in the database is a part this variant does not have (the player's "Mask_LOD" without a mask): hidden, can be enabled in the layers
     const empty = model.meshes.filter((m) => (m.matId ?? 0) < mats!.length && !mats![m.matId ?? 0]);
     for (const m of empty) m.defaultHidden = true;
     if (empty.length) info.push(`Скрыты куски без материала в базе: ${[...new Set(empty.map((m) => m.name))].join(', ')}`);
@@ -93,7 +93,7 @@ async function finish(mdl: LtMdl | null, meshU: Uint8Array, mdlPath: string, mai
   return model;
 }
 
-/** Материалы .mat -> текстуры мешей (диффузная, нормали, блик); возвращает пути ненайденных .mat. */
+/** .mat materials -> mesh textures (diffuse, normals, specular); returns the paths of .mat files not found. */
 export async function applyMaterials(meshes: readonly Mesh[], pathOf: (m: Mesh) => string | undefined, main: VFile, ctx: LoadContext): Promise<string[]> {
   const cache = new Map<string, Promise<LtMaterial | null>>();
   const mat = (p: string) => {
@@ -118,7 +118,7 @@ export async function applyMaterials(meshes: readonly Mesh[], pathOf: (m: Mesh) 
   return [...missing];
 }
 
-/** Без базы: .mat из папки модели и её подпапок materials/mat, по алфавиту — если их ровно столько, сколько материалов у модели. */
+/** Without the database: .mat files from the model folder and its materials/mat subfolders, alphabetically, if there are exactly as many as the model's materials. */
 async function folderMaterials(archives: readonly Archive[], mdlPath: string, need: number): Promise<string[] | null> {
   const dir = normPath(mdlPath).replace(/[^/]*$/, '');
   for (const a of archives) {
@@ -128,7 +128,7 @@ async function folderMaterials(archives: readonly Archive[], mdlPath: string, ne
   return null;
 }
 
-/** Анимации набора (.mdl + .anim) для модели с узлами nodes. */
+/** Animations of a set (.mdl + .anim) for a model with nodes `nodes`. */
 async function motionsFrom(set: LtMdl, setPath: string, nodes: LtMdl['nodes'], own: boolean, main: VFile, ctx: LoadContext): Promise<{ list: Motion[]; bad: number } | null> {
   const ad = await readAny(ctx, setPath.replace(/\.mdl$/i, '.anim'), main);
   if (!ad || String.fromCharCode(ad[0]!, ad[1]!, ad[2]!, ad[3]!) !== 'ANIM') return null;
@@ -142,7 +142,7 @@ async function motionsFrom(set: LtMdl, setPath: string, nodes: LtMdl['nodes'], o
 }
 
 const setCache = new WeakMap<Archive, Map<string, LtMdl | null>>();
-/** Разобранный .mdl набора (кэш по архиву: общие наборы читаются при каждой загрузке модели). */
+/** A parsed set .mdl (cached per archive: shared sets would otherwise be read on every model load). */
 async function readSet(a: Archive, e: Archive['entries'][number]): Promise<LtMdl | null> {
   let m = setCache.get(a);
   if (!m) setCache.set(a, (m = new Map()));
@@ -154,13 +154,13 @@ async function readSet(a: Archive, e: Archive['entries'][number]): Promise<LtMdl
   return m.get(e.path)!;
 }
 
-/** Общие наборы анимаций персонажей ИИ (char/ai/global/male|female/anims): к модели их привязывает база игры по хешам. */
+/** Shared AI character animation sets (char/ai/global/male|female/anims): the game database links them to the model by hash. */
 const SHARED_SETS = /^char\/ai\/global\/[^/]+\/anims?\/[^/]+\.mdl$/;
 
 /**
- * Наборы анимаций к модели: .mdl без геометрии в той же папке и в подпапках anim/ и anims/ (на любой глубине:
- * у игроков — anim/1st, anim/3rd…), у персонажей — ещё общие наборы char/ai/global/…; берутся наборы, почти все узлы
- * которых есть у модели.
+ * Animation sets for a model: .mdl files without geometry in the same folder and in anim/ and anims/ subfolders (at any depth:
+ * players have anim/1st, anim/3rd…), characters also get the shared char/ai/global/… sets; sets are taken when almost all their nodes
+ * exist in the model.
  */
 async function nearbySets(mdlPath: string, mdl: LtMdl, ctx: LoadContext): Promise<Array<{ path: string; set: LtMdl }>> {
   const dir = normPath(mdlPath).replace(/[^/]*$/, ''), self = normPath(mdlPath), out: Array<{ path: string; set: LtMdl }> = [];
@@ -181,7 +181,7 @@ async function nearbySets(mdlPath: string, mdl: LtMdl, ctx: LoadContext): Promis
   return out.sort((x, y) => x.path.localeCompare(y.path));
 }
 
-/** Анимации набора без чтения .anim: данные читаются при выборе (у игроков — тысячи анимаций). */
+/** Set animations without reading .anim: data is read on selection (players have thousands of animations). */
 function lazyMotions(set: LtMdl, setPath: string, nodes: LtMdl['nodes'], main: VFile, ctx: LoadContext): Motion[] {
   const order = trackOrderFor(set.nodes, nodes).order, label = setPath.split('/').pop()!.replace(/\.mdl$/i, '');
   let ad: Promise<Uint8Array> | null = null;
@@ -196,7 +196,7 @@ function lazyMotions(set: LtMdl, setPath: string, nodes: LtMdl['nodes'], main: V
   });
 }
 
-/** Скелет из узлов .mdl, анимации из одноимённого .anim и наборов анимаций рядом. */
+/** Skeleton from .mdl nodes, animations from the same-named .anim and animation sets nearby. */
 async function addSkeleton(model: Model, mdl: LtMdl, mdlPath: string, main: VFile, ctx: LoadContext): Promise<void> {
   const sk = new NodeSkeleton(ltSkeletonNodes(mdl.nodes));
   model.skeleton = sk;

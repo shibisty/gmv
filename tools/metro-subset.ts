@@ -1,6 +1,6 @@
-// Малый набор файлов Metro 2033 для проверки в браузере: загружает уровень (или модель) из content.vfi, записывает все
-// прочитанные при этом файлы (и *_bump текстур) в новый subset.vfi + subset.vfs0 (без сжатия). Только для локальной отладки.
-//   npx tsx tools/metro-subset.ts <папка Metro 2033> <путь в архиве, напр. maps/000/level> <папка вывода> [ещё пути…]
+// A small Metro 2033 file set for checking in the browser: loads a level (or model) from content.vfi, writes every
+// file read along the way (and the *_bump textures) into a new subset.vfi + subset.vfs0 (uncompressed). For local debugging only.
+//   npx tsx tools/metro-subset.ts <Metro 2033 folder> <path in the archive, e.g. maps/000/level> <output folder> [more paths…]
 import { openAsBlob, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRegistry, ViewerSession } from '../packages/core/src/index';
@@ -13,14 +13,14 @@ await s.addArchives(await Promise.all(['content.vfi', 'content.vfs0', 'textures.
 const a = s.archives[0]!, used = new Map<string, Uint8Array>(), read0 = a.read.bind(a);
 (a as { read: typeof a.read }).read = async (e) => { const u = await read0(e); used.set(e.path, u); return u; };
 for (const t of targets) {
-  // «+путь» — просто добавить файл (например, анимацию)
+  // "+path" just adds a file (for example an animation)
   if (t.startsWith('+')) { const e = a.lookup(t.slice(1)); if (e) used.set(e.path, await read0(e)); else console.log('нет', t); continue; }
   used.set(t, await read0(a.lookup(t)!));
   const m = await s.loadModel([a.fileOf(a.lookup(t)!)]);
   console.log(t, m?.info.join(' | '));
   if (m) for (let i = 0; i < m.meshes.length; i++) { await s.resolveTexture(i); await s.resolveNormal(i); await s.resolveSurface(i); }
 }
-// полные куски текстур (1024/2048) тоже, чтобы экспорт мог собрать DDS — не нужно для просмотра
+// the full texture pieces (1024/2048) too, so the export can build a DDS; not needed for viewing
 const files = [...used].map(([p, data]) => ({ path: 'content\\' + p.replace(/\//g, '\\'), data }));
 const { vfi, vfs } = makeVfi(files);
 mkdirSync(out, { recursive: true });

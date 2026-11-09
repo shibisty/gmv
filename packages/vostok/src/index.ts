@@ -1,4 +1,4 @@
-// Vostok Engine (Survarium): архивы resources.NN.db (с обновлениями), модели-папки *.model / *.skinned_model, материалы .material.
+// Vostok Engine (Survarium): resources.NN.db archives (with updates), *.model / *.skinned_model model folders, .material materials.
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 

@@ -1,4 +1,4 @@
-// Creation Engine (Bethesda): Skyrim LE / SE — NIF 20.2.0.7 (bsver 83 / 100) + архивы BSA v104/v105. Разбор NIF, KF и BSA — из @gmvjs/gamebryo.
+// Creation Engine 1 (Bethesda): Skyrim LE / SE — NIF 20.2.0.7 (bsver 83 / 100) + BSA v104/v105 archives. NIF, KF and BSA parsing comes from @gmvjs/gamebryo.
 import { bsaVersion, isNif, nifBsver } from '@gmvjs/gamebryo';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
@@ -28,7 +28,7 @@ export const creation1Engine = defineEngine({
       title: 'Bethesda BSA (v104 Skyrim LE, v105 Skyrim SE)',
       engine: 'creation1',
       extensions: ['bsa'],
-      // v104 общая с Fallout 3/NV: если подключён и @gmvjs/gamebryo, откроет его архив (код тот же)
+      // v104 is shared with Fallout 3/NV: if @gmvjs/gamebryo is attached too, its archive opens it (same code)
       sniff: (h) => { const v = bsaVersion(h); return v === 105 ? 1 : v === 104 ? 0.5 : 0; },
       open: async (file) => (await import('@gmvjs/gamebryo/bsa')).openBsa(file),
     },

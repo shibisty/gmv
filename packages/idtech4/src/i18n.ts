@@ -1,4 +1,4 @@
-// Английские тексты движка idtech4 (русские — в самих плагинах).
+// English texts of the idtech4 engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

@@ -1,4 +1,4 @@
-// Английские тексты движка torque3d (русские — в самих плагинах).
+// English texts of the torque3d engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

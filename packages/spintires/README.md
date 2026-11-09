@@ -1,18 +1,20 @@
 # @gmvjs/spintires — Spintires / MudRunner
 
-Spintires / MudRunner / SnowRunner: кэш мешей `CombineXMesh`, текстуры `.pct`, целые машины из `classes/trucks/*.xml` с колёсами и навесным.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Spintires / MudRunner / SnowRunner: the `CombineXMesh` mesh cache, `.pct` textures, whole trucks from `classes/trucks/*.xml` with wheels and add-ons.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/spintires
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { spintiresEngine } from '@gmvjs/spintires';
 const session = new ViewerSession(createRegistry([spintiresEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,33 +32,37 @@ import snowrunner from '@gmvjs/spintires/snowrunner';
 const session = new ViewerSession(createRegistry([snowrunner.engine]), snowrunner.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/spintires/snowrunner` | `snowrunner` | SnowRunner / Expeditions | 🟡 бета | — |
-| `@gmvjs/spintires/mudrunner` | `mudrunner` | MudRunner / Spintires | 🟡 бета | — |
+| `@gmvjs/spintires/snowrunner` | `snowrunner` | SnowRunner / Expeditions | 🟡 beta | — |
+| `@gmvjs/spintires/mudrunner` | `mudrunner` | MudRunner / Spintires | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `spintires-meshcache` | MudRunner / Spintires MeshCache (CombineXMesh) | `.xmesh` | 🟡 бета |
-| `spintires-truck` | MudRunner: машина из classes/trucks/*.xml (кузов + колёса + навесное) | по пути `/(^|\/)classes\/trucks\/[^/]+\.xml$/` | 🟡 бета |
+| `spintires-meshcache` | MudRunner / Spintires MeshCache (CombineXMesh) | `.xmesh` | 🟡 beta |
+| `spintires-truck` | MudRunner: truck from classes/trucks/*.xml (body + wheels + add-ons) | by path `/(^|\/)classes\/trucks\/[^/]+\.xml$/` | 🟡 beta |
 
-## Текстуры
+## Textures
 
 - `pct` — `.pct`
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Зеркальные правые колёса
-- Варианты навесного
+- Mirrored right wheels
+- Add-on variants
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

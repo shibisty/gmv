@@ -1,20 +1,20 @@
-// Модели LithTech Jupiter EX (F.E.A.R. Online): .mdl (MODL v42 — узлы, анимации, сокеты, куски и LOD) + .mesh (геометрия).
-// Разобрано по файлам игры, без внешних описаний.
+// LithTech Jupiter EX models (F.E.A.R. Online): .mdl (MODL v42: nodes, animations, sockets, pieces and LODs) + .mesh (geometry).
+// Worked out from game files, without external descriptions.
 //
-// .mdl: «MODL», u32 42, 18×u32 (в т.ч. [0x10] число узлов, [0x24] размер таблицы строк), таблица строк с 0x50 (строки выровнены по 4),
-// u32 × [0x4c] (команды анимаций), узлы по 37 байт в порядке обхода в глубину [u32 имя, u8, f32×3 позиция, f32×4 кватернион x,y,z,w, u32 число детей];
-// далее анимации и сокеты; в конце — имена кусков, 10×u32 счётчиков, u16 длина + путь .mesh, 0 и 3 байта, затем
-//   палитры костей секций (байты, всего [0]; номера — в порядке имён узлов в таблице строк), u16 × [1] (номера записей LOD), записи по 5×u32 × [2]
-//   [кусок, начало палитры, длина палитры, номер секции .mesh, число секций], уровни LOD по 12 байт × [3]
-//   [f32 дистанция, u32 первая запись (в u16-списке), u32 число записей]. Уровни идут группами с убывающей дистанцией;
-//   LOD0 — уровень с дистанцией 0; если есть уровень 0.1, то он (0 у моделей игрока — вид от первого лица, без головы).
-// .mesh: «MESH», u32 1, u32 1, u32 число секций, u32 число объявлений вершин, u32, u32 размер данных, u32 N + N байт палитр костей, u32 число секций,
-//   u32 байт вершин, u32 байт индексов, вершины, индексы u16, объявления вершин
-//   [u32 число элементов, элементы по 4 байта: поток, тип (1 float2, 2 float3, 3 float4, 4 4×u8, 8 2×s16 норм.), назначение, номер],
-//   u32 число секций и секции по 9×u32 [0, вершин, первый индекс, первая вершина (в шагах своего объявления), треугольников,
-//   номер материала, длина палитры костей, её начало в палитрах, объявление].
-// Назначения элементов: 0 позиция, 1 нормаль, 2 касательная, 3 бинормаль, 4 UV, 5 цвет, 6 веса (D3DCOLOR), 7 индексы костей.
-// Система координат левая (Y вверх, Z вперёд), единица — сантиметр.
+// .mdl: "MODL", u32 42, 18×u32 (including [0x10] node count, [0x24] string table size), the string table from 0x50 (strings aligned to 4),
+// u32 × [0x4c] (animation commands), 37-byte nodes in depth-first order [u32 name, u8, f32×3 position, f32×4 quaternion x,y,z,w, u32 child count];
+// then animations and sockets; at the end piece names, 10×u32 counters, u16 length + .mesh path, 0 and 3 bytes, then
+//   section bone palettes (bytes, [0] in total; numbers in the order of node names in the string table), u16 × [1] (LOD record numbers), records of 5×u32 × [2]
+//   [piece, palette start, palette length, .mesh section number, section count], LOD levels of 12 bytes × [3]
+//   [f32 distance, u32 first record (in the u16 list), u32 record count]. Levels come in groups with decreasing distance;
+//   LOD0 is the level with distance 0; if there is a 0.1 level, it is that one (0 in player models is the first-person view without a head).
+// .mesh: "MESH", u32 1, u32 1, u32 section count, u32 vertex declaration count, u32, u32 data size, u32 N + N bytes of bone palettes, u32 section count,
+//   u32 vertex bytes, u32 index bytes, vertices, u16 indices, vertex declarations
+//   [u32 element count, 4-byte elements: stream, type (1 float2, 2 float3, 3 float4, 4 4×u8, 8 2×s16 normalized), usage, index],
+//   u32 section count and 9×u32 sections [0, vertices, first index, first vertex (in strides of its declaration), triangles,
+//   material number, bone palette length, its start in the palettes, declaration].
+// Element usages: 0 position, 1 normal, 2 tangent, 3 binormal, 4 UV, 5 color, 6 weights (D3DCOLOR), 7 bone indices.
+// Left-handed coordinate system (Y up, Z forward), units are centimetres.
 import { boundsOf } from '@gmvjs/core/geometry';
 import type { Mesh, Model } from '@gmvjs/core/types';
 
@@ -25,21 +25,21 @@ export interface LtAnimRec { name: string; off: number; times: number[] }
 export interface LtMdl {
   nodes: LtNode[];
   /**
-   * Узлы в порядке их имён в таблице строк: в этом порядке нумеруются кости в палитрах .mesh и .mdl
-   * и строки таблицы треков .anim.
+   * Nodes in the order of their names in the string table: bones in .mesh and .mdl palettes are numbered in this order,
+   * as are the rows of the .anim track table.
    */
   nameOrder: number[];
-  /** Анимации (данные — в одноимённом .anim). */
+  /** Animations (data in the same-named .anim). */
   anims: LtAnimRec[];
   meshPath: string | null;
-  /** Секции .mesh ближнего LOD (без теней). */
+  /** .mesh sections of the near LOD (without shadows). */
   lod0: number[];
-  /** Группы уровней LOD: секции каждого уровня. */
+  /** LOD level groups: the sections of each level. */
   lodGroups: Array<Array<{ dist: number; sections: number[] }>>;
-  /** Палитры костей записей LOD (объединение палитр секций): номер секции -> узлы. */
+  /** Bone palettes of LOD records (union of section palettes): section number -> nodes. */
   palettes: Map<number, number[]>;
   pieces: string[];
-  /** Номер секции .mesh -> имя куска. */
+  /** .mesh section number -> piece name. */
   sectionPiece: Map<number, string>;
 }
 
@@ -51,7 +51,7 @@ export function parseMdl(u: Uint8Array): LtMdl {
   const nNodes = dv.getUint32(0x10, true), nPieces = dv.getUint32(0x14, true), ss = dv.getUint32(0x24, true);
   const S = 0x50, str = (o: number) => { let s = ''; for (let k = S + o; k < S + ss && u[k]; k++) s += String.fromCharCode(u[k]!); return s; };
   const nodes: LtNode[] = [];
-  // перед узлами — таблица команд анимаций (u32 × [0x4c])
+  // before the nodes: the animation command table (u32 × [0x4c])
   let p = S + ss + 4 * dv.getUint32(0x4c, true);
   if (p + nNodes * 37 > u.length) throw new Error('MODL: узлы выходят за конец файла');
   const stack: Array<{ i: number; left: number }> = [];
@@ -80,12 +80,12 @@ export function parseMdl(u: Uint8Array): LtMdl {
   } catch { anims.length = 0; }
   const nameOrder = nodes.map((_, i) => i).sort((a, b) => nodes[a]!.nameOff - nodes[b]!.nameOff);
   const res: LtMdl = { nodes, nameOrder, anims, meshPath: null, lod0: [], lodGroups: [], palettes: new Map(), pieces: [], sectionPiece: new Map() };
-  // путь .mesh: u16 длина + строка, оканчивающаяся на «.mesh» и нулём
+  // .mesh path: u16 length + a string ending with ".mesh" and a zero
   let j = -1;
   for (let k = u.length - 6; k > p; k--) {
     if (u[k] === 0x2e && u[k + 1] === 0x6d && u[k + 2] === 0x65 && u[k + 3] === 0x73 && u[k + 4] === 0x68 && u[k + 5] === 0) { j = k + 5; break; }
   }
-  if (j < 0) return res; // набор анимаций без геометрии
+  if (j < 0) return res; // an animation set without geometry
   let st = j;
   while (st > p && u[st - 1]! >= 32) st--;
   const len = j - st;
@@ -103,7 +103,7 @@ export function parseMdl(u: Uint8Array): LtMdl {
     res.palettes.set(r[3]! + s, Array.from(pal.subarray(r[1]!, r[1]! + r[2]!), (b) => res.nameOrder[b] ?? b));
     if (res.pieces[r[0]!]) res.sectionPiece.set(r[3]! + s, res.pieces[r[0]!]!);
   }
-  // группы уровней: дистанции убывают, новая группа — когда дистанция не меньше предыдущей
+  // level groups: distances decrease, a new group starts when the distance is not less than the previous one
   const groups: Array<typeof lods> = [];
   for (const l of lods) {
     const g = groups[groups.length - 1];
@@ -120,7 +120,7 @@ export function parseMdl(u: Uint8Array): LtMdl {
   const sel = new Set<number>();
   for (const g of groups) {
     res.lodGroups.push(g.map((l) => ({ dist: l.dist, sections: secs(l) })));
-    // если рядом с уровнем 0 есть уровень 0.1, то 0 — вид от первого лица (у моделей игрока без головы): берём 0.1
+    // if there is a 0.1 level next to level 0, then 0 is the first-person view (player models without a head): take 0.1
     const pos = g.filter((l) => l.dist > 0 && l.dist < 1), from = pos.length ? pos : g;
     const best = from.reduce((a, b) => (b.dist < a.dist ? b : a));
     for (const k of secs(best)) sel.add(k);
@@ -133,7 +133,7 @@ export interface LtSection { vcount: number; istart: number; vstart: number; tri
 export interface LtMeshData {
   sections: LtSection[];
   decls: Array<Array<{ type: number; usage: number; index: number }>>;
-  /** Палитры костей секций подряд (номера — в порядке имён узлов .mdl). */
+  /** Section bone palettes in sequence (numbers in the order of .mdl node names). */
   palettes: Uint8Array;
   u: Uint8Array;
   vAt: number;
@@ -170,7 +170,7 @@ export function parseMesh(u: Uint8Array): LtMeshData {
 
 export interface LtSectionMesh { section: number; material: number; mesh: Mesh }
 
-/** Геометрия секции как в файле (левая система; модель помечается flipZ). */
+/** Section geometry as in the file (left-handed; the model is marked flipZ). */
 export function sectionMesh(m: LtMeshData, k: number, palette: number[] | undefined): LtSectionMesh | null {
   const s = m.sections[k]!, els = m.decls[s.decl];
   if (!els) throw new Error(`MESH: секция ${k} ссылается на объявление ${s.decl}`);
@@ -182,11 +182,11 @@ export function sectionMesh(m: LtMeshData, k: number, palette: number[] | undefi
     if (e.index === 0 && !(e.usage in at)) at[e.usage] = { off: stride, type: e.type };
     stride += sz;
   }
-  if (!at[0] || !at[4]) return null; // тени и служебная геометрия без UV
+  if (!at[0] || !at[4]) return null; // shadows and helper geometry without UVs
   const { u } = m, dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (m.iAt + (s.istart + s.tris * 3) * 2 > u.length) throw new Error(`MESH: индексы секции ${k} выходят за границы данных`);
-  // индексы — от первой вершины секции; у секций мира несколько секций делят один участок вершин,
-  // и vcount — число вершин, а не размах индексов: берём вершины от наименьшего до наибольшего индекса
+  // indices are relative to the section's first vertex; in world sections several sections share one vertex range,
+  // and vcount is the vertex count, not the index span: take vertices from the smallest to the largest index
   const idx = new Uint16Array(s.tris * 3);
   let lo = 0xffff, hi = 0;
   for (let i = 0; i < idx.length; i++) { const v = dv.getUint16(m.iAt + (s.istart + i) * 2, true); idx[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -217,16 +217,16 @@ export function sectionMesh(m: LtMeshData, k: number, palette: number[] | undefi
 }
 
 /**
- * Секции для показа: в каждой группе LOD — самый подробный уровень (больше всего вершин). Дистанции бывают обратными
- * (у брони игрока: 0 — вид от первого лица, только оружие; 10 — полная модель), поэтому выбор — по геометрии;
- * без .mesh — по дистанциям (lod0).
+ * Sections to show: in each LOD group, the most detailed level (the most vertices). Distances can be reversed
+ * (player armor: 0 = first-person view, weapon only; 10 = the full model), so the choice is by geometry;
+ * without .mesh, by distance (lod0).
  */
 export function pickLod(mdl: LtMdl, mesh: LtMeshData): number[] {
   if (!mdl.lodGroups.length) return mdl.lod0.length ? mdl.lod0 : mesh.sections.map((_, k) => k);
   const verts = (l: { sections: number[] }) => l.sections.reduce((n, k) => n + (mesh.sections[k]?.vcount ?? 0), 0);
   const sel = new Set<number>();
   for (const g of mdl.lodGroups) {
-    // уровень 0 рядом с 0.1 — вид от первого лица (у моделей игрока без головы): не берём
+    // level 0 next to 0.1 is the first-person view (player models without a head): skip it
     const fp = g.some((l) => l.dist > 0 && l.dist < 1), from = fp ? g.filter((l) => l.dist > 0) : g;
     let best = from[0]!;
     for (const l of from) if (verts(l) > verts(best) || (verts(l) === verts(best) && l.dist < best.dist)) best = l;
@@ -235,14 +235,14 @@ export function pickLod(mdl: LtMdl, mesh: LtMeshData): number[] {
   return [...sel].sort((a, b) => a - b);
 }
 
-/** Палитра костей секции: из .mesh (у секции своя, часть палитры записи LOD), иначе из .mdl. */
+/** Section bone palette: from .mesh (a section has its own, part of the LOD record palette), otherwise from .mdl. */
 export function sectionPalette(mdl: LtMdl | null, mesh: LtMeshData, k: number): number[] | undefined {
   const s = mesh.sections[k]!;
   if (mdl && s.palCount && s.palOff + s.palCount <= mesh.palettes.length) return Array.from(mesh.palettes.subarray(s.palOff, s.palOff + s.palCount), (b) => mdl.nameOrder[b] ?? b);
   return mdl?.palettes.get(k);
 }
 
-/** Собрать модель: секции LOD0 (или все с UV, если .mdl нет) с материалами из базы. */
+/** Build the model: LOD0 sections (or all with UVs if there is no .mdl) with materials from the database. */
 export function buildModel(mdl: LtMdl | null, mesh: LtMeshData, info: string[]): Model {
   const list = mdl ? pickLod(mdl, mesh) : mesh.sections.map((_, k) => k);
   const meshes: Mesh[] = [];

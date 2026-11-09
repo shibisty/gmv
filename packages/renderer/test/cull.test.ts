@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { boxVisible, buildCells, growCells, visibleRanges } from '../src/cull';
 import { lookAt, mulCol, perspective } from '../src/mat4';
 
-/** Ряд из n квадратов 1×1 вдоль X (y = 0), между ними шаг 10. */
+/** A row of n 1×1 squares along X (y = 0), with a step of 10 between them. */
 function strip(n: number) {
   const pos: number[] = [], idx: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -27,21 +27,21 @@ describe('отсечение по клеткам', () => {
       expect(pos[idx[t * 3]! * 3]!).toBeGreaterThanOrEqual(L.box[c * 6]!);
       expect(pos[idx[t * 3]! * 3]!).toBeLessThanOrEqual(L.box[c * 6 + 3]!);
     }
-    expect(buildCells(pos, idx, 5000, 16)).toBeNull(); // всё в одной клетке
-    expect(buildCells(pos, idx, 50)).toBeNull(); // мало треугольников
+    expect(buildCells(pos, idx, 5000, 16)).toBeNull(); // everything in one cell
+    expect(buildCells(pos, idx, 50)).toBeNull(); // too few triangles
   });
 
   it('видны только клетки в пирамиде и ближе дальности; соседние сливаются', () => {
     const { pos, idx } = strip(100);
     const L = buildCells(pos, idx, 50, 16)!;
-    // камера у начала ряда смотрит вдоль +X
+    // a camera at the start of the row looks along +X
     const pvm = mulCol(perspective(0.8, 1, 0.1, 5000), lookAt([-20, 5, 0.5], [100, 0, 0.5], [0, 1, 0]));
     const all = visibleRanges(L, pvm, [-20, 5, 0.5], Infinity);
-    expect(all).toEqual([0, idx.length]); // всё впереди — одним участком
+    expect(all).toEqual([0, idx.length]); // everything ahead, as one range
     const near = visibleRanges(L, pvm, [-20, 5, 0.5], 120);
     expect(near.length).toBe(2);
     expect(near[1]! / 3).toBeLessThan(idx.length / 3 / 4);
-    // камера смотрит назад — ничего
+    // the camera looks backward: nothing
     const back = mulCol(perspective(0.8, 1, 0.1, 5000), lookAt([-20, 5, 0.5], [-100, 0, 0.5], [0, 1, 0]));
     expect(visibleRanges(L, back, [-20, 5, 0.5], Infinity)).toEqual([]);
     expect(boxVisible(Float32Array.of(-1, -1, -1, 1, 1, 1), 0, back, null, Infinity)).toBe(false);
@@ -51,7 +51,7 @@ describe('отсечение по клеткам', () => {
     const { pos, idx } = strip(100);
     const L = buildCells(pos, idx, 50, 16)!;
     const c = L.cellOf[0]!;
-    pos[1] = 30; // вершина 0 поднята
+    pos[1] = 30; // vertex 0 raised
     growCells(L, pos, idx, 0, 1);
     expect(L.box[c * 6 + 4]).toBe(30);
   });

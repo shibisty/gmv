@@ -1,9 +1,9 @@
-// Синтетический ресурс RAGE (RSC7) для тестов: drawable (.ydr) или словарь (.ydd) с одной геометрией,
-// шейдером «DiffuseSampler» и встроенной DXT1-текстурой; отдельный словарь текстур (.ytd).
+// Synthetic RAGE resource (RSC7) for tests: a drawable (.ydr) or a dictionary (.ydd) with one geometry,
+// a "DiffuseSampler" shader and an embedded DXT1 texture; a separate texture dictionary (.ytd).
 import { deflateRawSync } from 'node:zlib';
 import { joaat } from '@gmvjs/rage';
 
-const SEG = 0x2000; // размер каждого сегмента: флаги 1 << 17 (16 × 0x200)
+const SEG = 0x2000; // the size of each segment: flags 1 << 17 (16 × 0x200)
 const FLAGS = 1 << 17;
 
 class Seg {
@@ -12,9 +12,9 @@ class Seg {
   top = 0;
   constructor(readonly base: number) {}
   alloc(n: number) { const at = this.top; this.top += (n + 15) & ~15; return at; }
-  /** Указатель на блок системного сегмента. */
+  /** Pointer to a system segment block. */
   p(at: number, target: number) { this.dv.setUint32(at, 0x50000000 + target, true); this.dv.setUint32(at + 4, 0, true); }
-  /** Указатель на данные графического сегмента. */
+  /** Pointer to graphics segment data. */
   g(at: number, target: number) { this.dv.setUint32(at, 0x60000000 + target, true); this.dv.setUint32(at + 4, 0, true); }
   str(s: string) { const at = this.alloc(s.length + 1); for (let i = 0; i < s.length; i++) this.u8[at + i] = s.charCodeAt(i); return at; }
 }
@@ -28,7 +28,7 @@ function pack(sys: Seg, gfx: Seg): Uint8Array {
   return out;
 }
 
-/** Текстура DXT1 4×4 (красная) в системном сегменте, данные — в графическом. */
+/** A 4×4 DXT1 texture (red) in the system segment, data in the graphics segment. */
 function texture(sys: Seg, gfx: Seg, name: string): number {
   const t = sys.alloc(0x90), nm = sys.str(name);
   sys.p(t + 0x28, nm);
@@ -47,7 +47,7 @@ function texDict(sys: Seg, gfx: Seg, names: string[]): number {
 }
 
 function drawable(sys: Seg, gfx: Seg, at: number, texName: string, embed: boolean, z: number) {
-  // вершины: Position Float3 (тип 6), Normal Float3 (6), TexCoord0 Float2 (5) — флаги битов 0, 3, 6
+  // vertices: Position Float3 (type 6), Normal Float3 (6), TexCoord0 Float2 (5): flag bits 0, 3, 6
   const decl = sys.alloc(16);
   sys.dv.setUint32(decl, (1 << 0) | (1 << 3) | (1 << 6), true); sys.dv.setUint16(decl + 4, 32, true); sys.u8[decl + 7] = 3;
   sys.dv.setUint32(decl + 8, (6 << 0) | (6 << 12) | (5 << 24), true);
@@ -63,7 +63,7 @@ function drawable(sys: Seg, gfx: Seg, at: number, texName: string, embed: boolea
   const model = sys.alloc(0x30); sys.p(model + 8, geos); sys.dv.setUint16(model + 0x10, 1, true); sys.p(model + 0x20, map);
   const models = sys.alloc(8); sys.p(models, model);
   const hdr = sys.alloc(16); sys.p(hdr, models); sys.dv.setUint16(hdr + 8, 1, true); sys.dv.setUint16(hdr + 10, 1, true);
-  // шейдер: один параметр-текстура с хэшем DiffuseSampler
+  // shader: one texture parameter with the DiffuseSampler hash
   const tb = sys.alloc(0x50); sys.p(tb + 0x28, sys.str(texName));
   const params = sys.alloc(16 + 4); sys.u8[params] = 0; sys.p(params + 8, tb); sys.dv.setUint32(params + 16, joaat('DiffuseSampler'), true);
   const fx = sys.alloc(0x30); sys.p(fx, params); sys.u8[fx + 0x10] = 1;
@@ -79,7 +79,7 @@ export function makeYdr(texName = 'body_diff', embed = true): Uint8Array {
   drawable(sys, gfx, root, texName, embed, 0);
   return pack(sys, gfx);
 }
-/** Словарь из двух drawable (смещены по Z), текстуры — внешние. */
+/** A dictionary of two drawables (shifted along Z), external textures. */
 export function makeYdd(texName: string): Uint8Array {
   const sys = new Seg(0x50000000), gfx = new Seg(0x60000000);
   const root = sys.alloc(0x40), d0 = sys.alloc(0xd0), d1 = sys.alloc(0xd0);
@@ -94,6 +94,6 @@ export function makeYtd(names: string[]): Uint8Array {
   const sys = new Seg(0x50000000), gfx = new Seg(0x60000000);
   const root = sys.alloc(0x40);
   const td = texDict(sys, gfx, names);
-  sys.u8.copyWithin(root, td, td + 0x40); // словарь — корневой блок
+  sys.u8.copyWithin(root, td, td + 0x40); // the dictionary is the root block
   return pack(sys, gfx);
 }

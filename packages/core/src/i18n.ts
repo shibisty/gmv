@@ -1,11 +1,11 @@
-// Язык текстов библиотеки: статусы сессии, подписи текстур, слои сцены, названия пресетов, движков и вариантов экспорта.
-// По умолчанию русский (тексты в плагинах написаны по-русски), английский — из EnginePlugin.i18n (подключает реестр).
-// Сведения о моделях (Model.info) и сообщения об ошибках форматов пока остаются на русском.
+// Language of library texts: session statuses, texture labels, scene layers, names of presets, engines and export options.
+// Russian by default (plugin texts are written in Russian); English comes from EnginePlugin.i18n (attached by the registry).
+// Model details (Model.info) and format error messages are still in Russian.
 import type { EngineTexts, EnginePlugin, ExportField, ExporterPlugin, GamePreset } from './plugin';
 
-/** Английские тексты подключённых движков (заполняет Registry.use). */
+/** English texts of attached engines (filled by Registry.use). */
 const EN: Required<Pick<EngineTexts, 'groups' | 'presets' | 'exporters'>> = { groups: {}, presets: {}, exporters: {} };
-/** Добавить тексты движка (вызывает реестр при подключении). */
+/** Add an engine's texts (called by the registry when the engine is attached). */
 export function registerTexts(e: EnginePlugin): void {
   const t = e.i18n?.en;
   if (!t) return;
@@ -54,14 +54,14 @@ const MSG: Record<string, { ru: string; en: string }> = {
   'scene.tris': { ru: '{n} тр.', en: '{n} tris' },
 };
 
-/** Текст по ключу с подстановкой {параметров}. */
+/** Text by key with {parameter} substitution. */
 export function tr(key: string, params: Record<string, string | number> = {}): string {
   const m = MSG[key];
   const s = m ? m[locale] : key;
   return s.replace(/\{(\w+)\}/g, (_, k: string) => (params[k] !== undefined ? String(params[k]) : `{${k}}`));
 }
 
-/** Тексты пресета игры на текущем языке. */
+/** Game preset texts in the current language. */
 export function presetText(p: GamePreset): { title: string; hint: string; group: string; archiveLabel?: string; motionLabel?: string } {
   const en = locale === 'en' ? EN.presets[p.id] : undefined;
   return {
@@ -78,7 +78,7 @@ export function engineTitle(e: EnginePlugin | undefined, id = ''): string {
   return (locale === 'en' && e.i18n?.en?.title) || e.title;
 }
 
-/** Название, описание и подписи полей варианта экспорта на текущем языке. */
+/** Name, description and field labels of an export option in the current language. */
 export function exporterText(x: ExporterPlugin): { title: string; description: string; field(f: ExportField): { label: string; hint?: string; placeholder?: string } } {
   const en = locale === 'en' ? EN.exporters[x.id] : undefined;
   return {

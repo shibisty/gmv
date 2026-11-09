@@ -1,4 +1,4 @@
-// FCE (Electronic Arts, до EAGL): Need for Speed III / High Stakes — модели FCE и контейнеры BIGF (VIV/BIG). У движка этих игр нет публичного имени, пакет назван по формату. NFS World (Black Box, EAGL 4) — @gmvjs/eagl4.
+// FCE (Electronic Arts, pre-EAGL): Need for Speed III / High Stakes — FCE models and BIGF containers (VIV/BIG). The engine of these games has no public name, so the package is named after the format. NFS World (Black Box, EAGL 4) is @gmvjs/eagl4.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { FCE_MAGIC } from './magic';

@@ -1,10 +1,10 @@
-// Анимации X-Ray SDK (ActorEditor): .skl (чанк 0x1200 с одной анимацией), .skls (u32 число + анимации подряд),
-// они же внутри .object (чанк 0x0916). Анимация (CSMotion, версии 6–7): имя, u32 первый и последний кадр, f32 FPS,
-// u16 версия, u8 флаги (1 — эффект на одну кость), u16 кость/часть (0xFFFF — всё тело), f32 скорость, наплыв, спад, сила,
-// u16 число костей; кость: имя, u8 флаги, 6 огибающих (позиция X, Y, Z; повороты H, P, B). Огибающая (как в LightWave):
-// u8×2 поведение до/после, u16 ключей; ключ: f32 значение, f32 время (с), u8 форма (0 TCB, 1 Эрмит, 2 Безье, 3 линия,
-// 4 ступень, 5 Безье-2), кроме ступени — 7 чисел u16 в [−32, 32]: натяжение, непрерывность, смещение, параметры ×4.
-// С версии 7 — метки (имя до «\r\n», u32 число, интервалы f32×2). Поза кости: Fmatrix::setXYZi(P, H, B) + позиция.
+// X-Ray SDK animations (ActorEditor): .skl (chunk 0x1200 with one animation), .skls (u32 count + animations in sequence),
+// the same inside .object (chunk 0x0916). Animation (CSMotion, versions 6–7): name, u32 first and last frame, f32 FPS,
+// u16 version, u8 flags (1 = an effect on one bone), u16 bone/part (0xFFFF = the whole body), f32 speed, accrue, falloff, power,
+// u16 bone count; bone: name, u8 flags, 6 envelopes (position X, Y, Z; rotations H, P, B). Envelope (as in LightWave):
+// u8×2 pre/post behavior, u16 keys; key: f32 value, f32 time (s), u8 shape (0 TCB, 1 Hermite, 2 Bezier, 3 linear,
+// 4 stepped, 5 Bezier-2), except stepped, 7 u16 numbers in [−32, 32]: tension, continuity, bias, parameters ×4.
+// Since version 7, marks (a name up to "\r\n", u32 count, f32×2 intervals). Bone pose: Fmatrix::setXYZi(P, H, B) + position.
 import { XRAY_FX_PART } from './motion';
 import type { XrayMotion, XrayTrack } from './motion';
 
@@ -44,7 +44,7 @@ function readSMotion(r: R): SMotion {
   const name = r.sz(), frameStart = r.u32(), frameEnd = r.u32(), fps = r.f32(), version = r.u16();
   if (version < 6) throw new Error(`Анимация SDK версии ${version} не поддерживается (нужна 6–7)`);
   const flags = r.u8(), boneOrPart = r.u16(), speed = r.f32();
-  r.f32(); r.f32(); r.f32(); // наплыв, спад, сила
+  r.f32(); r.f32(); r.f32(); // accrue, falloff, power
   const nb = r.u16(), bones: SMotion['bones'] = [];
   for (let b = 0; b < nb; b++) {
     const bn = r.sz(), bf = r.u8(), envs: Envelope[] = [];
@@ -55,21 +55,21 @@ function readSMotion(r: R): SMotion {
   return { name, frameStart, frameEnd, fps, version, flags, boneOrPart, speed, bones };
 }
 
-/** Список анимаций: u32 число + анимации (.skls, чанк 0x0916 .object). */
+/** Animation list: u32 count + animations (.skls, .object chunk 0x0916). */
 export function parseSMotions(u: Uint8Array): SMotion[] {
   const r = new R(u, 0, u.length), n = r.u32(), out: SMotion[] = [];
   for (let i = 0; i < n; i++) out.push(readSMotion(r));
   return out;
 }
 
-/** .skl: чанк 0x1200 с одной анимацией. */
+/** .skl: chunk 0x1200 with one animation. */
 export function parseSkl(u: Uint8Array): SMotion {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (u.length < 8 || dv.getUint32(0, true) !== 0x1200) throw new Error('Не .skl (нет чанка 0x1200)');
   return readSMotion(new R(u, 8, Math.min(u.length, 8 + dv.getUint32(4, true))));
 }
 
-// ---- огибающие (evalEnvelope из LightWave SDK, как в xrCore/envelope.cpp) ----
+// ---- envelopes (evalEnvelope from the LightWave SDK, as in xrCore/envelope.cpp) ----
 function outgoing(keys: EnvKey[], i: number): number {
   const k0 = keys[i]!, k1 = keys[i + 1]!, prev = keys[i - 1];
   switch (k0.shape) {
@@ -96,7 +96,7 @@ function incoming(keys: EnvKey[], i: number): number {
     default: return 0;
   }
 }
-/** Безье-2: кривая по времени — ищем параметр делением отрезка пополам. */
+/** Bezier-2: a curve over time, the parameter is found by bisection. */
 function bez2(k0: EnvKey, k1: EnvKey, time: number): number {
   const x0 = k0.time, x1 = k0.time + (k0.shape === 5 ? k0.param[2]! : (k1.time - k0.time) / 3), x3 = k1.time, x2 = k1.time + (k1.shape === 5 ? k1.param[0]! : -(k1.time - k0.time) / 3);
   const y0 = k0.value, y1 = k0.value + (k0.shape === 5 ? k0.param[3]! : outgoing([k0, k1], 0) / 3), y3 = k1.value, y2 = k1.value + (k1.shape === 5 ? k1.param[1]! : -incoming([k0, k1], 1) / 3);
@@ -139,7 +139,7 @@ export function evalEnvelope(env: Envelope, time: number): number {
   }
 }
 
-/** Кватернион из матрицы поворота (строки, как в quatLocal скелета X-Ray). */
+/** Quaternion from a rotation matrix (rows, as in the X-Ray skeleton's quatLocal). */
 export function quatOfRows(o: ArrayLike<number>): [number, number, number, number] {
   const tr = o[0]! + o[5]! + o[10]!;
   let x: number, y: number, z: number, w: number;
@@ -151,8 +151,8 @@ export function quatOfRows(o: ArrayLike<number>): [number, number, number, numbe
 }
 
 /**
- * Анимация SDK → треки X-Ray по костям модели (по именам): огибающие считаются на каждом кадре, поворот (setXYZi)
- * переводится в кватернион. local(rot, pos, out) — матрица кости по углам, как у bind-позы этого скелета.
+ * SDK animation → X-Ray tracks per model bone (by name): envelopes are evaluated at every frame, the rotation (setXYZi)
+ * is converted to a quaternion. local(rot, pos, out) is the bone matrix from angles, as for this skeleton's bind pose.
  */
 export function smotionToXray(sm: SMotion, boneNames: readonly string[], local: (rot: number[], pos: number[], o: Float32Array) => void, parts: Array<{ name: string; bones: string[] }> = []): XrayMotion {
   const frames = Math.max(1, sm.frameEnd - sm.frameStart), fps = sm.fps > 0 ? sm.fps : 30;
@@ -168,7 +168,7 @@ export function smotionToXray(sm: SMotion, boneNames: readonly string[], local: 
       const T = [evalEnvelope(E[0]!, t), evalEnvelope(E[1]!, t), evalEnvelope(E[2]!, t)];
       local([evalEnvelope(E[4]!, t), evalEnvelope(E[3]!, t), evalEnvelope(E[5]!, t)], T, M);
       let [x, y, z, w] = quatOfRows(M);
-      if (x * px + y * py + z * pz + w * pw < 0) { x = -x; y = -y; z = -z; w = -w; } // без скачков знака между кадрами
+      if (x * px + y * py + z * pz + w * pw < 0) { x = -x; y = -y; z = -z; w = -w; } // no sign jumps between frames
       [px, py, pz, pw] = [x, y, z, w];
       rot[f * 4] = Math.round(x * 32767); rot[f * 4 + 1] = Math.round(y * 32767); rot[f * 4 + 2] = Math.round(z * 32767); rot[f * 4 + 3] = Math.round(w * 32767);
       trans.set(T, f * 3);
@@ -176,7 +176,7 @@ export function smotionToXray(sm: SMotion, boneNames: readonly string[], local: 
     tracks[bi] = { rot, trans };
   }
   const m: XrayMotion = { kind: 'xray', name: sm.name, frames, duration: frames / fps, tracks };
-  // часть тела или кость-эффект — как у анимаций OGF
+  // body part or effect bone, as for OGF animations
   if (sm.flags & 1) {
     const t = tracks[sm.boneOrPart];
     if (t) { m.tracks = []; m.tracks[sm.boneOrPart] = t; m.part = XRAY_FX_PART; }

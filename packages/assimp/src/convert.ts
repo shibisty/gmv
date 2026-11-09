@@ -1,4 +1,4 @@
-// assimp 'assjson' -> модель gmv. Поля сцены — как в экспортёре assimp JSON (rootnode, meshes, materials, animations).
+// assimp 'assjson' -> gmv model. Scene fields follow the assimp JSON exporter (rootnode, meshes, materials, animations).
 import { computeNormals, makeIndices, skinnedBounds, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import { identity, transpose } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
@@ -21,13 +21,13 @@ function matName(scene: AssScene, mi: number): string {
   for (const p of scene.materials?.[mi]?.properties ?? []) if (p.key === '?mat.name' && typeof p.value === 'string') return p.value;
   return '';
 }
-/** Файл диффузной текстуры: semantic 1 (DIFFUSE) или 12 (BASE_COLOR). */
+/** Diffuse texture file: semantic 1 (DIFFUSE) or 12 (BASE_COLOR). */
 function texOf(scene: AssScene, mi: number): string {
   for (const p of scene.materials?.[mi]?.properties ?? []) if (p.key === '$tex.file' && (p.semantic === 1 || p.semantic === 12) && typeof p.value === 'string') return p.value;
   return '';
 }
 
-/** PBR из материала assimp: METALNESS (15), DIFFUSE_ROUGHNESS (16), AO (17), glTF metallicRoughness (UNKNOWN 18: G — шероховатость, B — металличность). */
+/** PBR from an assimp material: METALNESS (15), DIFFUSE_ROUGHNESS (16), AO (17), glTF metallicRoughness (UNKNOWN 18: G = roughness, B = metalness). */
 function surfaceOf(scene: AssScene, mi: number): SurfaceInfo | undefined {
   const props = scene.materials?.[mi]?.properties ?? [], tex = (sem: number) => props.find((p) => p.key === '$tex.file' && p.semantic === sem && typeof p.value === 'string')?.value as string | undefined;
   const num = (k: string) => { const v = props.find((p) => p.key === k)?.value; return typeof v === 'number' ? v : Array.isArray(v) && typeof v[0] === 'number' ? v[0] : undefined; };

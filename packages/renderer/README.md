@@ -1,29 +1,31 @@
-# @gmvjs/renderer — WebGL2-рендерер и просмотрщик
+# @gmvjs/renderer — WebGL2 renderer and viewer
 
-Показывает модели `@gmvjs/core` в браузере на WebGL2. Из DOM нужен только `<canvas>`. Умеет:
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-- скининг в вершинном шейдере;
-- карты нормалей и PBR;
-- запечённое освещение уровней, в том числе карты рельефа Source;
-- слои ландшафта;
-- воду и стекло с отражением и преломлением;
-- отсечение больших уровней по клеткам;
-- выбор объектов лучом.
+Displays `@gmvjs/core` models in the browser with WebGL2. The only DOM it needs is a `<canvas>`. It supports:
 
-## Установка
+- skinning in the vertex shader;
+- normal maps and PBR;
+- baked level lighting, including Source bump lightmaps;
+- terrain layers;
+- water and glass with reflection and refraction;
+- cell-based culling of large levels;
+- ray picking of objects.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/renderer
 ```
 
-## Подключение
+## Usage
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { ModelViewer } from '@gmvjs/renderer';
 import { source1Engine } from '@gmvjs/source1';
 
-const viewer = new ModelViewer(canvas); // камера-орбита, мышь и клавиатура, цикл кадров
+const viewer = new ModelViewer(canvas); // orbit camera, mouse and keyboard, frame loop
 const session = new ViewerSession(createRegistry([source1Engine]), 'vtmb');
 session.on('model', async ({ model }) => {
   viewer.setModel(model);
@@ -37,28 +39,32 @@ session.on('model', async ({ model }) => {
 viewer.start();
 ```
 
-`viewer.options` — флажки показа (`DrawOptions`):
-- текстуры, каркас, скелет, сетка;
-- нормали и их отладочный показ, PBR;
-- карта освещения и её яркость, `bumpLightmap`;
-- `screenFx` (вода и стекло);
-- срез сверху `clipY`, дальность прорисовки.
+`viewer.options` holds the display flags (`DrawOptions`):
+- textures, wireframe, skeleton, grid;
+- normals and their debug view, PBR;
+- the lightmap and its brightness, `bumpLightmap`;
+- `screenFx` (water and glass);
+- the `clipY` cut from above, draw distance.
 
-## Что внутри
+## What's inside
 
-| Модуль | Назначение |
+| Module | Purpose |
 |---|---|
-| `Renderer` | WebGL2: программы, буферы мешей, текстуры, кости в float-текстуре. Проходы кадра: отражение воды, сцена в MSAA-буфер, снимок с глубиной, вода и стекло |
-| `ModelViewer` | связка рендерера, камеры и воспроизведения анимаций (`state`). Ввод: орбита, полёт WASD, выбор, перемещение и поворот объектов |
-| `OrbitCamera` | орбита и полёт |
-| `cull` | клетки отсечения для мешей уровня, проверка рамок по пирамиде видимости |
-| `mat4` | матрицы column-major |
-| `DARK_THEME`, `LIGHT_THEME` | цвета фона, сетки, скелета |
+| `Renderer` | WebGL2: programs, mesh buffers, textures, bones in a float texture. Frame passes: water reflection, the scene into an MSAA buffer, a snapshot with depth, water and glass |
+| `ModelViewer` | ties together the renderer, the camera and animation playback (`state`). Input: orbit, WASD flight, selection, moving and rotating objects |
+| `OrbitCamera` | orbit and flight |
+| `cull` | culling cells for level meshes, testing boxes against the view frustum |
+| `mat4` | column-major matrices |
+| `DARK_THEME`, `LIGHT_THEME` | background, grid and skeleton colors |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — типы модели, касательные (`computeTangents`), выбор лучом (`pickRay`)
+- `@gmvjs/core` — model types, tangents (`computeTangents`), ray picking (`pickRay`)
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

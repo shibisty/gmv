@@ -1,10 +1,10 @@
-// Текстуры 4A (Metro 2033): сырые блоки DXT без заголовка, разложенные по файлам размеров.
-// «имя.512» — уровень 512 и вся цепочка mip-уровней ниже; «имя.1024», «имя.2048» — только свой верхний уровень.
-// Формат определяется по размеру файла: DXT1 (8 байт на блок 4×4) или DXT5 (16 байт: альфа, карты рельефа *_bump).
+// 4A textures (Metro 2033): raw headerless DXT blocks split into files by size.
+// "name.512" holds level 512 and the whole mip chain below it; "name.1024", "name.2048" hold only their own top level.
+// The format is determined by file size: DXT1 (8 bytes per 4×4 block) or DXT5 (16 bytes: alpha, *_bump relief maps).
 const dxtSize = (w: number, h: number, bpb: number) => Math.max(1, Math.ceil(w / 4)) * Math.max(1, Math.ceil(h / 4)) * bpb;
 const chain = (s: number, bpb: number) => { let t = 0; for (let w = s; w >= 1; w >>= 1) t += dxtSize(w, w, bpb); return t; };
 
-/** Формат и число mip-уровней куска по его размеру и стороне (из расширения). */
+/** Format and mip count of a piece from its size and side (from the extension). */
 export function pieceFormat(side: number, bytes: number): { fourcc: 'DXT1' | 'DXT5'; mips: number } | null {
   for (const [fourcc, bpb] of [['DXT1', 8], ['DXT5', 16]] as const) {
     if (bytes === chain(side, bpb)) return { fourcc, mips: Math.log2(side) + 1 };
@@ -13,10 +13,10 @@ export function pieceFormat(side: number, bytes: number): { fourcc: 'DXT1' | 'DX
   return null;
 }
 
-/** Собрать DDS из кусков: sizes — стороны по убыванию (2048, 1024, 512), последний кусок — с цепочкой mip-уровней. */
+/** Build a DDS from pieces: sizes are sides in descending order (2048, 1024, 512), the last piece carries the mip chain. */
 export function ddsFromPieces(pieces: Array<{ side: number; data: Uint8Array }>): Uint8Array {
   const sorted = [...pieces].sort((a, b) => b.side - a.side);
-  // берём непрерывную цепочку от наибольшего куска до куска с mip-уровнями
+  // take the continuous chain from the largest piece down to the piece with mip levels
   const used: typeof sorted = [];
   let fourcc: 'DXT1' | 'DXT5' | null = null, levels = 0;
   for (const p of sorted) {

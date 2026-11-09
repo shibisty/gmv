@@ -1,5 +1,5 @@
-// Карты Source BSP (VBSP): VTMB v17 (грань 104 байта, 8 стилей света), HL2/CS:S v19–20 (грань 56 байт).
-// Геометрия брашей и дисплейсментов по материалам, карта освещения (атлас RGB), статический и «энтити»-реквизит (.mdl).
+// Source BSP maps (VBSP): VTMB v17 (104-byte face, 8 light styles), HL2/CS:S v19–20 (56-byte face).
+// Brush and displacement geometry by material, the lightmap (RGB atlas), static and "entity" props (.mdl).
 import { boundsOf } from '@gmvjs/core/geometry';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import { openZip } from '@gmvjs/core/archives/zip';
@@ -26,7 +26,7 @@ function parseEntities(text: string): Ent[] {
 
 const vec = (s: string | undefined): number[] => { const v = (s ?? '').trim().split(/\s+/).map(Number); return v.length >= 3 && v.every(Number.isFinite) ? v.slice(0, 3) : [0, 0, 0]; };
 
-/** Матрица Source (QAngle pitch/yaw/roll, градусы) + перенос, по столбцам. */
+/** Source matrix (QAngle pitch/yaw/roll, degrees) + translation, by columns. */
 export function angleMatrix(ang: number[], org: number[], scale = 1): number[] {
   const r = Math.PI / 180, [p, y, rl] = [ang[0]! * r, ang[1]! * r, ang[2]! * r];
   const sp = Math.sin(p), cp = Math.cos(p), sy = Math.sin(y), cy = Math.cos(y), sr = Math.sin(rl), cr = Math.cos(rl);
@@ -36,7 +36,7 @@ export function angleMatrix(ang: number[], org: number[], scale = 1): number[] {
     org[0]!, org[1]!, org[2]!, 1];
 }
 
-/** Цвет из VMT: «[r g b]» — 0..1, «{r g b}» — 0..255. */
+/** Color from a VMT: "[r g b]" is 0..1, "{r g b}" is 0..255. */
 function vmtColor(text: string, key: string): number[] | null {
   const raw = vmtKey(text, key), v = raw.replace(/[[\]{}]/g, ' ').trim().split(/\s+/).map(Number);
   if (v.length !== 3 || !v.every(Number.isFinite)) return null;
@@ -44,7 +44,7 @@ function vmtColor(text: string, key: string): number[] | null {
   return line?.[1] === '{' || v.some((x) => x > 4) ? v.map((x) => x / 255) : v;
 }
 
-/** Вода (Water) и преломляющее стекло (Refract) из VMT: тона, сила искажения, туман, прокрутка карты нормалей. */
+/** Water and refracting glass (Refract) from a VMT: tints, distortion strength, fog, normal map scrolling. */
 export function vmtScreenFx(text: string, shader: string, hasBase: boolean): ScreenFx | null {
   const num = (k: string, d: number) => { const v = parseFloat(vmtKey(text, k)); return Number.isFinite(v) ? v : d; };
   const clamp = (c: number[]) => c.map((x) => Math.min(1.5, Math.max(0, x)));
@@ -54,7 +54,7 @@ export function vmtScreenFx(text: string, shader: string, hasBase: boolean): Scr
     const on = vmtKey(text, '$fogenable') !== '0';
     return {
       kind: 'water',
-      // VTMB: $refractamount/$reflectamount порядка 20–60 — в долях экрана ~0.0005–0.0008 на единицу
+      // VTMB: $refractamount/$reflectamount around 20–60 correspond to ~0.0005–0.0008 of the screen per unit
       refractTint: clamp(vmtColor(text, '$refracttint') ?? (refr ? [1, 1, 1] : fogc)), reflectTint: clamp(vmtColor(text, '$reflecttint') ?? [0.8, 0.8, 0.8]),
       refract: Math.min(0.05, num('$refractamount', refr ? 20 : 8) * 0.0008), reflect: Math.min(0.05, num('$reflectamount', 30) * 0.0005),
       ...(on ? { fog: { color: clamp(fogc), start: num('$fogstart', 0), end: Math.max(num('$fogend', 512), num('$fogstart', 0) + 1) } } : {}),
@@ -75,7 +75,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   if (buf.byteLength < 1036 || dv.getUint32(0, true) !== 0x50534256) throw new Error('Не Source BSP (нет VBSP)');
   const version = dv.getInt32(4, true);
   if (version < 17 || version > 21) throw new Error(`Source BSP v${version} не поддерживается (17–21)`);
-  // v21 (L4D2, CS:GO): в записи каталога сначала версия, потом смещение и длина
+  // v21 (L4D2, CS:GO): the directory entry has the version first, then the offset and length
   const lump = (i: number): [number, number] => {
     const o = 8 + i * 16;
     const [ofs, len] = version === 21 && dv.getInt32(o, true) < 0x100 && dv.getInt32(o + 4, true) >= 1036 ? [dv.getInt32(o + 4, true), dv.getInt32(o + 8, true)] : [dv.getInt32(o, true), dv.getInt32(o + 4, true)];
@@ -84,7 +84,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   const F = (o: number) => dv.getFloat32(o, true), I = (o: number) => dv.getInt32(o, true);
   const info: string[] = [];
 
-  // ---------- lump-ы BSP ----------
+  // ---------- BSP lumps ----------
   const [vO, vL] = lump(3), nVert = vL / 12;
   const [pO] = lump(1);
   const [eO, eL] = lump(12), [seO, seL] = lump(13);
@@ -119,22 +119,22 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       lightofs: I(o + 20), lmMins: [I(o + 28), I(o + 32)], lmSize: [I(o + 36), I(o + 40)] };
   };
 
-  // ---------- сущности ----------
+  // ---------- entities ----------
   const [enO, enL] = lump(0);
   let entText = '';
   for (let p = enO; p < enO + enL && u8[p]; p++) entText += String.fromCharCode(u8[p]!);
   const ents = parseEntities(entText);
 
-  // ---------- pakfile (материалы карты: patch-vmt под cubemap'ы) ----------
+  // ---------- pakfile (map materials: patch-vmt for cubemaps) ----------
   let pak: Archive | null = null;
   const [pkO, pkL] = lump(40);
   if (pkL) {
     try { const blob = new Blob([u8.subarray(pkO, pkO + pkL)]) as Blob & { name: string }; Object.defineProperty(blob, 'name', { value: 'pakfile.zip' }); pak = await openZip(blob as unknown as BlobFile); } catch { pak = null; }
   }
   const dec = new TextDecoder('latin1');
-  interface Mat { stem: string; alphaTest: boolean; translucent: boolean; tool: boolean; found: boolean; /** текстура, если .vmt есть только в pakfile */ tex?: string; /** WorldVertexTransition: вторая текстура (смешивание по альфе вершин дисплейсмента) */ wvt?: string; /** вода/стекло с преломлением (плоскость воды — у меша) */ fx?: ScreenFx }
+  interface Mat { stem: string; alphaTest: boolean; translucent: boolean; tool: boolean; found: boolean; /** texture, if the .vmt exists only in the pakfile */ tex?: string; /** WorldVertexTransition: the second texture (blended by displacement vertex alpha) */ wvt?: string; /** water/glass with refraction (the water plane lives on the mesh) */ fx?: ScreenFx }
   const mats = new Map<string, Mat>();
-  /** Материал по имени из BSP/MDL: patch -> include; итоговый stem — путь .vmt без materials/. */
+  /** Material by name from BSP/MDL: patch -> include; the resulting stem is the .vmt path without materials/. */
   const material = async (name: string): Promise<Mat> => {
     let stem = matStem(name);
     const key = stem;
@@ -150,15 +150,15 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       if (vi.include) { stem = matStem(vi.include); m.stem = stem; continue; }
       m.alphaTest = vi.alphaTest; m.translucent = vi.translucent;
       const text = dec.decode(data), b2 = vmtKey(text, '$basetexture2');
-      // вода и преломляющее стекло: отражение и преломление по снимку экрана (ScreenFx)
+      // water and refracting glass: reflection and refraction from the screen snapshot (ScreenFx)
       const fx = vmtScreenFx(text, vi.shader, !!vi.base);
-      if (fx) { if (/waterbeneath/.test(stem)) m.tool = true; else m.fx = fx; } // waterbeneath — нижняя сторона воды
+      if (fx) { if (/waterbeneath/.test(stem)) m.tool = true; else m.fx = fx; } // waterbeneath is the underside of the water
       if (/worldvertextransition/.test(vi.shader) && b2) m.wvt = matStem(b2);
       if (/^tools\//.test(stem) || /^(nodraw|toolsnodraw)$/.test(vi.shader)) m.tool = true;
       break;
     }
     if (!m.found && /^maps\/[^/]+\//.test(stem)) {
-      // patch-материал карты без pakfile: «maps/<карта>/wood/x_1_2_3» -> «wood/x»
+      // a map patch material without a pakfile: "maps/<map>/wood/x_1_2_3" -> "wood/x"
       const alt = stem.replace(/^maps\/[^/]+\//, '').replace(/(_-?\d+){3}$/, '');
       const r = await material(alt);
       mats.set(key, r);
@@ -168,7 +168,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
     return m;
   };
 
-  // ---------- карта освещения: упаковка полками в атлас RGB ----------
+  // ---------- lightmap: shelf packing into an RGB atlas ----------
   const lmW = 2048, lmFaces: Array<{ f: number; x: number; y: number; w: number; h: number }> = [];
   let shelfX = 4, shelfY = 0, shelfH = 4;
   const lmPos = new Map<number, { x: number; y: number; w: number; h: number }>(), bumpFaces = new Set<number>();
@@ -180,7 +180,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
     for (const { f, i } of order) {
       const w = f.lmSize[0] + 1, h = f.lmSize[1] + 1;
       if (f.lightofs + w * h * 4 > lL) continue;
-      // рельеф: за обычной картой — ещё три, по направлениям базиса (для каждого стиля света)
+      // bump: after the regular map come three more, one per basis direction (for each light style)
       if (f.texinfo >= 0 && f.texinfo < nTexinfo && I(tiO + f.texinfo * 72 + 64) & SURF_BUMPLIGHT && f.lightofs + w * h * 16 <= lL) bumpFaces.add(i);
       if (shelfX + w + 2 > lmW) { shelfX = 0; shelfY += shelfH + 2; shelfH = 0; }
       const r = { f: i, x: shelfX + 1, y: shelfY + 1, w, h };
@@ -193,8 +193,8 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   if (lmH && lmH <= 8192) {
     lightmap = new Uint8Array(lmW * lmH * 3);
     if (bumpFaces.size) bumpLm = [new Uint8Array(lmW * lmH * 3), new Uint8Array(lmW * lmH * 3), new Uint8Array(lmW * lmH * 3)];
-    // ColorRGBExp32 -> гамма 2.2, половинная яркость (шейдер умножает ×2)
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) lightmap.fill(128, (y * lmW + x) * 3, (y * lmW + x) * 3 + 3); // «без освещения»: ×1
+    // ColorRGBExp32 -> gamma 2.2, half brightness (the shader multiplies by 2)
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) lightmap.fill(128, (y * lmW + x) * 3, (y * lmW + x) * 3 + 3); // "unlit": ×1
     const px = (o: number) => {
       const e = dv.getInt8(o + 3);
       const k = Math.pow(2, e) / 255;
@@ -210,7 +210,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
           const c = px(so), o = ((r.y + y) * lmW + r.x + x) * 3;
           for (let k = 0; k < 3; k++) lightmap[o + k] = enc(c[k]!);
           if (!bumpLm) continue;
-          // грань без рельефа — во всех трёх картах базиса та же яркость
+          // a face without bump: the same brightness in all three basis maps
           for (let b = 0; b < 3; b++) {
             const L = bumpLm[b]!;
             if (bumped) { const cb = px(so + (b + 1) * blk); for (let k = 0; k < 3; k++) L[o + k] = enc(cb[k]!); }
@@ -220,7 +220,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
     }
   }
 
-  // ---------- 3D-небо: область листа sky_camera, показ в масштабе (p − origin) × scale ----------
+  // ---------- 3D sky: the sky_camera leaf area, shown at (p − origin) × scale ----------
   const [lfO, lfL] = lump(10), [ndO, ndL] = lump(5), [lffO, lffL] = lump(16);
   const leafSize = version === 19 && lfL % 56 === 0 ? 56 : 32, nLeafs = Math.floor(lfL / leafSize);
   const leafArea = (li: number) => (li >= 0 && li < nLeafs ? dv.getInt16(lfO + li * leafSize + 6, true) & 0x1ff : -1);
@@ -237,7 +237,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   const skyCam = ents.find((e) => e.get('classname') === 'sky_camera'), skyO = vec(skyCam?.get('origin')), skyS = +(skyCam?.get('scale') ?? 16) || 16;
   let skyArea = skyCam ? leafArea(pointLeaf(skyO)) : -1;
   const start = ents.find((e) => /^info_player_start$/.test(e.get('classname') ?? ''));
-  if (skyArea >= 0 && start && leafArea(pointLeaf(vec(start.get('origin')))) === skyArea) skyArea = -1; // небо в той же области — не отделяем
+  if (skyArea >= 0 && start && leafArea(pointLeaf(vec(start.get('origin')))) === skyArea) skyArea = -1; // the sky is in the same area: do not separate it
   const skyFaces = new Set<number>();
   if (skyArea >= 0)
     for (let li = 0; li < nLeafs; li++) {
@@ -247,7 +247,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
     }
   const toSky = (p: number[]) => [(p[0]! - skyO[0]!) * skyS, (p[1]! - skyO[1]!) * skyS, (p[2]! - skyO[2]!) * skyS];
 
-  // ---------- браши ----------
+  // ---------- brushes ----------
   const offsetOf = new Map<number, number[]>();
   offsetOf.set(0, [0, 0, 0]);
   for (const e of ents) {
@@ -278,10 +278,10 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       const isSky = skyFaces.has(fi), [tw, th] = texSize(td);
       const pn = [F(pO + f.plane * 20), F(pO + f.plane * 20 + 4), F(pO + f.plane * 20 + 8)];
       if (f.side) { pn[0] = -pn[0]!; pn[1] = -pn[1]!; pn[2] = -pn[2]!; }
-      // вода: свой меш на каждую плоскость (отражение строится по плоскости)
+      // water: a separate mesh per plane (the reflection is built from the plane)
       let pk = '';
       if (mat.fx?.kind === 'water') {
-        // у воды видна только верхняя грань: боковые (стенки объёма воды) игра не рисует
+        // only the top face of water is visible: the game does not draw the sides (walls of the water volume)
         if (pn[2]! < 0.7) { skipped++; continue; }
         const v0 = edgeVert(f.firstEdge), d = pn[0]! * (F(vO + v0 * 12) + off[0]!) + pn[1]! * (F(vO + v0 * 12 + 4) + off[1]!) + pn[2]! * (F(vO + v0 * 12 + 8) + off[2]!);
         pk = '#' + [...pn.map((x) => x.toFixed(3)), d.toFixed(1)].join(',');
@@ -300,7 +300,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       const corners: number[][] = [];
       for (let k = 0; k < f.numEdges; k++) { const v = edgeVert(f.firstEdge + k); corners.push([F(vO + v * 12), F(vO + v * 12 + 4), F(vO + v * 12 + 8)]); }
       if (f.disp >= 0 && diL && f.disp * 176 < diL && corners.length === 4) {
-        // дисплейсмент: сетка (2^power+1)², углы — от startPosition
+        // displacement: a (2^power+1)² grid, corners from startPosition
         const di = diO + f.disp * 176, start = [F(di), F(di + 4), F(di + 8)], dvStart = I(di + 12), power = I(di + 20), n = (1 << power) + 1;
         let s0 = 0, best = Infinity;
         corners.forEach((c, k) => { const d = Math.hypot(c[0]! - start[0]!, c[1]! - start[1]!, c[2]! - start[2]!); if (d < best) { best = d; s0 = k; } });
@@ -314,7 +314,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
             grid.push(bp);
             push([bp[0]! + F(o) * dist, bp[1]! + F(o + 4) * dist, bp[2]! + F(o + 8) * dist], pn, bp);
           }
-        // нормали по сетке
+        // normals from the grid
         const idx0 = b.idx.length;
         for (let y = 0; y < n - 1; y++)
           for (let x = 0; x < n - 1; x++) {
@@ -328,7 +328,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
           const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
           for (const j of [ia, ib, ic]) { acc[j * 3] += nx; acc[j * 3 + 1] += ny; acc[j * 3 + 2] += nz; }
         }
-        // ориентация треугольников — по нормали плоскости грани
+        // triangle orientation follows the face plane normal
         let dot = 0;
         for (let j = 0; j < n * n; j++) dot += acc[j * 3]! * pn[0]! + acc[j * 3 + 1]! * pn[1]! + acc[j * 3 + 2]! * pn[2]!;
         const sgn = dot < 0 ? -1 : 1;
@@ -338,7 +338,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
           for (let k = 0; k < 3; k++) b.nor[(base + j) * 3 + k] = (acc[j * 3 + k]! / l) * sgn;
         }
         void grid;
-        // WorldVertexTransition: второй слой поверх, прозрачность — альфа вершин дисплейсмента (0..255)
+        // WorldVertexTransition: a second layer on top, opacity is the displacement vertex alpha (0..255)
         if (mat.wvt) {
           const ob = batch((isSky ? 'sky|' : '') + 'wvt|' + mat.stem), ob0 = ob.pos.length / 3;
           for (let j = 0; j < n * n; j++) {
@@ -353,7 +353,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       }
       const base = b.pos.length / 3;
       for (const p of corners) push(p, pn, p);
-      // веер; вершины грани Source идут по часовой стрелке — меняем порядок на против
+      // fan; Source face vertices are clockwise, the order is switched to counter-clockwise
       for (let k = 1; k + 1 < corners.length; k++) b.idx.push(base, base + k + 1, base + k);
       brushFaces++;
     }
@@ -389,10 +389,10 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   const lostMats = [...mats.values()].filter((m) => !m.found && !m.tool).map((m) => m.stem);
   if (lostMats.length) info.push(`Не найдено материалов: ${lostMats.length} (${lostMats.slice(0, 4).join(', ')}${lostMats.length > 4 ? '…' : ''})`);
 
-  // ---------- реквизит ----------
+  // ---------- props ----------
   const B = new LevelBuilder();
   const protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>();
-  // общие include-модели анимаций читаются один раз на карту
+  // shared include animation models are read once per map
   const fileCache = new Map<string, Promise<Uint8Array | null>>();
   const readCached = (p: string) => { if (/\/shared\//.test(p)) { let r = fileCache.get(p); if (!r) fileCache.set(p, (r = ctx.readPath(p))); return r; } return ctx.readPath(p); };
   let posed = 0;
@@ -404,14 +404,14 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
     try {
       const m = await loadMdlByPath(path, readCached, skin, anim !== undefined);
       if (m && m.skeleton && anim !== undefined) {
-        // персонаж: поза первого кадра «idle» вместо T-позы
+        // character: the pose of the first "idle" frame instead of the T-pose
         const mo = pickIdle(m.motions, anim);
         if (mo) { m.meshes = await bakePose(m, mo, 0); posed++; poseNames.set(mo.name, (poseNames.get(mo.name) ?? 0) + 1); }
       }
       if (m && m.meshes.length) {
         const parts: Mesh[] = [];
         for (const p of m.meshes) {
-          // материал: первый существующий .vmt из путей модели
+          // material: the first existing .vmt from the model's paths
           let stem = matStem(p.materialPaths?.[0] ?? p.texture), mat: Mat | null = null;
           for (const c of p.materialPaths ?? []) { const r = await material(c); if (r.found) { mat = r; stem = r.stem; break; } }
           if (mat?.tool) continue;
@@ -425,7 +425,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   };
   let statics = 0, entProps = 0, skyProps = 0;
   const skyM = (M: number[]) => M.map((v, k) => (k < 12 ? (k % 4 === 3 ? v : v * skyS) : k < 15 ? (v - skyO[k - 12]!) * skyS : v));
-  // статический реквизит: game lump `sprp` / `prps` (VTMB)
+  // static props: game lump `sprp` / `prps` (VTMB)
   const [gO, gL] = lump(35);
   if (gL >= 4) {
     const n = I(gO);
@@ -462,7 +462,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
     const mdl = (e.get('model') ?? '').toLowerCase().replace(/\\/g, '/');
     if (!/\.mdl$/.test(mdl)) continue;
     const cls = e.get('classname') ?? '';
-    if (/^(env_sprite|info_|light|npc_maker)/.test(cls)) continue; // npc_maker — точки появления, в игре их не видно
+    if (/^(env_sprite|info_|light|npc_maker)/.test(cls)) continue; // npc_maker: spawn points, not visible in game
     const skin = +(e.get('skin') ?? 0) || 0;
     const org = vec(e.get('origin')), sky = skyArea >= 0 && leafArea(pointLeaf(org)) === skyArea;
     const character = /^models\/character\//.test(mdl) || /^npc_/.test(cls);
@@ -480,7 +480,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
   if (posed) info.push(`Персонажи: ${posed} моделей поставлены в позу первого кадра (${[...poseNames].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, c]) => `${n} ×${c}`).join(', ')})`);
   if (missing.size) info.push(`Не найдено моделей: ${missing.size} (${[...missing].slice(0, 4).join(', ')}${missing.size > 4 ? '…' : ''})`);
   const all = [...props, ...meshes];
-  // 2D-небо (worldspawn skyname): куб materials/skybox/<имя>{ft,rt,bk,lf,up,dn} вокруг всего; ft смотрит на +X, справа rt (−Y)
+  // 2D sky (worldspawn skyname): a materials/skybox/<name>{ft,rt,bk,lf,up,dn} cube around everything; ft faces +X, rt (−Y) is to the right
   const skyName = ents.find((e) => e.get('classname') === 'worldspawn')?.get('skyname')?.toLowerCase();
   let sky2d = false;
   if (skyName && all.length) {
@@ -494,7 +494,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       if (!(await ctx.readPath(`materials/skybox/${skyName}${n}.vmt`))) continue;
       const uv = [0, 0, 1, 0, 1, 1, 0, 1], pos = new Float32Array(12);
       for (let i = 0; i < 4; i++) pos.set(P(uv[i * 2]!, uv[i * 2 + 1]!), i * 3);
-      // изнутри: обход против часовой при взгляде из центра; нормаль внутрь
+      // from the inside: counter-clockwise winding when viewed from the centre; the normal points inward
       const nor = new Float32Array(12).map((_, i) => -D[i % 3]!);
       all.push({ name: `небо 2D · ${skyName}${n}`, texture: `skybox/${skyName}${n}`, materialPaths: [`materials/skybox/${skyName}${n}.vmt`], vertexCount: 4, pos, nor, uv: Float32Array.from(uv),
         ...(lightmap ? { uv2: Float32Array.from([0, 0, 0, 0, 0, 0, 0, 0].map((_, k) => 1.5 / (k & 1 ? lmH : lmW))) } : {}),
@@ -502,7 +502,7 @@ export async function loadSourceBsp(main: VFile, ctx: LoadContext): Promise<Mode
       sky2d = true;
     }
   }
-  // дальний фон 3D-неба (холмы, купол вокруг уровня) закрывает карту при взгляде снаружи — скрыт по умолчанию
+  // the far 3D sky backdrop (hills, a dome around the level) hides the map when viewed from outside: hidden by default
   const core = all.filter((m) => !m.name.startsWith('небо 3D'));
   if (core.length && core.length < all.length) {
     const cb = boundsOf(core), c = [0, 1, 2].map((k) => (cb.min[k]! + cb.max[k]!) / 2), r = Math.hypot(cb.max[0]! - c[0]!, cb.max[1]! - c[1]!, cb.max[2]! - c[2]!) || 1;

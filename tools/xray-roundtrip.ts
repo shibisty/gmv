@@ -1,12 +1,12 @@
-// Проверка записи .object: прочитать объекты SDK → записать заново → прочитать → сравнить треугольники
-// (позиции, нормали по сглаживанию, UV) как мультимножества.
-//   npx tsx tools/xray-roundtrip.ts <файлы .object…>
+// Checking .object writing: read SDK objects → write them again → read → compare triangles
+// (positions, smoothing normals, UVs) as multisets.
+//   npx tsx tools/xray-roundtrip.ts <.object files…>
 import { readFileSync } from 'node:fs';
 import { objectMeshes, parseObject } from '../packages/xray-v1/src/object';
 import { writeObject } from '../packages/xray-v1/src/write-object';
 
 const r4 = (x: number) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4);
-/** Треугольники: ключ (поверхность, позиции и UV углов с сохранением обхода) -> нормали углов. */
+/** Triangles: key (surface, corner positions and UVs preserving the winding) -> corner normals. */
 const tris = (ms: ReturnType<typeof objectMeshes>) => {
   const out = new Map<string, number[][][]>();
   for (const m of ms) for (let t = 0; t < m.indices.length; t += 3) {
@@ -34,7 +34,7 @@ for (const f of process.argv.slice(2)) {
   const b = readFileSync(f), o = parseObject(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   const ms = objectMeshes(o);
   const surfaces = o.surfaces.map((s) => ({ name: s.name, texture: s.texture, eshader: s.eshader, cshader: s.cshader, gamemtl: s.gamemtl, twoSided: !!(s.flags & 1) }));
-  // поверхности одного меша собираются обратно в один меш: сглаживание в SDK идёт через границы поверхностей
+  // the surfaces of one mesh are reassembled into one mesh: SDK smoothing crosses surface boundaries
   const byMesh = new Map<string, { pos: number[]; nor: number[]; uv: number[]; idx: number[]; surf: number[] }>();
   for (const m of ms) {
     const name = m.name.slice(0, m.name.indexOf(': ')), g = byMesh.get(name) ?? byMesh.set(name, { pos: [], nor: [], uv: [], idx: [], surf: [] }).get(name)!;

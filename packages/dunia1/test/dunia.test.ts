@@ -26,11 +26,11 @@ describe('Dunia (Far Cry 2)', () => {
     lzo1xDecompress(packed, 0, out);
     expect(out).toEqual(plain);
     expect(() => lzo1xDecompress(packed.subarray(0, 60), 0, new Uint8Array(plain.length))).toThrow(/LZO/);
-    // любой обрыв (в том числе посреди хвостовых литералов, где позиция становилась NaN) — ошибка, а не зацикливание
+    // any truncation (including in the middle of trailing literals, where the position became NaN) is an error, not an endless loop
     let thrown = 0;
     for (let n = 1; n < packed.length; n++) { try { lzo1xDecompress(packed.subarray(0, n), 0, new Uint8Array(plain.length)); } catch { thrown++; } }
-    expect(thrown).toBeGreaterThan(packed.length - 6); // без маркера конца, но с полным выходом — допустимо
-    const t = Uint8Array.from([20, 65, 66, 67]); // 3 литерала (состояние 3), затем конец входа
+    expect(thrown).toBeGreaterThan(packed.length - 6); // no end marker but full output: acceptable
+    const t = Uint8Array.from([20, 65, 66, 67]); // 3 literals (state 3), then the end of input
     expect(() => lzo1xDecompress(t, 0, new Uint8Array(16))).toThrow(/LZO/);
   });
 
@@ -68,12 +68,12 @@ describe('Dunia (Far Cry 2)', () => {
     const a = s.archives[0]!;
     expect(a.kind).toBe('dunia-fat');
     expect(a.entries.map((e) => e.path)).toEqual(['graphics/_materials/test-m-1.xbm', 'graphics/objects/box.xbg']);
-    expect(a.lookup(TEX)).not.toBeNull(); // нет в списке, но доступен по ссылке
+    expect(a.lookup(TEX)).not.toBeNull(); // not in the list but reachable by reference
     const m = (await s.loadModel([a.fileOf(a.lookup(MODEL)!)]))!;
     expect(m.meshes.map((x) => [x.name, x.texture])).toEqual([['BOX · BOXMAT', TEX]]);
     const me = m.meshes[0]!;
     expect(Array.from(me.pos.subarray(3, 6))).toEqual([1, 0, 0]);
-    expect(Array.from(me.indices)).toEqual([0, 1, 2, 0, 2, 3]); // порядок треугольников развёрнут против часовой
+    expect(Array.from(me.indices)).toEqual([0, 1, 2, 0, 2, 3]); // triangle order is flipped to counter-clockwise
     expect(me.nor[2]).toBeCloseTo(1, 1);
     expect(m.defaultZUp).toBe(true);
     const t = await s.resolveTexture(0);
@@ -110,7 +110,7 @@ describe('Dunia: анимации .mab', () => {
 
   it('разделы: постоянные и ключевые повороты по блокам из 8, пропуски интерполируются, смещения; маски -> кости', () => {
     const keys = Array.from({ length: 10 }, (_, k) => rz(k * 10));
-    const holes = keys.map((q, k) => (k === 3 ? null : q)); // ключ 3 пропущен — интерполяция между 20° и 40°
+    const holes = keys.map((q, k) => (k === 3 ? null : q)); // key 3 is missing: interpolation between 20° and 40°
     const u = makeMab({ keys: 10, duration: 0.6, constRot: [[0, rz(90)]], rotKeys: [[1, keys], [40, holes]], constPos: [[2, [0, 0, 5]]], posKeys: [[0, keys.map((_, k) => [k, 0, 0])]] });
     const a = parseMab(u);
     expect([a.keys, a.rate]).toEqual([10, 15]);
@@ -119,13 +119,13 @@ describe('Dunia: анимации .mab', () => {
     expect(near(a.rotKeys.get(40)![3]!, rz(30))).toBe(true);
     expect(a.constPos.get(2)).toEqual([0, 0, 5]);
     expect(a.posKeys.get(0)![7]).toEqual([7, 0, 0]);
-    // без ключевых поворотов (только позы) — тоже читается
+    // without keyed rotations (poses only): also readable
     expect(parseMab(makeMab({ keys: 4, duration: 0.2, constRot: [[0, rz(0)]] })).rotKeys.size).toBe(0);
   });
 
   it('движение: кости -> узлы, у корня — перевод в пространство родителя-узла', () => {
     const a = parseMab(makeMab({ keys: 2, duration: 1 / 15, rotKeys: [[0, [rz(0), rz(90)]]], posKeys: [[0, [[0, 0, 1], [0, 0, 2]]]] }));
-    const C = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1, 1]); // родитель на высоте 1
+    const C = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1, 1]); // parent at height 1
     const m = buildMabMotion('t', a, [5], new Map([[0, C]]));
     const ch = m.chan.get(5)!;
     expect(ch.pos![1]![1].map((v) => +v.toFixed(3))).toEqual([0, 0, 1]);
@@ -140,7 +140,7 @@ describe('Dunia: анимации .mab', () => {
     const ch = m.chan.get(2)!;
     expect(ch.pos!.map(([, p]) => p.map((v) => +v.toFixed(3)))).toEqual([[0, 0, 1], [0, 1, 1], [0, 2, 1]]);
     expect(near(ch.rot![2]![1], rz(90))).toBe(true);
-    // без движения корня — свои ключи кости как есть
+    // without root motion: the bone's own keys as is
     const still = buildMabMotion('t', parseMab(makeMab({ keys: 2, duration: 1 / 15, constPos: [[0, [0, 0, 1]]], rootPos: [[1, 1, 0], [1, 1, 0]] })), [2], new Map(), { bone: 0, rot: rz(0), pos: [0, 0, 1] });
     expect(still.chan.get(2)!.pos).toEqual([[0, [0, 0, 1]]]);
   });
@@ -152,7 +152,7 @@ describe('Dunia: анимации .mab', () => {
     const h = kitHiddenParts(parts);
     const shown = parts.filter((n) => !h.has(n));
     expect(shown).toEqual(['P_MERC_CAUCASIANHEAD01', 'P_MERC_EYESCAUCASIANHEAD01', 'P_MERC_CAUCASIAN_BEATER_ARMS', 'P_MERC_UB_BEATER01', 'P_MERC_NOHAT', 'P_MERC_BOOT01']);
-    expect(kitHiddenParts(['BODY', 'HEAD']).size).toBe(0); // не кит
+    expect(kitHiddenParts(['BODY', 'HEAD']).size).toBe(0); // not a kit
   });
 
   it('скелет .skeleton: имена (у корня за именем флаг), родители, позы; переподвешивание с сохранением bind-позы', () => {
@@ -187,12 +187,12 @@ describe('Dunia: анимации .mab', () => {
     const m = (await s.loadModel([a.fileOf(a.lookup(MODEL2)!)]))!;
     expect(m.skeleton).not.toBeNull();
     expect(m.info.join('\n')).toMatch(/Скелет анимаций: test\\hips_ref\.skeleton \(1 костей\)/);
-    // список: .mab из папки скелета (имена — из XML-списка; здесь список мал, поэтому запись найдена через lookup)
+    // list: .mab files from the skeleton folder (names come from the XML list; here the list is small, so the record is found via lookup)
     const mot = await m.loadMotions!(a.fileOf(a.lookup('graphics\\characters\\test\\animations\\turn.mab')!));
     m.skeleton!.pose(mot[0]!, 1 / 15, false);
-    const M = m.skeleton!.skinV[1]!; // узел «Bone»
+    const M = m.skeleton!.skinV[1]!; // the "Bone" node
     const x = M[0]! * 1 + M[12]!, y = M[1]! * 1 + M[13]!;
-    expect([+x.toFixed(3), +y.toFixed(3)]).toEqual([0, 1]); // (1,0,0) повёрнута на 90° вокруг Z
+    expect([+x.toFixed(3), +y.toFixed(3)]).toEqual([0, 1]); // (1,0,0) rotated by 90° about Z
   });
 });
 
@@ -221,13 +221,13 @@ describe('Dunia: уровни Far Cry 2', () => {
     expect(fcbString(r.children[0]!.values.get(fcbHash('hidName')))).toBe('A');
     expect(fcbVec3(r.children[0]!.values.get(fcbHash('hidPos')))).toEqual([1, 2, 3]);
     expect(worldSectorXY(u.subarray(0, 64))).toEqual([1, 2]);
-    // ссылки: значение 0xFE + смещение назад, объект 0xFE + номер
+    // references: value 0xFE + back offset, object 0xFE + number
     const b = [...makeFcb({ type: 'R', values: [['a', fv.str('xy')]], kids: [] })];
-    b[16] = 2; // два ребёнка
+    b[16] = 2; // two children
     const at = b.length;
     b.push(0, ...new Uint8Array(new Uint32Array([fcbHash('K')]).buffer), 1, ...new Uint8Array(new Uint32Array([fcbHash('b')]).buffer));
-    const valAt = b.length; b.push(0xfe, ...new Uint8Array(new Uint32Array([valAt - (16 + 1 + 4 + 1 + 4)]).buffer)); // ссылка на значение 'a'
-    b.push(0xfe, 1, 0, 0, 0); // второй ребёнок — ссылка на объект №1
+    const valAt = b.length; b.push(0xfe, ...new Uint8Array(new Uint32Array([valAt - (16 + 1 + 4 + 1 + 4)]).buffer)); // reference to value 'a'
+    b.push(0xfe, 1, 0, 0, 0); // the second child is a reference to object #1
     const r2 = parseFcb(Uint8Array.from(b));
     expect(at).toBeGreaterThan(0);
     expect(fcbString(r2.children[0]!.values.get(fcbHash('b')))).toBe('xy');
@@ -254,7 +254,7 @@ describe('Dunia: уровни Far Cry 2', () => {
     expect(terrainStep(2, 1)).toBe(1);
     const sectors = new Map([[1, s]]);
     const ms = terrainMeshes({ x0: 1, y0: 0, w: 1, h: 1 }, sectors, 2, [{ name: 'Grass', texture: 'g.xbt', normal: '', tiling: 32 }, { name: 'Rock', texture: 'r.xbt', normal: '', tiling: 4 }], 1);
-    // основа — Grass на всём секторе; Rock (слот 1, бит 1 при x ≥ 32) — наложение с прозрачностью: клетки x 31…63
+    // the base is Grass over the whole sector; Rock (slot 1, bit 1 at x ≥ 32) is overlaid with opacity: cells x 31…63
     expect(ms.map((m) => m.name)).toEqual(['Ландшафт · Grass', 'Ландшафт · Rock (наложение 1)']);
     expect(ms.map((m) => m.indices.length / 3)).toEqual([64 * 64 * 2, 33 * 64 * 2]);
     const rock = ms[1]!;
@@ -262,8 +262,8 @@ describe('Dunia: уровни Far Cry 2', () => {
     const alphaAt = (x: number) => rock.vertexAlpha![Array.from({ length: rock.vertexCount }, (_, i) => i).find((i) => rock.pos[i * 3] === 64 + x && rock.pos[i * 3 + 1] === 0)!];
     expect([alphaAt(31), alphaAt(32), alphaAt(40)]).toEqual([0, 1, 1]);
     const g = ms[0]!;
-    expect([g.pos[0], g.pos[1], g.pos[2]]).toEqual([64, 0, 0]); // сектор x 1 — от 64 м
-    expect(g.uv[0]).toBeCloseTo(32); // 64 м × 32 повтора / 64 м
+    expect([g.pos[0], g.pos[1], g.pos[2]]).toEqual([64, 0, 0]); // sector x 1 starts at 64 m
+    expect(g.uv[0]).toBeCloseTo(32); // 64 m × 32 repeats / 64 m
     expect(g.nor[2]).toBeLessThan(1);
   });
 
@@ -282,7 +282,7 @@ describe('Dunia: уровни Far Cry 2', () => {
     expect([...r.unknownArchetype]).toEqual(['OA.Nope']);
     const q = anglesQuat([0, 0, 90]); // X -> Y
     expect(q[0]).toBeCloseTo(Math.SQRT1_2); expect(q[3]).toBeCloseTo(Math.SQRT1_2);
-    const q2 = anglesQuat([90, 0, 90]); // сначала X, затем Z: ось Y -> Z (поворот X) -> остаётся Z
+    const q2 = anglesQuat([90, 0, 90]); // X first, then Z: the Y axis -> Z (X rotation) -> stays Z
     const up = [2 * (q2[1]! * q2[2]! - q2[0]! * q2[3]!), 1 - 2 * (q2[1]! ** 2 + q2[3]! ** 2), 2 * (q2[2]! * q2[3]! + q2[0]! * q2[1]!)];
     expect(up.map((v) => Math.round(v) + 0)).toEqual([0, 0, 1]);
   });
@@ -316,7 +316,7 @@ describe('Dunia: уровни Far Cry 2', () => {
     const terrain = m.meshes.filter((x) => x.name.startsWith('Ландшафт'));
     expect(terrain.map((x) => x.texture)).toEqual(['graphics\\terrain\\grass_d.xbt']);
     expect(terrain[0]!.indices.length / 3).toBe(128 * 64 * 2);
-    // Box_1 повёрнут на 90° вокруг Z: вершина (1, 0, 0) модели -> (70, 11, 3)
+    // Box_1 rotated by 90° about Z: model vertex (1, 0, 0) -> (70, 11, 3)
     const box = m.meshes.find((x) => x.texture === TEX)!;
     const pts = Array.from({ length: box.vertexCount }, (_, i) => [box.pos[i * 3]!, box.pos[i * 3 + 1]!, box.pos[i * 3 + 2]!].map((v) => Math.round(v * 100) / 100).join(','));
     expect(pts).toContain('70,11,3');
@@ -350,7 +350,7 @@ describe('Dunia: уровни Far Cry 2', () => {
     const MH = fc2Hash(MODEL);
     const col = { type: 'CCollectionComponent', kids: [{ type: 0x114cfee7, values: [[0xe96c3cc5, fv.u32(5)]] as Array<[number, Uint8Array]>, kids: [{ type: 0xa18c8484, values: [
       [0x89c8c095, arr([MH], u32)], [0x58ad43e2, arr([2], u32)],
-      [0x798c33d5, arr([(0 << 8) | 2, (2 << 8) | 1], u32)], // группа 1: 2 экземпляра с 0, группа 2: 1 с 2
+      [0x798c33d5, arr([(0 << 8) | 2, (2 << 8) | 1], u32)], // group 1: 2 instances from 0, group 2: 1 from 2
       [0xb0484974, arr([0, 0, 0, 0, 0, 0, 0, 0], (b, v) => b.f32(v))],
       [0xd28100c0, arr([0, 1, 2], (b, i) => b.u16(700 + i * 10).u16(100))],
       [0x8e2752ca, arr([3, 3, 3], (b, v) => b.f32(v))],
@@ -418,7 +418,7 @@ describe('Dunia: уровни Far Cry 2', () => {
     const ms = realTreeMeshes(t, { texture: 'bark.xbt' }, { texture: 'leaf.xbt' });
     expect(ms.map((m) => [m.name, m.texture, m.indices.length / 3])).toEqual([['RealTree · ветви (приближённо)', 'bark.xbt', 4 * 2 * 3], ['RealTree · листва (приближённо)', 'leaf.xbt', 4]]);
     expect(ms[1]!.alphaTest).toBe(true);
-    // в уровне: коллекция ссылается на дерево хешем пути
+    // in the level: a collection references the tree by path hash
     const TREE = 'graphics\\vegetation\\test\\rt_test.rtr', TH = fc2Hash(TREE);
     const arr = (vals: number[], f: (b: InstanceType<typeof BinT>, v: number) => void) => { const b = new BinT().u32(vals.length); for (const v of vals) f(b, v); return b.toU8(); };
     const col = { type: 'CCollectionComponent', kids: [{ type: 0x114cfee7, kids: [{ type: 0xa18c8484, values: [
@@ -448,7 +448,7 @@ describe('Dunia: уровни Far Cry 2', () => {
     const s = parseTerrainSector(makeTerrain(0, (x) => (x < 16 ? 1 : 10), [0, 255, 255, 255], () => 1, 5));
     expect(s.water).toBe(5);
     const w = waterMesh({ x0: 0, y0: 0, w: 1, h: 1 }, new Map([[0, s]]), 1, 1)!;
-    expect(w.indices.length / 3).toBe(16 * 64 * 2); // клетки x 0…15 (угол x 16 — уже выше воды, но x 15 — ниже)
+    expect(w.indices.length / 3).toBe(16 * 64 * 2); // cells x 0…15 (corner x 16 is already above the water, but x 15 is below)
     expect(Array.from(new Set(Array.from({ length: w.vertexCount }, (_, i) => w.pos[i * 3 + 2])))).toEqual([5]);
     expect(w.vertexAlpha![0]).toBeCloseTo(0.7);
     expect(waterMesh({ x0: 0, y0: 0, w: 1, h: 1 }, new Map([[0, parseTerrainSector(makeTerrain(0, () => 1, [0, 255, 255, 255], () => 1))]]), 1, 1)).toBeNull();

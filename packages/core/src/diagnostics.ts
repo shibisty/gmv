@@ -1,4 +1,4 @@
-// Текст диагностики для отчёта об ошибке: файл, формат, сигнатура и шестнадцатеричный дамп заголовка.
+// Diagnostics text for an error report: file, format, signature and a hex dump of the header.
 import { readHead } from './binary';
 import type { BlobFile, VFile } from './types';
 
@@ -23,7 +23,7 @@ export interface DiagnosticsInput {
 
 export async function buildDiagnostics(d: DiagnosticsInput, headBytes = 64): Promise<string> {
   let head: Uint8Array = new Uint8Array(0);
-  try { head = await readHead(d.file, headBytes); } catch { /* файл недоступен */ }
+  try { head = await readHead(d.file, headBytes); } catch { /* file unavailable */ }
   const size = typeof Blob !== 'undefined' && d.file instanceof Blob ? d.file.size : undefined;
   return [
     `gmv ${d.appVersion ?? ''}`.trim(),

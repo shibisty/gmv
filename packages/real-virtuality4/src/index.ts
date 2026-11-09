@@ -1,4 +1,4 @@
-// Real Virtuality 4 (Arma 3): PBO, PAA/PAC, P3D ODOL v68+ и config.bin. Разборщики — из @gmvjs/real-virtuality3 (общие с Arma 2).
+// Real Virtuality 4 (Arma 3): PBO, PAA/PAC, P3D ODOL v68+ and config.bin. Parsers come from @gmvjs/real-virtuality3 (shared with Arma 2).
 import { hasMagic } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { ODOL_RV4, odolVersion } from '@gmvjs/real-virtuality3';
@@ -10,7 +10,7 @@ export const realVirtuality4Engine = defineEngine({
   i18n: { en: EN },
   archives: [
     {
-      // формат PBO общий с Arma 2: если подключён и @gmvjs/real-virtuality3, откроет любой из двух (код один)
+      // the PBO format is shared with Arma 2: if @gmvjs/real-virtuality3 is attached too, either one opens it (same code)
       id: 'rv4-pbo', title: 'PBO (Arma 3)', engine: 'real-virtuality4', extensions: ['pbo'],
       sniff: (head) => (head[0] === 0 && head[1] === 0x73 && head[2] === 0x72 && head[3] === 0x65 && head[4] === 0x56 ? 1 : head[0] ? 0.3 : 0),
       open: async (file) => (await import('@gmvjs/real-virtuality3/pbo')).openPbo(file),

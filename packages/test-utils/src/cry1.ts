@@ -1,8 +1,8 @@
-// Синтетические файлы CryEngine 1 (Far Cry, «CryTek» 0x744) для тестов.
+// Synthetic CryEngine 1 files (Far Cry, "CryTek" 0x744) for tests.
 export type Chunk = { type: number; ver: number; id: number; body: Uint8Array };
 export const enc = (s: string, n: number) => { const u = new Uint8Array(n); for (let i = 0; i < Math.min(s.length, n - 1); i++) u[i] = s.charCodeAt(i); return u; };
 
-/** Файл CryTek: заголовок 20 байт, чанки (у каждого — свой заголовок 16 байт: тип, версия, смещение, id), таблица в конце. */
+/** CryTek file: a 20-byte header, chunks (each with its own 16-byte header: type, version, offset, id), the table at the end. */
 export function cryFile(chunks: Chunk[], fileType = 0xffff0000): ArrayBuffer {
   let off = 20;
   const placed = chunks.map((c) => { const o = off; off += 16 + c.body.length; return { ...c, off: o }; });
@@ -17,7 +17,7 @@ export function cryFile(chunks: Chunk[], fileType = 0xffff0000): ArrayBuffer {
   return out.buffer;
 }
 
-/** Узел 0x823 (тело без заголовка: имя[64] с +0, объект +64, родитель +68, материал +76, матрица +84, контроллеры +188). */
+/** Node 0x823 (body without a header: name[64] at +0, object +64, parent +68, material +76, matrix +84, controllers +188). */
 export function node(name: string, object: number, mtl: number, tm: number[], ctrl: [number, number, number] = [-1, -1, -1], parent = -1): Chunk {
   const b = new Uint8Array(200), dv = new DataView(b.buffer);
   b.set(enc(name, 64)); dv.setInt32(64, object, true); dv.setInt32(68, parent, true); dv.setInt32(76, mtl, true);
@@ -26,7 +26,7 @@ export function node(name: string, object: number, mtl: number, tm: number[], ct
   return { type: 0xcccc000b, ver: 0x823, id: 2, body: b };
 }
 
-/** Меш 0x744: флаги, числа вершин/UV/граней, вершины {p, n}, грани {v0,v1,v2, материал, сглаживание}, UV, UV-грани, хвост. */
+/** Mesh 0x744: flags, vertex/UV/face counts, vertices {p, n}, faces {v0,v1,v2, material, smoothing}, UVs, UV faces, tail. */
 export function mesh(pos: number[][], faces: number[][], uvs: number[][], tail: Uint8Array = new Uint8Array(0), hasBones = 0): Chunk {
   const nv = pos.length, nf = faces.length, nt = uvs.length;
   const b = new Uint8Array(20 + nv * 24 + nf * 20 + nt * 8 + nf * 12 + tail.length), dv = new DataView(b.buffer);
@@ -40,12 +40,12 @@ export function mesh(pos: number[][], faces: number[][], uvs: number[][], tail: 
   return { type: 0xcccc0000, ver: 0x744, id: 3, body: b };
 }
 
-/** Материал: 0x746 — слоты по 236 байт с +176 (от начала чанка), 0x745 — по 108 байт с +112; diffuse — слот 1. */
+/** Material: 0x746 = 236-byte slots from +176 (from the chunk start), 0x745 = 108 bytes from +112; diffuse is slot 1. */
 export function mtl(name: string, diffuse: string, ver = 0x746): Chunk {
   const size = ver === 0x746 ? 2552 : 1208, b = new Uint8Array(size - 16);
   b.set(enc(name, 64));
   const base = ver === 0x746 ? 176 : 112, stride = ver === 0x746 ? 236 : 108;
-  if (ver === 0x745) b.fill(0xff, base + stride - 28 - 16, base + stride - 16); // мусор перед именем, как в файлах игры
+  if (ver === 0x745) b.fill(0xff, base + stride - 28 - 16, base + stride - 16); // garbage before the name, as in game files
   b.set(enc(diffuse, 64), base + stride - 16);
   return { type: 0xcccc000c, ver, id: 1, body: b };
 }

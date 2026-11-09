@@ -1,4 +1,4 @@
-// id Tech 4: Doom 3 / Quake 4 (MD5 + .md5anim, материалы .mtr), архивы pk4 (ZIP — из ядра).
+// id Tech 4: Doom 3 / Quake 4 (MD5 + .md5anim, .mtr materials), pk4 archives (ZIP, from the core).
 import { ascii, decodeText } from '@gmvjs/core/binary';
 import { loadSameDirMotions } from '@gmvjs/core/session';
 import { TextureLibrary } from '@gmvjs/core/textures';
@@ -24,7 +24,7 @@ export const idtech4Engine = defineEngine({
   ],
   materials: [
     {
-      // материалы .mtr (Doom 3 / Quake 4): имя шейдера -> diffusemap; работает и для .lwo/.ase через assimp
+      // .mtr materials (Doom 3 / Quake 4): shader name -> diffusemap; also works for .lwo/.ase via assimp
       id: 'idtech-mtr',
       async resolve(mesh, lib) {
         if (!mesh.texture) return null;
@@ -32,7 +32,7 @@ export const idtech4Engine = defineEngine({
           const m = new Map<string, string>();
           for (const a of lib.archives)
             for (const e of a.entries)
-              if (e.path.endsWith('.mtr')) { try { parseMtr(decodeText(await a.read(e)), m); } catch { /* пропуск */ } }
+              if (e.path.endsWith('.mtr')) { try { parseMtr(decodeText(await a.read(e)), m); } catch { /* skip */ } }
           return m;
         });
         if (!map.size) return null;

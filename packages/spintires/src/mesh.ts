@@ -1,10 +1,10 @@
-// Spintires / MudRunner: кэш мешей Media/MeshCache/* (файлы без расширения).
-// u32 длина XML + XML <CombineXMesh> (материалы по частям меша) + двоичная часть:
-//   u32 0x01337B44, u32 число узлов, bbox, u32 ?, затем узлы:
-//   i16 родитель, u16 номер, u32 ?, u32 длина имени, имя\0, матрица 4×4 (D3D, строки), u32 число вершин (0 — без меша)
-//   меш: u32 граней, имя, u32 1, u32 костей, кости × матрица, [группы костей], max(костей,1) × u16 номер узла,
-//        bbox, диапазоны атрибутов (D3DXATTRIBUTERANGE), объявление вершин (D3DVERTEXELEMENT9), вершины, индексы, u32 номер.
-//   Узлы коллизий («cdt…») имеют другой формат — пропускаются поиском следующего заголовка.
+// Spintires / MudRunner: the Media/MeshCache/* mesh cache (files without an extension).
+// u32 XML length + <CombineXMesh> XML (materials per mesh part) + a binary part:
+//   u32 0x01337B44, u32 node count, bbox, u32 ?, then the nodes:
+//   i16 parent, u16 number, u32 ?, u32 name length, name\0, 4×4 matrix (D3D, rows), u32 vertex count (0 = no mesh)
+//   mesh: u32 faces, name, u32 1, u32 bones, bones × matrix, [bone groups], max(bones,1) × u16 node number,
+//        bbox, attribute ranges (D3DXATTRIBUTERANGE), vertex declaration (D3DVERTEXELEMENT9), vertices, indices, u32 number.
+//   Collision nodes ("cdt…") have a different format and are skipped by searching for the next header.
 import { half } from '@gmvjs/core/binary';
 import type { Mesh } from '@gmvjs/core/types';
 
@@ -13,7 +13,7 @@ const TYPE_SIZE = [4, 8, 12, 16, 4, 4, 4, 8, 4, 4, 8, 4, 8, 4, 4, 4, 8];
 
 export interface StMaterial { parts: string[]; diffuse: string; normal: string; shading: string; specular: string; name: string; alpha: boolean }
 export interface StNode { index: number; parent: number; name: string; local: Float32Array; world: Float32Array; mesh: Mesh | null; skinned: boolean; material?: string }
-export interface StFile { xml: string; materials: StMaterial[]; nodes: StNode[]; skipped: number; /** SnowRunner (сигнатура 0x0133EF63). */ snow: boolean }
+export interface StFile { xml: string; materials: StMaterial[]; nodes: StNode[]; skipped: number; /** SnowRunner (signature 0x0133EF63). */ snow: boolean }
 
 export const isCombineXMesh = (head: Uint8Array): boolean => {
   if (head.length < 18) return false;
@@ -31,7 +31,7 @@ function parseMaterials(xml: string): StMaterial[] {
   return out;
 }
 
-/** Произведение матриц D3D (строки): a × b. */
+/** D3D matrix product (rows): a × b. */
 function mul(a: Float32Array, b: Float32Array): Float32Array {
   const o = new Float32Array(16);
   for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { let s = 0; for (let k = 0; k < 4; k++) s += a[r * 4 + k]! * b[k * 4 + c]!; o[r * 4 + c] = s; }
@@ -50,7 +50,7 @@ export function parseMeshCache(buf: ArrayBuffer): StFile {
   const nodes: StNode[] = [];
   let skipped = 0;
   const str = (at: number, len: number) => { let s = ''; for (let i = 0; i < len - 1; i++) s += String.fromCharCode(u8[at + i]!); return s; };
-  // номера узлов не обязательно по порядку (у колёс корень — последний номер); родитель — уже прочитанный узел
+  // node numbers are not necessarily in order (for wheels the root has the last number); the parent is an already read node
   const byId = new Map<number, StNode>();
   const isNode = (at: number): boolean => {
     if (at + 12 + 64 > u8.length) return false;
@@ -66,8 +66,8 @@ export function parseMeshCache(buf: ArrayBuffer): StFile {
     const vc = dv.getUint32(at, true), fc = dv.getUint32(at + 4, true), nl = dv.getUint32(at + 8, true);
     if (!vc || vc > 4_000_000 || fc > 8_000_000 || nl > 256) throw new Error('bad mesh');
     const head = at + 12 + nl;
-    // объявление вершин ищем по сигнатуре: u32 n (1..16), n элементов (первый — поток 0, смещение 0), D3DDECL_END {FF 00 00 00 11 00 00 00}.
-    // Между именем и объявлением — кости, группы, bbox, диапазоны (у MudRunner и SnowRunner по-разному).
+    // the vertex declaration is found by signature: u32 n (1..16), n elements (the first is stream 0, offset 0), D3DDECL_END {FF 00 00 00 11 00 00 00}.
+    // Between the name and the declaration are bones, groups, bbox and ranges (different in MudRunner and SnowRunner).
     let q = -1;
     for (let s = head, lim = Math.min(u8.length - 16, head + (1 << 20)); s < lim; s++) {
       const nd = dv.getUint32(s, true);
@@ -76,7 +76,7 @@ export function parseMeshCache(buf: ArrayBuffer): StFile {
       if (e + 8 <= u8.length && u8[e] === 0xff && u8[e + 1] === 0 && u8[e + 4] === 0x11) { q = s; break; }
     }
     if (q < 0) throw new Error('no decl');
-    // имя материала в заголовке меша (SnowRunner): одна из строк Name из XML
+    // material name in the mesh header (SnowRunner): one of the Name strings from the XML
     let material = '';
     const region = new TextDecoder('latin1').decode(u8.subarray(head, q));
     for (const n of matNames) if (region.includes(n + '\0')) { material = n; break; }
@@ -114,7 +114,7 @@ export function parseMeshCache(buf: ArrayBuffer): StFile {
     if (q + (wide ? 4 : 2) * fc * 3 > u8.length) throw new Error('indices out of range');
     for (let i = 0; i < fc * 3; i++) idx[i] = wide ? dv.getUint32(q + i * 4, true) : dv.getUint16(q + i * 2, true);
     q += (wide ? 4 : 2) * fc * 3;
-    if (magic === 0x01337b44) q += 4; // номер меша (MudRunner); у SnowRunner хвост другой — следующий узел найдётся поиском
+    if (magic === 0x01337b44) q += 4; // mesh number (MudRunner); SnowRunner has a different tail, the next node is found by searching
     const mesh: Mesh = { name: owner, texture: '', vertexCount: vc, pos, nor, uv, bone: new Float32Array(vc * 4), weight: new Float32Array(vc * 4), indices: idx, skinned: false };
     return { mesh, skinned, end: q, material };
   };
@@ -135,18 +135,18 @@ export function parseMeshCache(buf: ArrayBuffer): StFile {
     const node: StNode = { index: id, parent, name, local, world: par ? mul(local, par.world) : local, mesh: null, skinned: false };
     nodes.push(node);
     byId.set(id, node);
-    if (/^cdt|_cdt$/i.test(name) && !/^bone/i.test(name)) continue; // коллизия
+    if (/^cdt|_cdt$/i.test(name) && !/^bone/i.test(name)) continue; // collision
     const vc = dv.getUint32(p, true);
     if (!vc) { p += 4; continue; }
     try {
       const r = readMesh(p, name);
       node.mesh = r.mesh; node.skinned = r.skinned; node.material = r.material; p = r.end;
-    } catch { /* неизвестный блок — следующий узел найдётся поиском */ }
+    } catch { /* unknown block: the next node is found by searching */ }
   }
   return { xml, materials: parseMaterials(xml), nodes, skipped, snow: magic === 0x0133ef63 };
 }
 
-/** Перевести вершины статического меша в пространство модели. */
+/** Transform static mesh vertices into model space. */
 export function applyWorld(m: Mesh, w: Float32Array): void {
   for (let v = 0; v < m.vertexCount; v++) {
     const x = m.pos[v * 3]!, y = m.pos[v * 3 + 1]!, z = m.pos[v * 3 + 2]!;

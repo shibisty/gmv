@@ -1,5 +1,5 @@
-// Синтетические NIF 20.2.0.7 (Fallout 3/NV, BS version 34) для тестов: скинованный меш с двумя костями,
-// отдельный skeleton.nif и .kf с NiTransformInterpolator и NiBSplineCompTransformInterpolator.
+// Synthetic NIF 20.2.0.7 files (Fallout 3/NV, BS version 34) for tests: a skinned mesh with two bones,
+// a separate skeleton.nif and a .kf with NiTransformInterpolator and NiBSplineCompTransformInterpolator.
 import { Bin } from './bin';
 
 type BlockWriter = (b: Bin) => void;
@@ -10,7 +10,7 @@ class NifFile {
   blocks: Blk[] = [];
   str(s: string) { let i = this.strings.indexOf(s); if (i < 0) i = this.strings.push(s) - 1; return i; }
   add(type: string, write: BlockWriter) { return this.blocks.push({ type, write }) - 1; }
-  /** Резерв номера блока (для ссылок вперёд); содержимое — set(). */
+  /** Reserve a block number (for forward references); contents via set(). */
   reserve(type: string) { return this.add(type, () => {}); }
   set(i: number, write: BlockWriter) { this.blocks[i]!.write = write; }
   build(roots = [0]): ArrayBuffer {
@@ -18,14 +18,14 @@ class NifFile {
     const types = [...new Set(this.blocks.map((b) => b.type))];
     const o = new Bin();
     o.ascii('Gamebryo File Format, Version 20.2.0.7\n').u32(0x14020007).u8(1).u32(11).u32(this.blocks.length).u32(34);
-    o.u8(1).u8(0).u8(1).u8(0).u8(1).u8(0); // автор, process script, export script (короткие строки «\0»)
+    o.u8(1).u8(0).u8(1).u8(0).u8(1).u8(0); // author, process script, export script (short "\0" strings)
     o.u16(types.length);
     for (const t of types) o.u32(t.length).ascii(t);
     for (const b of this.blocks) o.u16(types.indexOf(b.type));
     for (const d of datas) o.u32(d.length);
     o.u32(this.strings.length).u32(Math.max(0, ...this.strings.map((s) => s.length)));
     for (const s of this.strings) o.u32(s.length).ascii(s);
-    o.u32(0); // группы
+    o.u32(0); // groups
     for (const d of datas) o.bytes(d);
     o.u32(roots.length);
     for (const r of roots) o.i32(r);
@@ -34,7 +34,7 @@ class NifFile {
 }
 
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-/** NiAVObject (BS 34): имя, extra, контроллер, флаги u32, перенос, поворот, масштаб, свойства, коллизия. */
+/** NiAVObject (BS 34): name, extra, controller, u32 flags, translation, rotation, scale, properties, collision. */
 function av(b: Bin, name: number, t: number[], flags = 0, props: number[] = []) {
   b.u32(name).u32(0).i32(-1).u32(flags).f32s(...t, ...ID, 1).u32(props.length);
   for (const p of props) b.i32(p);
@@ -44,13 +44,13 @@ const node = (b: Bin, name: number, t: number[], kids: number[], flags = 0) => {
 const transform = (b: Bin, t: number[]) => b.f32s(...ID, ...t, 1);
 
 export interface SkinnedNifOptions {
-  /** BSDismemberSkinInstance с частями тела по разбиениям (иначе NiSkinInstance без разбиения). */
+  /** BSDismemberSkinInstance with body parts per partition (otherwise NiSkinInstance without a partition). */
   bodyParts?: number[];
 }
 
 /**
- * Скинованный «столбик» из двух квадов: нижний (z 0..10) на кости Bip01, верхний (z 10..20) на Bip01 Spine (z = 10).
- * Вершины на стыке (z = 10) — 50/50. С bodyParts: верхний квад — отдельное разбиение (например, «заглушка» 101).
+ * A skinned "column" of two quads: the bottom one (z 0..10) on bone Bip01, the top one (z 10..20) on Bip01 Spine (z = 10).
+ * Vertices at the joint (z = 10) are 50/50. With bodyParts the top quad is a separate partition (for example the 101 "cap").
  */
 export function skinnedNif(o: SkinnedNifOptions = {}): ArrayBuffer {
   const f = new NifFile();
@@ -66,12 +66,12 @@ export function skinnedNif(o: SkinnedNifOptions = {}): ArrayBuffer {
   f.set(data, (b) => {
     b.u32(0).u16(pos.length).u8(0).u8(0).u8(1);
     for (const p of pos) b.f32s(...p);
-    b.u16(1).u8(1); // 1 набор UV; нормали есть
+    b.u16(1).u8(1); // 1 UV set; normals present
     for (let k = 0; k < pos.length; k++) b.f32s(0, -1, 0);
     b.f32s(0, 0, 10, 12).u8(0);
     for (const p of pos) b.f32s((p[0]! + 1) / 2, 1 - p[2]! / 20);
     b.u16(0).i32(-1);
-    if (o.bodyParts) b.u16(0).u32(0).u8(0); // треугольники только в разбиении
+    if (o.bodyParts) b.u16(0).u32(0).u8(0); // triangles only in the partition
     else { b.u16(tris.length / 3).u32(tris.length).u8(1); for (const t of tris) b.u16(t); }
     b.u16(0);
   });
@@ -79,7 +79,7 @@ export function skinnedNif(o: SkinnedNifOptions = {}): ArrayBuffer {
     b.i32(sd).i32(part).i32(root).u32(2).i32(bip).i32(spine);
     if (o.bodyParts) { b.u32(o.bodyParts.length); for (const p of o.bodyParts) b.u16(1).u16(p); }
   });
-  // Skin Transform кости — обратная bind-матрица относительно корня: Bip01 в нуле, Spine на z = 10
+  // a bone's Skin Transform is the inverse bind matrix relative to the root: Bip01 at zero, Spine at z = 10
   f.set(sd, (b) => {
     transform(b, [0, 0, 0]);
     b.u32(2).u8(1);
@@ -89,7 +89,7 @@ export function skinnedNif(o: SkinnedNifOptions = {}): ArrayBuffer {
     for (const [v, w] of [[2, 0.5], [3, 0.5], [4, 1], [5, 1]]) b.u16(v!).f32(w!);
   });
   if (o.bodyParts) f.set(part, (b) => {
-    // два разбиения по квадам; вершины — через карту, веса и индексы костей
+    // two partitions by quad; vertices via the map, weights and bone indices
     const parts = [{ map: [0, 1, 2, 3], tris: [0, 1, 3, 0, 3, 2], w: [[1, 0], [1, 0], [0.5, 0.5], [0.5, 0.5]] }, { map: [2, 3, 4, 5], tris: [0, 1, 3, 0, 3, 2], w: [[0.5, 0.5], [0.5, 0.5], [0, 1], [0, 1]] }];
     b.u32(parts.length);
     for (const p of parts) {
@@ -103,7 +103,7 @@ export function skinnedNif(o: SkinnedNifOptions = {}): ArrayBuffer {
   return f.build();
 }
 
-/** skeleton.nif: Bip01 / Bip01 Spine (как в модели) + Bip01 Head. */
+/** skeleton.nif: Bip01 / Bip01 Spine (as in the model) + Bip01 Head. */
 export function skeletonNif(): ArrayBuffer {
   const f = new NifFile();
   const root = f.reserve('NiNode'), bip = f.reserve('NiNode'), spine = f.reserve('NiNode'), head = f.reserve('NiNode');
@@ -115,8 +115,8 @@ export function skeletonNif(): ArrayBuffer {
 }
 
 /**
- * .kf «Turn» (2 с): Bip01 Spine поворачивается на 90° вокруг Z ключами NiTransformData (линейно),
- * Bip01 едет по X сжатым B-сплайном: 4 одинаковые точки (x = 5) -> постоянный сдвиг.
+ * .kf "Turn" (2 s): Bip01 Spine turns 90° about Z with NiTransformData keys (linear),
+ * Bip01 moves along X with a compressed B-spline: 4 equal points (x = 5) -> a constant offset.
  */
 export function turnKf(): ArrayBuffer {
   const f = new NifFile();
@@ -137,7 +137,7 @@ export function turnKf(): ArrayBuffer {
   });
   f.set(bi, (b) => {
     b.f32(0).f32(2).i32(bd).i32(bb).f32s(0, 0, 0, 1, 0, 0, 0, 1).u32(0).u32(0xffff).u32(0xffff);
-    b.f32s(0, 10, 0, 1, 0, 1); // перенос: смещение 0, половина диапазона 10
+    b.f32s(0, 10, 0, 1, 0, 1); // translation: offset 0, half range 10
   });
   f.set(bd, (b) => { b.u32(0).u32(12); for (let k = 0; k < 4; k++) b.i16(16384).i16(0).i16(0); });
   f.set(bb, (b) => b.u32(4));

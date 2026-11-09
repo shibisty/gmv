@@ -1,4 +1,4 @@
-// BeamNG.drive: машина собирается из .pc (конфигурация) + .jbeam (детали и слоты) + .dae (меши flexbody) + *.materials.json.
+// BeamNG.drive: a vehicle is assembled from .pc (configuration) + .jbeam (parts and slots) + .dae (flexbody meshes) + *.materials.json.
 import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 

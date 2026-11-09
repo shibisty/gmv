@@ -1,4 +1,4 @@
-// Enfusion (Arma Reforger): архивы .pak (FORM/PAC1), модели .xob (XOB9), материалы .emat, текстуры .edds.
+// Enfusion (Arma Reforger): .pak archives (FORM/PAC1), .xob models (XOB9), .emat materials, .edds textures.
 import { hasMagic } from '@gmvjs/core/binary';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
@@ -31,7 +31,7 @@ export const enfusionEngine = defineEngine({
     },
     {
       id: 'enfusion-et', title: 'Enfusion: префаб .et (техника, персонажи, оружие в сборе)', engine: 'enfusion', extensions: ['et'], status: 'beta',
-      // текст: «Класс [: "{GUID}родитель.et"] {»
+      // text: "Class [: "{GUID}parent.et"] {"
       sniff: (h) => (/^\s*[A-Za-z_]\w*\s*(:\s*"\{[0-9A-F]{16}\}[^"]*")?\s*\{/.test(new TextDecoder().decode(h.subarray(0, 200))) ? 0.8 : 0),
       load: async (main, ctx) => (await import('./prefab')).loadPrefabModel(main, ctx),
     },

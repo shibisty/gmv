@@ -1,8 +1,8 @@
-// JBeam (BeamNG.drive): «JSON с вольностями» — комментарии, висячие и пропущенные запятые. Плюс вычисление выражений "$=…".
+// JBeam (BeamNG.drive): "JSON with liberties" (comments, trailing and missing commas). Plus evaluation of "$=…" expressions.
 
 export type JValue = string | number | boolean | null | JValue[] | { [k: string]: JValue };
 
-/** Разбор jbeam/pc/materials.json: комментарии // и /* *\/, запятые необязательны. */
+/** Parsing jbeam/pc/materials.json: // and /* *\/ comments, commas are optional. */
 export function parseJbeam(text: string): JValue {
   let i = 0;
   const n = text.length;
@@ -68,11 +68,11 @@ export function parseJbeam(text: string): JValue {
   return v;
 }
 
-// ---------- выражения "$=…" (подмножество Lua, как в BeamNG) ----------
+// ---------- "$=…" expressions (a Lua subset, as in BeamNG) ----------
 export type Vars = Map<string, number | string | boolean | null>;
 type V = number | string | boolean | null;
 
-/** Значение поля jbeam: число, "$var" или "$=выражение". */
+/** A jbeam field value: a number, "$var" or "$=expression". */
 export function evalValue(v: JValue | undefined, vars: Vars): V {
   if (typeof v !== 'string') return (v ?? null) as V;
   if (v.startsWith('$=')) return evalExpr(v.slice(2), vars);

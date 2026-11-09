@@ -1,4 +1,4 @@
-// Source 2: Dota 2, CS2, Half-Life: Alyx — через экспорт glTF — подпуть `@gmvjs/source2/gltf`: пресет игры и движок только с ней (формат — из @gmvjs/assimp).
+// Source 2: Dota 2, CS2, Half-Life: Alyx via glTF export — subpath `@gmvjs/source2/gltf`: the game preset and an engine limited to it (the format comes from @gmvjs/assimp).
 import { pickGames } from '@gmvjs/core/plugin';
 import { source2Engine } from '../index';
 

@@ -52,7 +52,7 @@ describe('Spintires / MudRunner', () => {
     const t = (await s.loadModel([a.fileOf(a.entries.find((e) => e.path.endsWith('test.xml'))!)]))!;
     expect(t.meshes).toHaveLength(3);
     expect(t.info[0]).toMatch(/колёс 2/);
-    const right = t.meshes[2]!; // правое колесо: зеркально, z = -1
+    const right = t.meshes[2]!; // the right wheel: mirrored, z = -1
     expect(right.pos[2]).toBeCloseTo(-1);
     expect(right.pos[1]).toBeCloseTo(0.5);
   });

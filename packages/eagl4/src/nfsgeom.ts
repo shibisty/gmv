@@ -1,22 +1,22 @@
-// Need for Speed: World — машины (CARS/<машина>/GEOMETRY.bin + TEXTURES.BIN). Таблица объектов 0x134004 →
-// сжатые объекты 0x80134010: заголовок (имя, габариты), хеши текстур, меш 0x80134100 с подмешами (116 байт),
-// индексами u16 и буферами вершин по 32 байта (позиция s16/4096, UV s16/4096, цвет, нормаль s16/32767, касательная).
+// Need for Speed: World cars (CARS/<car>/GEOMETRY.bin + TEXTURES.BIN). Object table 0x134004 →
+// compressed objects 0x80134010: header (name, dimensions), texture hashes, mesh 0x80134100 with 116-byte submeshes,
+// u16 indices and 32-byte vertex buffers (position s16/4096, UV s16/4096, color, normal s16/32767, tangent).
 import { boundsOf, computeNormals, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { DecodedImage, Mesh, Model, ModelOption, VFile } from '@gmvjs/core/types';
 import { composeSkin, isFlat, loadVinyl, loadWheel, PAINTS, vinylList, wheelList, type VinylPlace } from './nfscustom';
 import { bbBlocks, bbChunks, bbFind, BB_GEOMETRY, decodeBbTexture, readTpks, skipPad, stpTexture, tpkEntries, unLzc, type BbTexture } from './blackbox';
 
-/** Маркер объекта (0x13401a, 80 байт): хеш имени (REAR_LICENSE_PLATE, LEFT_HEADLIGHT…) и матрица 4×4 по строкам. */
+/** Object marker (0x13401a, 80 bytes): name hash (REAR_LICENSE_PLATE, LEFT_HEADLIGHT…) and a 4×4 row matrix. */
 export interface NfsMarker { hash: number; m: Float32Array }
 export interface NfsPart { hash: number; name: string; subs: NfsSub[]; markers?: NfsMarker[] }
-export interface NfsSub { texture: number; /** хеш из записи подмеша @4 (ключ материала; у одной текстуры совпадает с ней) */ key?: number; /** запечённый свет по вершинам (RGBA, 128 = 1; float-вершины трасс) */ shade?: Uint8Array; /** слот 1 списка текстур (карта нормалей у трасс), если отличается от цвета */ normal?: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; indices: Uint32Array }
+export interface NfsSub { texture: number; /** hash from the submesh record @4 (material key; equals the texture hash when there is one texture) */ key?: number; /** baked per-vertex lighting (RGBA, 128 = 1; float vertices of tracks) */ shade?: Uint8Array; /** slot 1 of the texture list (normal map on tracks), if it differs from the color */ normal?: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; indices: Uint32Array }
 
 const SUB_SIZE = 116;
-/** Шаги вершин: 32 — s16 (машины), 28 — float без нормали, 36/44 — float с нормалью s16 (44 — с касательной). */
+/** Vertex strides: 32 = s16 (cars), 28 = float without a normal, 36/44 = float with an s16 normal (44 with a tangent). */
 const STRIDES = [32, 36, 44, 28, 40, 48];
 
-/** Разбор GEOMETRY.bin: все объекты (все LOD и детали тюнинга). */
+/** Parse GEOMETRY.bin: all objects (every LOD and tuning part). */
 export function parseNfsGeometry(u: Uint8Array, filter?: (name: string) => boolean): { parts: NfsPart[]; total: number; skipped: string[] } {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   const top = bbChunks(u, 0, u.length).find((c) => c.id === BB_GEOMETRY);
@@ -24,7 +24,7 @@ export function parseNfsGeometry(u: Uint8Array, filter?: (name: string) => boole
   const table = bbFind(u, top.off, top.off + top.size, 0x134004, 2)[0];
   const parts: NfsPart[] = [], skipped: string[] = [];
   if (!table) {
-    // трафик, полиция: объекты лежат в файле без сжатия и без таблицы
+    // traffic, police: objects lie in the file uncompressed and without a table
     const objs = bbFind(u, top.off, top.off + top.size, 0x80134010, 1);
     if (!objs.length) throw new Error('GEOMETRY.bin: нет ни таблицы объектов 0x134004, ни объектов 0x80134010');
     for (const c of objs) {
@@ -52,7 +52,7 @@ export function objectName(o: Uint8Array): string {
   const hdr = obj && bbChunks(o, obj.off, obj.off + obj.size).find((c) => c.id === 0x134011);
   if (!hdr) return '';
   let s = '';
-  // в несжатых файлах (трафик) у заголовка бывает выравнивание 0x11 в начале
+  // in uncompressed files (traffic) the header may start with 0x11 alignment
   for (let i = skipPad(o, hdr.off, hdr.off + hdr.size) + 0xa0; i < hdr.off + hdr.size && o[i]; i++) s += String.fromCharCode(o[i]!);
   return s;
 }
@@ -79,16 +79,16 @@ export function parseObject(o: Uint8Array, hash: number, name: string): NfsPart 
   if (!subC || !idxC || !vbs.length) return part;
   const s0 = skipPad(o, subC.off, subC.off + subC.size), nSub = Math.floor((subC.off + subC.size - s0) / SUB_SIZE);
   const i0 = skipPad(o, idxC.off, idxC.off + idxC.size), nIdx = Math.floor((idxC.off + idxC.size - i0) / 2);
-  // список текстур объекта (0x134012: {хеш, 0}); подмеш ссылается на него номером @40 (слоты: цвет, нормали, …)
+  // the object's texture list (0x134012: {hash, 0}); a submesh refers to it by the number @40 (slots: color, normals, …)
   const tl = kids.find((c) => c.id === 0x134012), texList: number[] = [];
   if (tl) for (let p = tl.off; p + 8 <= tl.off + tl.size; p += 8) texList.push(dv.getUint32(p, true));
   const subs = Array.from({ length: nSub }, (_, k) => {
     const e = s0 + k * SUB_SIZE, key = dv.getUint32(e + 4, true), ti = o[e + 40]!, ni = o[e + 41]!;
     return { key, normal: ni !== ti && ni < texList.length ? texList[ni] : undefined, texture: ti < texList.length ? texList[ti]! : key, format: dv.getUint32(e + 8, true), verts: dv.getUint32(e + 64, true), count: dv.getUint32(e + 68, true), start: dv.getUint32(e + 76, true) };
   });
-  // буферы вершин заполняются подмешами по порядку (вершины подмешей идут подряд): к буферу добавляем подмеши, пока
-  // размер не делится ровно на шаг 32 (упакованные s16 у машин) или 28/36/44 (float — трассы, номерной знак); иначе — запасной вариант:
-  // буфер по порядку появления «формата» подмеша, шаг — из суммы вершин
+  // vertex buffers are filled by submeshes in order (submesh vertices follow each other): submeshes are added to a buffer until
+  // its size divides exactly by stride 32 (packed s16 in cars) or 28/36/44 (float: tracks, license plate); otherwise the fallback:
+  // a buffer per submesh "format" in order of appearance, the stride from the vertex total
   const starts = vbs.map((c) => skipPad(o, c.off, c.off + c.size)), bytes = vbs.map((c, k) => c.off + c.size - starts[k]!);
   const seq: number[] = [], strides: number[] = [];
   {
@@ -109,9 +109,9 @@ export function parseObject(o: Uint8Array, hash: number, name: string): NfsPart 
     const st = seq.length ? strides[k]! : nv ? Math.floor(bytes[k]! / nv) : 32, stride = st >= 24 && st <= 64 ? st : 32;
     return { start: starts[k]!, stride, count: Math.floor(bytes[k]! / stride) };
   });
-  // «развёрнутые» экземпляры (DEINST у трасс): копии одной детали в общем буфере, у каждой — своя матрица 4×4
-  // (0x134c06, строки — оси и перенос); перед каждым буфером вершин — его диапазоны {первая, последняя, номер матрицы, 0}
-  // (0x134c05, номера вершин внутри буфера)
+  // "unrolled" instances (DEINST on tracks): copies of one part in a shared buffer, each with its own 4×4 matrix
+  // (0x134c06, rows are axes and translation); each vertex buffer is preceded by its ranges {first, last, matrix number, 0}
+  // (0x134c05, vertex numbers within the buffer)
   const mC = mk.find((c) => c.id === 0x134c06), rCs = mk.filter((c) => c.id === 0x134c05);
   let mats: Float32Array | null = null;
   const vbRanges: number[][][] = [];
@@ -143,7 +143,7 @@ export function parseObject(o: Uint8Array, hash: number, name: string): NfsPart 
         r = remap.size; remap.set(v, r);
         const p = vb.start + v * vb.stride;
         if (vb.stride !== 32) {
-          // float: позиция @0, цвет (28) или нормаль s16 @12 (36, 44), UV @20; без нормали досчитаем по граням
+          // float: position @0, color (28) or s16 normal @12 (36, 44), UV @20; without a normal it is computed from faces
           P.push(dv.getFloat32(p, true), dv.getFloat32(p + 4, true), dv.getFloat32(p + 8, true));
           T.push(dv.getFloat32(p + 20, true), dv.getFloat32(p + 24, true));
           { const c = p + (vb.stride >= 36 ? 28 : 12); C.push(o[c]!, o[c + 1]!, o[c + 2]!, o[c + 3]!); }
@@ -164,7 +164,7 @@ export function parseObject(o: Uint8Array, hash: number, name: string): NfsPart 
           }
         } else {
           P.push(dv.getInt16(p, true) / 4096, dv.getInt16(p + 2, true) / 4096, dv.getInt16(p + 4, true) / 4096);
-          T.push(dv.getInt16(p + 8, true) / 4096, dv.getInt16(p + 10, true) / 4096); // V как в Direct3D (сверху вниз)
+          T.push(dv.getInt16(p + 8, true) / 4096, dv.getInt16(p + 10, true) / 4096); // V as in Direct3D (top to bottom)
           let nx = dv.getInt16(p + 16, true) / 32767, ny = dv.getInt16(p + 18, true) / 32767, nz = dv.getInt16(p + 20, true) / 32767;
           const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
           N.push(nx, ny, nz);
@@ -181,16 +181,16 @@ export function parseObject(o: Uint8Array, hash: number, name: string): NfsPart 
   return part;
 }
 
-/** Деталь видна по умолчанию: кузов BASE и стоковый обвес KIT00 (и целые детали DAMAGE0); без помятых, капотов STYLE, водителя-женщины, колёс и тормозов (их позиции не в геометрии). */
+/** A part visible by default: the BASE body and the stock KIT00 body kit (and intact DAMAGE0 parts); no dented parts, STYLE hoods, female driver, wheels or brakes (their positions are not in the geometry). */
 export function nfsPartVisible(name: string): boolean {
   const n = name.toUpperCase();
-  // DAMAGE0 — целое состояние (у полицейских и трафика все детали такие), DAMAGE1+ — помятые
+  // DAMAGE0 is the intact state (police and traffic have only such parts), DAMAGE1+ are dented
   if (/_(STYLE\d+|KITW\d+|KIT(?!00_)\d+)_/.test(n) || /DAMAGE[1-9]/.test(n)) return false;
   if (/DRIVER_FEMALE|WINDOW_CARSKINUV|_TIRE|_BRAKE_|_BRAKE$|_WHEEL|_RIM/.test(n)) return false;
   return true;
 }
 
-/** Хеши текстур, создаваемых игрой на лету (окраска/винилы, номерной знак): показываем цветом. */
+/** Hashes of textures the game creates on the fly (paint/vinyls, license plate): shown as a color. */
 const RUNTIME_TEXTURES: Record<number, { label: string; color: number[] }> = {
   0xe1c9231e: { label: 'окраска кузова (создаётся игрой)', color: [0.62, 0.64, 0.68] },
   0x3617dcfc: { label: 'надпись на стекле (создаётся игрой)', color: [0.92, 0.92, 0.9] },
@@ -199,7 +199,7 @@ const RUNTIME_TEXTURES: Record<number, { label: string; color: number[] }> = {
 const PAINT = 0xe1c9231e, PLATE_WORLD = 0xa9aa415f; // LICENSEPLATE_WORLD
 const PLATE_REAR = 0xc805f7e0, PLATE_FRONT = 0xaa35c17f; // binHash('REAR_LICENSE_PLATE'), binHash('FRONT_LICENSE_PLATE')
 
-/** Номер 30×15 см в плоскости маркера: строка 1 — ширина, строка 0 — высота, строка 2 — нормаль (наружу). */
+/** A 30×15 cm plate in the marker plane: row 1 = width, row 0 = height, row 2 = normal (outward). */
 export function plateQuad(m: Float32Array, img: DecodedImage, name: string): Mesh {
   const W = 0.15, H = 0.075, off = 0.003, ax = [m[4]!, m[5]!, m[6]!], ay = [m[0]!, m[1]!, m[2]!], n = [m[8]!, m[9]!, m[10]!], t = [m[12]! + n[0]! * off, m[13]! + n[1]! * off, m[14]! + n[2]! * off];
   const pt = (sx: number, sy: number) => [0, 1, 2].map((c) => t[c]! + ax[c]! * sx * W + ay[c]! * sy * H);
@@ -210,7 +210,7 @@ export function plateQuad(m: Float32Array, img: DecodedImage, name: string): Mes
   };
 }
 
-/** Цвет окраски с наложенной текстурой (альфа — маска эмблем и линий). */
+/** Paint color with a texture overlaid (alpha masks emblems and lines). */
 function paintOver(color: number[], over: DecodedImage): DecodedImage {
   const src = over.rgba!, out = new Uint8Array(src.length);
   for (let i = 0; i < src.length; i += 4) {
@@ -225,34 +225,34 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
   const u = new Uint8Array(await main.arrayBuffer());
   const opt = ctx.options ?? {}, paint = (PAINTS.find((p) => p.id === opt.paint) ?? PAINTS[0]!).rgb;
   const lodOf = (n: string) => /_([A-E])$/i.exec(n)?.[1]?.toUpperCase() ?? 'A';
-  // все LOD: A показан, B–E — скрытыми мешами в списке
+  // all LODs: A is shown, B–E as hidden meshes in the list
   const { parts, total, skipped } = parseNfsGeometry(u);
-  // текстуры: TEXTURES.BIN рядом, затем общие CARS/TEXTURES.BIN
+  // textures: TEXTURES.BIN next to the file, then the shared CARS/TEXTURES.BIN
   const tex = new Map<number, BbTexture>(), packs: string[] = [];
   const add = (buf: ArrayBuffer | Uint8Array | null, label: string) => {
     if (!buf) return;
     const before = tex.size;
-    try { readTpks(unLzc(buf instanceof Uint8Array ? buf : new Uint8Array(buf)), tex); } catch { /* пакет не прочитан */ }
+    try { readTpks(unLzc(buf instanceof Uint8Array ? buf : new Uint8Array(buf)), tex); } catch { /* pack not read */ }
     if (tex.size > before) packs.push(`${label} (${tex.size - before})`);
   };
   add(await ctx.sibling('TEXTURES.BIN'), 'TEXTURES.BIN машины');
   const dir = (main.path ?? '').replace(/[^/]*$/, '');
   const carsRoot = /(^|\/)cars\/[^/]+\/$/i.test(dir) ? dir.replace(/[^/]+\/$/, '') : 'cars/', gameRoot = carsRoot.replace(/cars\/$/i, '');
   add(await ctx.readPath(carsRoot + 'textures.bin'), 'CARS/TEXTURES.BIN');
-  // общие текстуры игры (чёрный, стёкла, сетки, водитель): GLOBAL/GlobalB.lzc и InGameA.lzc — распаковываются один раз
+  // shared game textures (black, glass, grilles, driver): GLOBAL/GlobalB.lzc and InGameA.lzc, unpacked once
   for (const [path, label] of [['global/globalb.lzc', 'GLOBAL/GlobalB.lzc'], ['global/ingamea.lzc', 'GLOBAL/InGameA.lzc']] as const) {
     const before = tex.size;
     for (const [h, t] of await globalPack(ctx, gameRoot + path)) if (!tex.has(h)) tex.set(h, t);
     if (tex.size > before) packs.push(`${label} (${tex.size - before})`);
   }
-  // номерной знак: игра пишет текст поверх фона; фон «мирового» номера — из GLOBAL/LicensePlates.bin (записи в .stp)
+  // license plate: the game writes text over a background; the "world" plate background comes from GLOBAL/LicensePlates.bin (records in .stp)
   let plateTex: BbTexture | null = null;
   {
     try {
       const idx = await ctx.readPath(gameRoot + 'global/licenseplates.bin'), e = idx && tpkEntries(idx).find((x) => x.hash === PLATE_WORLD);
       const stp = e && await ctx.readPath(`${gameRoot}global/licenseplates/${PLATE_WORLD.toString(16).toUpperCase().padStart(8, '0')}.stp`.toLowerCase());
       if (e && stp) { plateTex = stpTexture(e, stp); packs.push('GLOBAL/LicensePlates (номер)'); }
-    } catch { /* нет номеров */ }
+    } catch { /* no plates */ }
   }
   const images = new Map<number, DecodedImage | null>(), failed = new Set<string>();
   const image = (h: number): DecodedImage | null => {
@@ -263,7 +263,7 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
     images.set(h, img);
     return img;
   };
-  // слоты, которые игра подменяет по состоянию (фары вкл/выкл, стёкла): по имени детали — текстура машины
+  // slots the game swaps by state (lights on/off, glass): by part name, the car's texture
   const byName = new Map<string, number>();
   for (const t of tex.values()) byName.set(t.name.toUpperCase(), t.hash);
   const car = (main.path ?? '').match(/(?:^|\/)cars\/([^/]+)\//i)?.[1]?.toUpperCase()
@@ -280,14 +280,14 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
   const visible = (n: string) => nfsPartVisible(n) && !(/_DAMAGE0_/i.test(n) && names.has(n.toUpperCase().replace('_DAMAGE0_', '_')));
   const meshes: Mesh[] = [], missing = new Set<string>(), runtime = new Set<string>();
   for (const part of parts) {
-    // подмеши одной текстуры — в один меш
-    // ключ материала подмеша (@4) — сама текстура или окраска; не нашлась — слот по имени детали, затем текстура из
-    // списка объекта (шины, тормозные диски, стёкла)
+    // submeshes with one texture go into one mesh
+    // a submesh material key (@4) is the texture itself or the paint; if not found, a slot by part name, then a texture from
+    // the object's list (tires, brake discs, glass)
     const pick = (s: NfsSub): number => {
       const k = s.key ?? s.texture;
       return tex.has(k) || RUNTIME_TEXTURES[k] ? k : slot(part.name) ?? (tex.has(s.texture) ? s.texture : k);
     };
-    // окраска: поверх цвета кузова игра кладёт текстуру из списка объекта (эмблемы, линии дверей — <машина>_BADGING)
+    // paint: over the body color the game lays a texture from the object's list (emblems, door lines: <car>_BADGING)
     const groups = new Map<string, { h: number; over: number; list: NfsSub[] }>();
     for (const s of part.subs) {
       const h = pick(s), over = RUNTIME_TEXTURES[h] && h === PAINT && s.texture !== h && tex.has(s.texture) ? s.texture : 0, key = `${h}:${over}`;
@@ -316,22 +316,22 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
       else if (rt) m.color = h === PAINT ? [...paint] : rt.color;
       else m.color = [0.6, 0.6, 0.6];
       if (img && t && /GRILL|MESH|BADG|DECAL|LOGO|EMBLEM|TIRE|RIM|WHEEL|ROTOR|CALIPER/i.test(t.name)) m.alphaTest = true;
-      // накладки без текстуры (линии дверей) закрыли бы кузов сплошным цветом
+      // overlays without a texture (door lines) would cover the body with a solid color
       if (lodOf(part.name) !== 'A' || !visible(part.name) || (!img && !rt && /DOORLINE/i.test(part.name))) m.defaultHidden = true;
       meshes.push(m);
     }
   }
   if (!meshes.length) throw new Error('GEOMETRY.bin: не найдено ни одного меша');
-  // библиотеки деталей (CARS/WHEELS, SPOILER_*, EXHAUST…): ни одна деталь не подходит под правила — показываем все
+  // part libraries (CARS/WHEELS, SPOILER_*, EXHAUST…): no part matches the rules, show them all
   const lodA = (m: Mesh) => lodOf(m.name.split(' · ')[0]!) === 'A';
   const library = !meshes.some((m) => !m.defaultHidden);
   if (library) {
-    // у библиотек — только LOD A (сетка из всех LOD была бы вчетверо больше)
+    // libraries get LOD A only (a mesh with every LOD would be four times larger)
     for (let i = meshes.length - 1; i >= 0; i--) if (!lodA(meshes[i]!)) meshes.splice(i, 1);
     for (const m of meshes) delete m.defaultHidden;
     layoutGrid(meshes);
   }
-  // колесо с диском из библиотеки (выбор «Колёса»), иначе — шина машины
+  // a wheel with a rim from the library (the "Wheels" choice), otherwise the car's tire
   let wheelMeshes: Mesh[] | undefined, wheelName = '';
   if (!library && opt.wheel && opt.wheel !== 'none') {
     try {
@@ -339,12 +339,12 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
       if (w) {
         wheelName = w.name;
         for (const [h, t] of w.tex) if (!tex.has(h)) tex.set(h, t);
-        wheelMeshes = simpleMeshes(parseObject(w.data, 0, w.name), (h) => { const t = tex.get(h); let img: DecodedImage | null = null; if (t) try { img = decodeBbTexture(t); } catch { /* нет */ } return { img, name: t?.name ?? h.toString(16) }; });
+        wheelMeshes = simpleMeshes(parseObject(w.data, 0, w.name), (h) => { const t = tex.get(h); let img: DecodedImage | null = null; if (t) try { img = decodeBbTexture(t); } catch { /* none */ } return { img, name: t?.name ?? h.toString(16) }; });
       }
-    } catch { /* колесо не прочитано */ }
+    } catch { /* wheel not read */ }
   }
   const wheels = library ? null : placeWheels(meshes, wheelMeshes);
-  // кожа кузова: заглушка <машина>_SKIN1 (ровный серый) → цвет окраски и винил
+  // body skin: the <car>_SKIN1 placeholder (flat grey) → paint color and vinyl
   let vinylNote = '';
   if (!library) {
     const skinMeshes = meshes.filter((m) => /_SKIN1$/i.test(m.texture) && m.image && isFlat(m.image));
@@ -355,11 +355,11 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
       for (const m of skinMeshes) m.image = skin;
     }
   }
-  // номерные знаки: игра рисует их сама по маркерам REAR/FRONT_LICENSE_PLATE видимых деталей
+  // license plates: the game draws them itself at the REAR/FRONT_LICENSE_PLATE markers of visible parts
   let plates = 0;
   if (!library && plateTex) {
     let plateImg: DecodedImage | null = null;
-    try { plateImg = decodeBbTexture(plateTex); } catch { /* не декодирован */ }
+    try { plateImg = decodeBbTexture(plateTex); } catch { /* not decoded */ }
     const done = new Set<number>();
     for (const part of parts) {
       if (lodOf(part.name) !== 'A' || !visible(part.name) || !part.markers) continue;
@@ -383,7 +383,7 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
   if (skipped.length) info.push(`Пропущены объекты: ${skipped.slice(0, 5).join('; ')}`);
   if (wheelName) info.push(`Колёса: ${wheelName} (библиотека дисков игры)`);
   if (vinylNote) info.push(vinylNote);
-  // настройки вида: окраска, винил, место винила, колёса
+  // view settings: paint, vinyl, vinyl placement, wheels
   const options: ModelOption[] = [];
   if (!library) {
     options.push({ id: 'paint', label: 'Окраска', values: PAINTS.map((p) => ({ id: p.id, label: p.label })), value: opt.paint ?? PAINTS[0]!.id });
@@ -403,9 +403,9 @@ export async function loadNfsCar(main: VFile, ctx: LoadContext): Promise<Model> 
 }
 
 /**
- * Колёса: шина и тормозной диск лежат в начале координат (ось — Y; у шины наружная сторона — у y = 0, задник — у y = ширина).
- * Позиции — по аркам кузова: у боковых вершин кузова (BASE, KIT00 BODY/бамперы/пороги) минимальная высота по x резко растёт
- * над колесом; центр арки — ось, верх арки минус радиус шины — высота оси. Копии шины и диска ставятся на 4 места.
+ * Wheels: the tire and brake disc sit at the origin (axis Y; the tire's outer side is at y = 0, the back at y = width).
+ * Positions come from the body arches: at the body's side vertices (BASE, KIT00 BODY/bumpers/skirts) the minimum height along x rises sharply
+ * above a wheel; the arch centre is the axle, the arch top minus the tire radius is the axle height. Copies of the tire and disc go to 4 places.
  */
 export function placeWheels(meshes: Mesh[], wheel?: Mesh[]): { front: number; rear: number; half: number } | null {
   const partOf = (m: Mesh) => m.name.split(' · ')[0]!.toUpperCase();
@@ -417,7 +417,7 @@ export function placeWheels(meshes: Mesh[], wheel?: Mesh[]): { front: number; re
   if (!(radius > 0.1 && radius < 1)) return null;
   const body = meshes.filter((m) => !m.defaultHidden && /_BASE_A$|_KIT00_(DAMAGE0_)?(BODY|FRONT_BUMPER|REAR_BUMPER|SKIRT\w*|SIDE\w*|LEFT_DOOR|RIGHT_DOOR)_A$/.test(partOf(m)));
   if (!body.length) return null;
-  // ширина — по нижней части кузова (зеркала и обвес крыши шире колеи)
+  // width from the lower body (mirrors and roof parts are wider than the track)
   let zmin = Infinity, ymax = 0;
   for (const m of body) for (let k = 2; k < m.pos.length; k += 3) zmin = Math.min(zmin, m.pos[k]!);
   for (const m of body) for (let k = 0; k < m.pos.length; k += 3) if (m.pos[k + 2]! < zmin + radius * 2) ymax = Math.max(ymax, Math.abs(m.pos[k + 1]!));
@@ -429,17 +429,17 @@ export function placeWheels(meshes: Mesh[], wheel?: Mesh[]): { front: number; re
   }
   const present = [...minZ.keys()], zs = present.map((b) => minZ.get(b)!).sort((a, b) => a - b);
   const low = zs[Math.floor(zs.length * 0.2)] ?? 0;
-  // в проёме арки боковых вершин может не быть совсем: пустой шаг — по вершинам ближе к середине, иначе «поднят»
+  // the arch opening may have no side vertices at all: an empty step goes by vertices closer to the middle, otherwise it counts as "raised"
   const b0 = Math.min(...present), b1 = Math.max(...present), keys: number[] = [], real = new Set(present);
-  // пропуски: короткий (до 15 см) — как соседние шаги (двери, пороги); длинный — проём арки
+  // gaps: a short one (up to 15 cm) behaves like neighbouring steps (doors, skirts); a long one is an arch opening
   const sorted = [...present].sort((a, b) => a - b);
   for (let i = 0; i + 1 < sorted.length; i++) {
     const l = sorted[i]!, r = sorted[i + 1]!, gap = r - l - 1;
     for (let b = l + 1; b < r; b++) minZ.set(b, minZ2.get(b) ?? (gap <= 3 ? Math.min(minZ.get(l)!, minZ.get(r)!) : low + radius * 1.5));
   }
   for (let b = b0; b <= b1; b++) keys.push(b);
-  // кандидаты — участки, где низ боковины поднят над порогом (0,6…1 радиуса); оценка — сумма высот по шагам с настоящими
-  // вершинами (выше 2 радиусов не считаем). Передняя арка — в передних 32 % длины, задняя — в задних 32 %
+  // candidates are stretches where the side bottom rises above the skirt (0.6…1 radius); the score is the sum of heights over steps with real
+  // vertices (above 2 radii is not counted). The front arch is in the front 32 % of the length, the rear in the rear 32 %
   type Run = { a: number; b: number; top: number; score: number };
   const runs: Run[] = [];
   for (const thr of [0.6, 0.8, 0.9, 1.0]) {
@@ -453,16 +453,16 @@ export function placeWheels(meshes: Mesh[], wheel?: Mesh[]): { front: number; re
   }
   const L = b1 - b0, ok = (r: Run) => { const len = (r.b - r.a + 1) * STEP; return len > radius * 0.8 && len < radius * 4; };
   const best = (pred: (c: number) => boolean) => runs.filter((r) => ok(r) && pred((r.a + r.b) / 2)).sort((x, y) => y.score - x.score)[0];
-  // сначала узкие зоны (двери и пороги не путаются с арками), не нашлось — шире
+  // narrow zones first (doors and skirts are not confused with arches), wider if nothing is found
   const fa = best((c) => c > b0 + L * 0.68) ?? best((c) => c > b0 + L * 0.6), ra = best((c) => c < b0 + L * 0.32) ?? best((c) => c < b0 + L * 0.4);
   if (!fa || !ra) return null;
   const spot = (r: Run) => ({ x: ((r.a + r.b) / 2) * STEP, z: r.top - radius - 0.01 });
   const front = spot(fa), rear = spot(ra), half = ymax - width / 2;
-  // колесо из библиотеки (шина с диском, тот же вид: ось Y, от y = 0 наружу) — вместо шины машины, в масштабе её радиуса
+  // a wheel from the library (tire with rim, same orientation: axis Y, outward from y = 0) instead of the car's tire, scaled to its radius
   let wheelScale = 1;
   if (wheel?.length) { const wb = boundsOf(wheel), wr = (wb.max[2]! - wb.min[2]!) / 2; if (wr > 0.05) wheelScale = radius / wr; }
-  // шина и колесо: наружная сторона (диск) — у y = 0, смотрит в −Y, задник шины — у y = ширина; для левой стороны (+Y)
-  // разворот на 180° вокруг вертикали, для правой — как есть. Тормозной диск — наоборот: от y = 0 наружу
+  // tire and wheel: the outer side (rim) is at y = 0 facing −Y, the tire back at y = width; for the left side (+Y)
+  // a 180° turn about the vertical, the right side as is. The brake disc is the other way round: outward from y = 0
   const place = (list: Mesh[], x: number, z: number, side: 1 | -1, tag: string, k0 = 1, outerAtZero = true) => {
     const r = outerAtZero ? -side : side, off = outerAtZero ? side * (half + width / 2) : side * (half - width / 2);
     for (const m of list) {
@@ -487,7 +487,7 @@ export function placeWheels(meshes: Mesh[], wheel?: Mesh[]): { front: number; re
   return { front: front.x, rear: rear.x, half };
 }
 
-/** Меши детали по текстурам (колёса из библиотеки). */
+/** Part meshes by texture (wheels from the library). */
 function simpleMeshes(part: NfsPart, image: (h: number) => { img: DecodedImage | null; name: string }): Mesh[] {
   const groups = new Map<number, NfsSub[]>();
   for (const s of part.subs) { if (!groups.has(s.texture)) groups.set(s.texture, []); groups.get(s.texture)!.push(s); }
@@ -499,7 +499,7 @@ function simpleMeshes(part: NfsPart, image: (h: number) => { img: DecodedImage |
     for (const s of list) { pos.set(s.pos, vo * 3); nor.set(s.nor, vo * 3); uv.set(s.uv, vo * 2); for (let k = 0; k < s.indices.length; k++) idx[io + k] = s.indices[k]! + vo; vo += s.pos.length / 3; io += s.indices.length; }
     const { img, name } = image(h);
     const m: Mesh = { name: `${part.name} · ${name}`, texture: name, vertexCount: nv, pos, nor, uv, bone: new Float32Array(0), weight: new Float32Array(0), indices: idx, skinned: false };
-    // у дисков альфа — маска хрома/краски, не прозрачность; у шины — вырезы протектора
+    // on rims alpha is a chrome/paint mask, not transparency; on the tire it is the tread cutouts
     if (img) { m.image = img; if (/TIRE/i.test(name)) m.alphaTest = true; } else m.color = [0.5, 0.5, 0.5];
     out.push(m);
   }
@@ -507,17 +507,17 @@ function simpleMeshes(part: NfsPart, image: (h: number) => { img: DecodedImage |
 }
 
 const globalCache = new Map<string, { key: unknown; tex: Map<number, BbTexture> }>();
-/** Пакет текстур игры: кэш по пути и открытым архивам (GlobalB — 28 МБ после распаковки). */
+/** Game texture pack: cached by path and open archives (GlobalB is 28 MB unpacked). */
 async function globalPack(ctx: LoadContext, path: string): Promise<Map<number, BbTexture>> {
   const key = ctx.archives[0] ?? null, hit = globalCache.get(path);
   if (hit && hit.key === key) return hit.tex;
   const tex = new Map<number, BbTexture>();
-  try { const u = await ctx.readPath(path); if (u) readTpks(unLzc(u), tex); } catch { /* нет пакета */ }
+  try { const u = await ctx.readPath(path); if (u) readTpks(unLzc(u), tex); } catch { /* no pack */ }
   globalCache.set(path, { key, tex });
   return tex;
 }
 
-/** Детали библиотеки стоят в начале координат друг на друге: раскладываем их сеткой (по имени детали до « · »). */
+/** Library parts sit at the origin on top of each other: lay them out in a grid (by part name up to " · "). */
 function layoutGrid(meshes: Mesh[]): void {
   const groups = new Map<string, Mesh[]>();
   for (const m of meshes) { const k = m.name.split(' · ')[0]!; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(m); }

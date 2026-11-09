@@ -1,18 +1,20 @@
 # @gmvjs/unreal2 — Unreal Engine 2
 
-Unreal Engine 2: нативно — пакеты Lineage II (`.usx`, `.utx`, `.ukx`, карты `.unr`, шифрование Lineage2Ver111/121); версии пакетов 61–140, проверено только на Lineage II. Любые игры UE2 — через экспорт ActorX PSK/PSKX/PSA. Мост PSK (`pskFormat`, `@gmvjs/unreal2/psk`) берут и пакеты `@gmvjs/unreal1`, `unreal3`, `unreal4`, `unreal5`.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Unreal Engine 2: natively, Lineage II packages (`.usx`, `.utx`, `.ukx`, `.unr` maps, Lineage2Ver111/121 encryption); package versions 61–140, tested on Lineage II only. Any UE2 game via ActorX PSK/PSKX/PSA export. The PSK bridge (`pskFormat`, `@gmvjs/unreal2/psk`) is also used by the `@gmvjs/unreal1`, `unreal3`, `unreal4`, `unreal5` packages.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/unreal2
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { unreal2Engine } from '@gmvjs/unreal2';
 const session = new ViewerSession(createRegistry([unreal2Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,46 +32,50 @@ import lineage2 from '@gmvjs/unreal2/lineage2';
 const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — статика, персонажи и монстры | 🟡 бета | — |
-| `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — экспорт PSK/PSA | 🔌 мост (через экспорт) | — |
+| `@gmvjs/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — static meshes, characters and monsters | 🟡 beta | — |
+| `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — PSK/PSA export | 🔌 bridge (via export) | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `ue2-staticmesh` | Unreal Engine 2: StaticMesh (из пакета .usx) | `.ue2sm` | 🟡 бета |
-| `ue2-map` | Unreal Engine 2: карта (.unr — ландшафт и StaticMesh) | `.unr` | 🟡 бета |
-| `ue2-skeletalmesh` | Unreal Engine 2: SkeletalMesh с анимациями (из пакета .ukx) | `.ue2skm` | 🟡 бета |
-| `unreal2-psk` | ActorX PSK/PSKX | `.psk`, `.pskx` + анимации `.psa` | 🔌 мост (через экспорт) |
+| `ue2-staticmesh` | Unreal Engine 2: StaticMesh (from a .usx package) | `.ue2sm` | 🟡 beta |
+| `ue2-map` | Unreal Engine 2: map (.unr: terrain and StaticMesh) | `.unr` | 🟡 beta |
+| `ue2-skeletalmesh` | Unreal Engine 2: SkeletalMesh with animations (from a .ukx package) | `.ue2skm` | 🟡 beta |
+| `unreal2-psk` | ActorX PSK/PSKX | `.psk`, `.pskx` + `.psa` animations | 🔌 bridge (via export) |
 
-## Архивы
+## Archives
 
-- `ue2` — Пакеты Unreal Engine 2 (.usx, .utx, .ukx; Lineage II — с расшифровкой) (`.usx`, `.utx`, `.ukx`)
+- `ue2` — Unreal Engine 2 packages (.usx, .utx, .ukx; Lineage II with decryption) (`.usx`, `.utx`, `.ukx`)
 
-## Текстуры
+## Textures
 
 - `ue2-texture` — `.utex`
 
-## Для других пакетов
+## For other packages
 
-- `pskFormat(engineId)` — формат ActorX PSK/PSKX (+ PSA) с id `<движок>-psk`; `pskUi` — интерфейс пресета-моста.
+- `pskFormat(engineId)` — the ActorX PSK/PSKX (+ PSA) format with id `<engine>-psk`; `pskUi` is the bridge preset UI.
 - `@gmvjs/unreal2/psk` — `loadPsk(buf)`.
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- BSP карт Lineage II (зона неба), свет и эмиттеры
-- RSA поздних хроник (`Ver41x`)
-- Сборка тела персонажей игрока
-- Другие игры UE2 нативно (UT2004, Splinter Cell)
+- Lineage II map BSP (the sky zone), lights and emitters
+- RSA of late chronicles (`Ver41x`)
+- Player character body assembly
+- Other UE2 games natively (UT2004, Splinter Cell)
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

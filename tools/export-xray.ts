@@ -1,11 +1,11 @@
-// Выгрузка модели или уровня в исходники X-Ray SDK из командной строки (тот же код, что кнопка «X-Ray SDK (.zip)»).
-//   npx tsx tools/export-xray.ts <архивы или файлы…> --load <путь в архиве или файл> --name <имя> --out <файл.zip>
+// Export a model or level into X-Ray SDK sources from the command line (the same code as the "X-Ray SDK (.zip)" button).
+//   npx tsx tools/export-xray.ts <archives or files…> --load <path in an archive or a file> --name <name> --out <file.zip>
 //        [--textures <gamedata/textures>] [--cell 64] [--scale 1] [--keep-textures] [--merge-objects]
-// Архивы (.vfi + .vfs, .db, .bsa…) передаются одним набором. Если --load — путь к файлу на диске (например,
-// gamedata/levels/<уровень>/level), открываются он и соседние файлы его папки.
-//   --keep-textures — источник сам X-Ray: игровые имена текстур, шейдеров и материалов, без копирования текстур.
-//   --merge-objects — объекты уровня (Metro level.bin) влить в геометрию ячеек, а не ссылками на .object каждой модели.
-//   --textures — для X-Ray: брать DDS прямо по пути <папка>/<имя текстуры>.dds (без обхода всей папки).
+// Archives (.vfi + .vfs, .db, .bsa…) are passed as one set. If --load is a path to a file on disk (for example
+// gamedata/levels/<level>/level), it and the neighbouring files of its folder are opened.
+//   --keep-textures: the source is X-Ray itself; game texture, shader and material names, textures are not copied.
+//   --merge-objects: merge level objects (Metro level.bin) into the cell geometry instead of referencing an .object per model.
+//   --textures: for X-Ray, take DDS files directly at <folder>/<texture name>.dds (without walking the whole folder).
 import { existsSync, openAsBlob, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { createRegistry, ViewerSession, writeZip, type BlobFile } from '../packages/core/src/index';
@@ -23,7 +23,7 @@ const s = new ViewerSession(createRegistry(allEngines), preset);
 const t0 = Date.now();
 let main;
 if (load && existsSync(load) && statSync(load).isFile()) {
-  // файл на диске: он и соседние файлы его папки (level.geom, .omf, skeleton.nif…), без рекурсии
+  // a file on disk: it and the neighbouring files of its folder (level.geom, .omf, skeleton.nif…), non-recursive
   const dir = dirname(load), files: BlobFile[] = [];
   for (const n of readdirSync(dir)) { const p = join(dir, n); if (!statSync(p).isFile()) continue; const f = new File([await openAsBlob(p)], n); Object.defineProperty(f, 'webkitRelativePath', { value: `${basename(dir)}/${n}` }); files.push(f); }
   s.addFolder(files);

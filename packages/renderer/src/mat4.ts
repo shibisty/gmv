@@ -1,4 +1,4 @@
-// Матрицы для камеры и проекции (column-major Float32).
+// Camera and projection matrices (column-major Float32).
 export function mulCol(a: ArrayLike<number>, b: ArrayLike<number>): Float32Array {
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r]! * b[c * 4 + k]!; o[c * 4 + r] = s; }
@@ -17,12 +17,12 @@ export function lookAt(e: number[], c: number[], u: number[]): Float32Array {
   const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
   return new Float32Array([xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0]! + xy * e[1]! + xz * e[2]!), -(yx * e[0]! + yy * e[1]! + yz * e[2]!), -(zx * e[0]! + zy * e[1]! + zz * e[2]!), 1]);
 }
-/** X-Ray левосторонний -> GL. */
+/** X-Ray left-handed -> GL. */
 export const FLIPZ = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]);
 export const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-/** Z-вверх -> Y-вверх. */
+/** Z-up -> Y-up. */
 export const ZUP = new Float32Array([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
-/** Обратная матрица 4×4 (column-major); null — вырожденная. */
+/** Inverse 4×4 matrix (column-major); null if singular. */
 export function invert(m: ArrayLike<number>): Float64Array | null {
   const a = Array.from({ length: 16 }, (_, i) => m[i]!), o = new Float64Array(16);
   o[0] = a[5]! * a[10]! * a[15]! - a[5]! * a[11]! * a[14]! - a[9]! * a[6]! * a[15]! + a[9]! * a[7]! * a[14]! + a[13]! * a[6]! * a[11]! - a[13]! * a[7]! * a[10]!;

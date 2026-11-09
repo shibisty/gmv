@@ -1,4 +1,4 @@
-// CryEngine 1 (Far Cry): модели «CryTek» 0x744 (.cgf/.cga, персонажи со скелетом, .caf/.cal), уровни (.cry + level.pak), материалы .mtl.
+// CryEngine 1 (Far Cry): "CryTek" 0x744 models (.cgf/.cga, characters with skeletons, .caf/.cal), levels (.cry + level.pak), .mtl materials.
 // CryEngine 3/5 (CrCh) — @gmvjs/cryengine3.
 import { decodeText, normPath, u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
@@ -29,7 +29,7 @@ export const cryengine1Engine = defineEngine({
         if (bones) m.loadMotions = async (f) => [readCaf(parseCry1(await f.arrayBuffer()), bones, f.name.replace(/\.caf$/i, ''))];
         return m;
       },
-      // персонажи Far Cry: анимации из .cal рядом с моделью (пути — от Objects/Characters/Animations), данные — при выборе
+      // Far Cry characters: animations from the .cal next to the model (paths relative to Objects/Characters/Animations), data on selection
       async afterLoad(ctx) {
         const arc = ctx.main.archive, path = ctx.main.path ?? '', model = ctx.model;
         if (!arc || !model.loadMotions || !model.meta?.cry1Bones) return;

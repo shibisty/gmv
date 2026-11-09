@@ -1,7 +1,7 @@
-// Архивы X-Ray (.db, .db0…, .xdb): Чистое небо, Зов Припяти и моды. Файл — цепочка чанков [id u32, размер u32]:
-// 0x29A — текстовый [header] (ЧН/ЗП), 0 — данные, 1 — таблица файлов (флаг 0x80000000 — сжата LZHUF).
-// Запись таблицы: u16 длина, затем размер, сжатый размер, CRC, имя (без нуля), смещение в архиве.
-// Сжатые файлы (размер ≠ сжатому) — LZO1X. Тень Чернобыля шифрует таблицу файлов — такие архивы не открываются.
+// X-Ray archives (.db, .db0…, .xdb): Clear Sky, Call of Pripyat and mods. A file is a chain of chunks [id u32, size u32]:
+// 0x29A = the text [header] (CS/CoP), 0 = data, 1 = the file table (flag 0x80000000 = LZHUF-compressed).
+// Table record: u16 length, then size, compressed size, CRC, name (no zero), offset in the archive.
+// Compressed files (size ≠ compressed size) use LZO1X. Shadow of Chernobyl encrypts the file table; such archives do not open without the key.
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { lzhufDecompress } from './lzhuf';
@@ -13,7 +13,7 @@ interface DbEntry extends ArchiveEntry { off: number; real: number; packed: numb
 
 const CHUNK_HEADER = 1, COMPRESSED = 0x80000000;
 
-/** Найти чанк таблицы файлов, пробегая заголовки чанков. */
+/** Find the file table chunk by walking the chunk headers. */
 async function findTable(file: BlobFile): Promise<{ id: number; off: number; size: number } | null> {
   let p = 0;
   for (let n = 0; n < 64 && p + 8 <= file.size; n++) {
@@ -26,7 +26,7 @@ async function findTable(file: BlobFile): Promise<{ id: number; off: number; siz
   return null;
 }
 
-/** Разбор таблицы файлов (распакованной). */
+/** Parse the (unpacked) file table. */
 export function parseDbTable(t: Uint8Array): DbEntry[] {
   const dv = new DataView(t.buffer, t.byteOffset, t.byteLength), out: DbEntry[] = [];
   let q = 0;
@@ -38,33 +38,33 @@ export function parseDbTable(t: Uint8Array): DbEntry[] {
     for (let k = q + 14; k < q + 2 + bs - 4; k++) name += String.fromCharCode(t[k]!);
     const off = dv.getUint32(q + 2 + bs - 4, true);
     q += 2 + bs;
-    if (!real && !packed) continue; // папка
+    if (!real && !packed) continue; // folder
     out.push({ path: normPath(name), size: real, off, real, packed });
   }
   return out;
 }
 
-/** Ключи «Тени Чернобыля», найденные в исполняемых файлах пользователя (по имени и размеру файла), — на время работы страницы. */
+/** Shadow of Chernobyl keys found in the user's executables (by file name and size), kept while the page is open. */
 const socKeys = new Map<string, SocKey>();
 /**
- * Найденные ключи хранятся и в localStorage страницы (только на компьютере пользователя): после того как ключ один раз
- * найден в его XR_3DA.exe, архивы ТЧ открываются и без exe. В сборку расширения ключи не попадают.
+ * Found keys are also stored in the page's localStorage (only on the user's computer): once a key has been
+ * found in their XR_3DA.exe, SoC archives open without the exe. Keys are never included in the extension build.
  */
 const STORE = 'gmv.xray.socKeys';
 function loadStored(): void {
   try {
     const list = JSON.parse(globalThis.localStorage?.getItem(STORE) ?? '[]') as Array<[string, SocKey]>;
     for (const [id, k] of list) if (k && Number.isFinite(k.tableSeed) && Number.isFinite(k.encryptSeed) && Number.isFinite(k.iterations)) socKeys.set(id, k);
-  } catch { /* хранилище недоступно — ключи только на время работы страницы */ }
+  } catch { /* storage unavailable: keys live only while the page is open */ }
 }
 function saveStored(): void {
-  try { globalThis.localStorage?.setItem(STORE, JSON.stringify([...socKeys])); } catch { /* недоступно */ }
+  try { globalThis.localStorage?.setItem(STORE, JSON.stringify([...socKeys])); } catch { /* unavailable */ }
 }
 let storedLoaded = false;
-/** Забыть найденные ключи, в том числе сохранённые (тесты, «сброс»). */
-export const resetSocKeys = (): void => { socKeys.clear(); storedLoaded = true; try { globalThis.localStorage?.removeItem(STORE); } catch { /* недоступно */ } };
+/** Forget found keys, including stored ones (tests, "reset"). */
+export const resetSocKeys = (): void => { socKeys.clear(); storedLoaded = true; try { globalThis.localStorage?.removeItem(STORE); } catch { /* unavailable */ } };
 
-/** Разобрать таблицу: записи есть и лежат внутри архива. */
+/** Parse the table: records exist and lie inside the archive. */
 function tableEntries(table: Uint8Array, fileSize: number): DbEntry[] | null {
   try { const e = parseDbTable(table); return e.length && !e.some((x) => x.off + x.packed > fileSize) ? e : null; } catch { return null; }
 }
@@ -76,7 +76,7 @@ export async function openXrayDb(file: BlobFile, siblings: readonly BlobFile[] =
   let entries: DbEntry[] | null = null;
   try { entries = tableEntries(tab.id & COMPRESSED ? lzhufDecompress(raw) : raw, file.size); } catch { entries = null; }
   if (!entries && tab.id & COMPRESSED) {
-    // «Тень Чернобыля»: таблица зашифрована — ключ ищется в XR_3DA.exe, выбранном вместе с архивами (или в папке игры)
+    // Shadow of Chernobyl: the table is encrypted; the key is searched for in the XR_3DA.exe selected together with the archives (or in the game folder)
     const { findSocKey, socDecode } = await import('./soc-key');
     const check = (t: Uint8Array) => !!tableEntries(t, file.size);
     if (!storedLoaded) { storedLoaded = true; loadStored(); }

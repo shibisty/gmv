@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/unreal3",
-  "version": "0.1.0",
-  "description": "gmv: Unreal Engine 3, через экспорт PSK",
+  "version": "0.1.1",
+  "description": "gmv: Unreal Engine 3, via PSK export",
   "keywords": [
     "gmv",
     "unreal-engine-3",
@@ -45,8 +45,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0",
-    "@gmvjs/unreal2": "^0.1.0"
+    "@gmvjs/core": "^0.1.1",
+    "@gmvjs/unreal2": "^0.1.1"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

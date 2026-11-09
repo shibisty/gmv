@@ -1,4 +1,4 @@
-// Cast (.cast, DTZxPorter): контейнер моделей/анимаций/материалов. Основной формат выгрузки Greyhound / Wraith / Legion для Call of Duty и др.
+// Cast (.cast, DTZxPorter): a container for models/animations/materials. The main export format of Greyhound / Wraith / Legion for Call of Duty and others.
 import { fourCC } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
@@ -69,7 +69,7 @@ const xyzw = (a: ArrayLike<number>, i = 0) => [a[i * 4 + 3]!, a[i * 4]!, a[i * 4
 
 export function convertCast(roots: CastNode[]): Model {
   let model: CastNode | null = null;
-  // как в v11: первая модель в каждом корне, побеждает последний корень
+  // as in v11: the first model in every root, the last root wins
   for (const r of roots) { const k = r.kids.find((x) => x.id === ID.model); if (k) model = k; }
   if (!model) {
     const hasAnim = roots.some((r) => r.kids.some((k) => k.id === ID.anim));
@@ -77,7 +77,7 @@ export function convertCast(roots: CastNode[]): Model {
     throw new Error('В Cast нет модели');
   }
   const skelNode = model.kids.find((k) => k.id === ID.skel), boneNodes = skelNode ? skelNode.kids.filter((k) => k.id === ID.bone) : [];
-  // кости: локальные трансформы + мировой bind (offset)
+  // bones: local transforms + world bind (offset)
   const n = boneNodes.length, world: Float64Array[] = new Array(n), local: Float64Array[] = new Array(n), memo: boolean[] = new Array(n).fill(false);
   const bones = boneNodes.map((b, i) => {
     let par = num(b.props, 'p', -1);
@@ -99,7 +99,7 @@ export function convertCast(roots: CastNode[]): Model {
   };
   for (let i = 0; i < n; i++) calc(i);
   const nodes: SkeletonNode[] = bones.map((b, i) => ({ name: b.name, parent: b.parent, local: local[i]!, offset: rigidInv(world[i]!) }));
-  // материалы
+  // materials
   const mats = new Map<string, { name: string; tex: string }>();
   for (const m of model.kids.filter((k) => k.id === ID.matl)) {
     const files = m.kids.filter((k) => k.id === ID.file).map((f) => ({ slot: str(f.props.n), path: str(f.props.p) }));
@@ -142,7 +142,7 @@ export function convertCast(roots: CastNode[]): Model {
   };
 }
 
-/** Анимации Cast: curve = (имя кости, свойство rq/tx/ty/tz, кадры, значения). Поддержан абсолютный режим. */
+/** Cast animations: curve = (bone name, property rq/tx/ty/tz, frames, values). Absolute mode is supported. */
 export function convertCastAnim(roots: CastNode[], byName: Map<string, number>, nodes: SkeletonNode[]): NodeMotion[] {
   const out: NodeMotion[] = [];
   for (const r of roots)

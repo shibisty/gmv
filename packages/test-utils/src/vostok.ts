@@ -1,9 +1,9 @@
-// Синтетические файлы Survarium (Vostok): архив resources.NN.db, двоичный конфиг, converted_model.
+// Synthetic Survarium (Vostok) files: a resources.NN.db archive, a binary config, converted_model.
 import { Bin } from './bin';
 
 type Tree = { [k: string]: Tree | Uint8Array | 'deleted' | { link: string } };
 
-/** Архив .db: дерево папок и файлов; «deleted» — узел-удаление (0x800), { link } — ссылка на другой файл (0x200). */
+/** .db archive: a tree of folders and files; "deleted" is a deletion node (0x800), { link } is a link to another file (0x200). */
 export function makeVostokDb(files: Record<string, Uint8Array | 'deleted' | { link: string }>): Uint8Array {
   const root: Tree = {};
   for (const [p, v] of Object.entries(files)) {
@@ -42,9 +42,9 @@ export function makeVostokDb(files: Record<string, Uint8Array | 'deleted' | { li
 export type Cfg = { [k: string]: Cfg | CfgArr | string | number | number[] };
 export type CfgArr = Array<Cfg | string | number | number[]>;
 
-/** Двоичный конфиг: таблицы (0x30), строки (0x50), целые (0x10). */
+/** Binary config: tables (0x30), strings (0x50), integers (0x10). */
 export function makeVostokConfig(root: Cfg): Uint8Array {
-  // узлы контейнеров (таблицы — объекты, массивы — 0x40) подряд, дети — после; массив из 3 чисел — f32×3 (0x70)
+  // container nodes (tables = objects, arrays = 0x40) in sequence, children after; an array of 3 numbers is f32×3 (0x70)
   type V = Cfg | CfgArr | string | number | number[];
   const isVec = (v: V): v is number[] => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number');
   const isCont = (v: V) => typeof v === 'object' && !isVec(v);
@@ -85,7 +85,7 @@ export function makeConvertedModel(pos: number[][], uvHalf: Array<[number, numbe
   return b.u32(110).u32(4).u32(0).toU8();
 }
 
-/** .b-spline: каналы (9 на кость), каждый — узлы и значения (последняя пара — конец и −1e9). */
+/** .b-spline: channels (9 per bone), each with knots and values (the last pair is the end and −1e9). */
 export function makeBSpline(channels: Array<{ knots: number[]; values: number[] }>): Uint8Array {
   const nb = channels.length / 9, b = new Bin().u16(nb).u16(0);
   const table = b.length;
@@ -100,14 +100,14 @@ export function makeBSpline(channels: Array<{ knots: number[]; values: number[] 
   return b.toU8();
 }
 
-/** bind_pose: кости в пространстве модели. */
+/** bind_pose: bones in model space. */
 export function makeBindPose(bones: Array<{ name: string; pos: number[]; euler?: number[] }>): Uint8Array {
   const b = new Bin().u16(bones.length);
   for (const x of bones) b.cstr(x.name).f32s(...x.pos).f32s(...(x.euler ?? [0, 0, 0])).f32s(1, 1, 1);
   return b.toU8();
 }
 
-/** Слой травы .veg: чанк 78 (маска — здесь пустая), 88 — позиции, 89 — нормали. */
+/** .veg grass layer: chunk 78 (the mask, empty here), 88 = positions, 89 = normals. */
 export function makeVeg(pos: number[][], nor: number[][]): Uint8Array {
   const b = new Bin().u32(78).u32(12).u32(0).u32(2048).u32(0);
   b.u32(88).u32(pos.length * 12);

@@ -30,7 +30,7 @@ describe('сжатие', () => {
   it('LZSS BI: литералы и ссылка назад в окно с пробелами', () => {
     const lit = lzssLiterals(enc('ABCDEFGH'));
     expect(new TextDecoder().decode(lzssDecompress(lit, 0, 8).data)).toBe('ABCDEFGH');
-    // флаг 0b00000011: 2 литерала «AB», затем ссылка на 2 байта назад длиной 3 -> «ABABA»
+    // flag 0b00000011: 2 literals "AB", then a reference 2 bytes back of length 3 -> "ABABA"
     const ref = Uint8Array.from([0x03, 65, 66, 2, 0x00]);
     const sum = 65 + 66 + 65 + 66 + 65;
     const src = new Uint8Array([...ref, sum & 255, sum >> 8, 0, 0]);
@@ -84,7 +84,7 @@ const GUN: OdolIn = {
   sections: [
     { texture: 'test\\body_co.paa', faces: [[0, 1, 2]] },
     { texture: '', faces: [[3, 4, 5, 6]], selection: 'camo' },
-    { texture: '', faces: [[7, 8, 9]] }, // треугольник прокси
+    { texture: '', faces: [[7, 8, 9]] }, // proxy triangle
   ],
   proxies: [{ model: '\\a3\\data_f\\proxies\\weapon_slots\\top', pos: [0, 2, 0], section: 2 }],
 };
@@ -156,7 +156,7 @@ describe('Arma в сессии', () => {
     const m = (await s.loadModel([a.fileOf(a.entries.find((e) => e.path.endsWith('test_gun.armacfg')))]))!;
     expect(m.meshes.map((x) => x.name)).toEqual(['Test_Gun · секция 0', 'Test_Gun · camo', 'Test_Optic · секция 0']);
     const optic = m.meshes[2]!;
-    expect(optic.pos[1]).toBeCloseTo(2.5); // прокси (0,2,0) + центр оружия 0.5
+    expect(optic.pos[1]).toBeCloseTo(2.5); // proxy (0,2,0) + weapon centre 0.5
     expect(m.info.join('\n')).toMatch(/CowsSlot: Test_Optic \(совместимый\)/);
   });
 });

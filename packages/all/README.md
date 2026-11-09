@@ -1,8 +1,10 @@
-# @gmvjs/all — всё вместе
+# @gmvjs/all — everything together
 
-Мета-пакет для тех, кому нужны все движки сразу (например, браузерному расширению Game Model Viewer), и сборка «одним файлом» для `<script>`.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-## Установка
+A meta-package for those who need every engine at once (for example, the Game Model Viewer browser extension), and a single-file build for `<script>`.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/all
@@ -15,11 +17,11 @@ import { allEngines } from '@gmvjs/all';
 const session = new ViewerSession(createRegistry(allEngines));
 ```
 
-`allEngines` задаёт порядок пресетов в списке игр. Отдельные движки тоже реэкспортируются: `import { xrayV1Engine, source1Engine } from '@gmvjs/all'`.
+`allEngines` defines the order of presets in the game list. Individual engines are re-exported too: `import { xrayV1Engine, source1Engine } from '@gmvjs/all'`.
 
-## Сборка для `<script>`
+## Build for `<script>`
 
-`@gmvjs/all/iife` → `dist/gmv.iife.js`: глобальный `GMV`, в котором ядро, все движки, рендерер и `GMV.mount(canvas)`.
+`@gmvjs/all/iife` → `dist/gmv.iife.js`: a global `GMV` with the core, every engine, the renderer and `GMV.mount(canvas)`.
 
 ```html
 <script src="gmv.iife.js"></script>
@@ -29,12 +31,16 @@ const session = new ViewerSession(createRegistry(allEngines));
 </script>
 ```
 
-Пример — `examples/standalone.html`.
+Example: `examples/standalone.html`.
 
-## Зависимости
+## Dependencies
 
-`@gmvjs/core`, `@gmvjs/renderer`, `@gmvjs/codecs`, `@gmvjs/collada`, `@gmvjs/assimp` и все пакеты движков. Пакеты выпускаются одной версией, и `@gmvjs/all` всегда ссылается на совпадающие.
+`@gmvjs/core`, `@gmvjs/renderer`, `@gmvjs/codecs`, `@gmvjs/collada`, `@gmvjs/assimp` and every engine package. The packages are released under one version, and `@gmvjs/all` always references matching ones.
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

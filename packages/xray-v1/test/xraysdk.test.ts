@@ -8,7 +8,7 @@ import { Bin } from '@gmvjs/test-utils/bin';
 
 const ab = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 
-/** Куб 1×1×1: по 4 вершины на грань (жёсткие рёбра), обход — внешняя нормаль (b − a) × (c − a). */
+/** A 1×1×1 cube: 4 vertices per face (hard edges), winding gives the outward normal (b − a) × (c − a). */
 function cube() {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
   const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
@@ -30,11 +30,11 @@ describe('X-Ray SDK: .object, сцена, скомпилированный ур�
     const o = parseObject(ab(out));
     expect(o.version).toBe(0x10);
     expect(o.surfaces.map((s) => [s.name, s.texture, s.flags])).toEqual([['стена', 'wall\\стена_01', 0], ['pol', 'floor\\floor_01', 1]]);
-    expect(o.meshes[0]!.points.length / 3).toBe(24); // разные нормали — разные точки
+    expect(o.meshes[0]!.points.length / 3).toBe(24); // different normals: different points
     const ms = objectMeshes(o);
     expect(ms.map((m) => m.indices.length / 3)).toEqual([6, 6]);
     for (const m of ms) for (let v = 0; v < m.pos.length / 3; v++) {
-      // нормаль угла — нормаль своей грани куба: ось, по которой вершина лежит на ±0.5
+      // a corner normal is its cube face normal: the axis along which the vertex lies at ±0.5
       const n = [m.nor[v * 3]!, m.nor[v * 3 + 1]!, m.nor[v * 3 + 2]!], ax = n.findIndex((x) => Math.abs(x) > 0.99);
       expect(ax).toBeGreaterThanOrEqual(0);
       expect(m.pos[v * 3 + ax]! * Math.sign(n[ax]!)).toBeCloseTo(0.5);
@@ -42,7 +42,7 @@ describe('X-Ray SDK: .object, сцена, скомпилированный ур�
   });
 
   it('.object: гладкая поверхность без нормалей — рёбра по углу, UV-разрыв в «поли»-карте', () => {
-    // два треугольника в плоскости с разными UV у общей вершины
+    // two triangles in a plane with different UVs at the shared vertex
     const pos = [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1], uv = [0, 0, 1, 0, 1, 1, 0.5, 0.5, 1, 1, 0, 1];
     const o = parseObject(ab(writeObject({ surfaces: [{ name: 's', texture: 't' }], meshes: [{ name: 'm', pos, uv, indices: [0, 2, 1, 3, 5, 4], surface: 0 }] })));
     expect(o.meshes[0]!.points.length / 3).toBe(4);
@@ -50,7 +50,7 @@ describe('X-Ray SDK: .object, сцена, скомпилированный ур�
     const m = objectMeshes(o)[0]!;
     const corners = Array.from(m.indices).map((v) => [m.uv[v * 2], m.uv[v * 2 + 1]]);
     expect(corners).toEqual([[0, 0], [1, 1], [1, 0], [0.5, 0.5], [0, 1], [1, 1]]);
-    for (let v = 0; v < m.nor.length / 3; v++) expect(m.nor[v * 3 + 1]).toBeCloseTo(1); // (b−a)×(c−a) для такого обхода
+    for (let v = 0; v < m.nor.length / 3; v++) expect(m.nor[v * 3 + 1]).toBeCloseTo(1); // (b−a)×(c−a) for this winding
   });
 
   it('сцена: углы part-файла <-> матрица, запись .level и scene_object.part читается обратно', () => {
@@ -78,7 +78,7 @@ describe('X-Ray SDK: .object, сцена, скомпилированный ур�
     const geom = new Bin();
     chunk(geom, 1, new Bin().u16(14).u16(0));
     const vb = new Bin().u32(1);
-    // объявление: позиция float3, нормаль D3DCOLOR, касательная, бинормаль, tc0 SHORT2, конец
+    // declaration: float3 position, D3DCOLOR normal, tangent, binormal, SHORT2 tc0, end
     for (const [off, type, usage] of [[0, 2, 0], [12, 4, 3], [16, 4, 6], [20, 4, 7], [24, 6, 5]]) vb.u16(0).u16(off!).u8(type!).u8(0).u8(usage!).u8(0);
     vb.u16(0xff).u16(0).u8(17).u8(0).u8(0).u8(0).u32(3);
     for (const [x, y, z, u, v] of [[0, 0, 0, 0, 0], [1, 0, 0, 1024, 0], [0, 0, 1, 0, 2048]]) vb.f32s(x!, y!, z!).u8(127).u8(255).u8(127).u8(0).u32(0).u32(0).i16(u!).i16(v!);
@@ -111,7 +111,7 @@ import type { Model } from '@gmvjs/core';
 describe('Выгрузка в X-Ray SDK', () => {
   it('правосторонняя Z-вверх модель: оси, обход, поверхности, текстуры, сцена; ZIP читается', async () => {
     const c = cube(), n = c.pos.length / 3;
-    // куб, поднятый на 2 по Z (вверх) и сдвинутый на 3 по Y (вперёд в Z-вверх системе)
+    // a cube raised by 2 along Z (up) and moved by 3 along Y (forward in the Z-up system)
     const pos = c.pos.map((v, i) => v + (i % 3 === 2 ? 2 : i % 3 === 1 ? 3 : 0));
     const model: Model = {
       meshes: [{ name: 'Box', texture: 'textures/Box Wood.png', vertexCount: n, pos: Float32Array.from(pos), nor: Float32Array.from(c.nor), uv: Float32Array.from(c.uv), bone: new Float32Array(n * 4), weight: new Float32Array(n * 4), indices: Uint32Array.from(c.idx), skinned: false }],
@@ -124,10 +124,10 @@ describe('Выгрузка в X-Ray SDK', () => {
     const o = parseObject(ab(files.get('rawdata/objects/gmv/test_map/test_map.object')!));
     expect(o.surfaces[0]!.texture).toBe('gmv\\test_map\\box_wood');
     const [m] = objectMeshes(o);
-    // Z-вверх (x, y, z) -> Y-вверх (x, z, −y) -> зеркало Z X-Ray: (x, z, y). Центр куба (0, 3, 2) -> (0, 2, 3)
+    // Z-up (x, y, z) -> Y-up (x, z, −y) -> X-Ray Z mirror: (x, z, y). The cube centre (0, 3, 2) -> (0, 2, 3)
     const ctr = [0, 1, 2].map((k) => { let s = 0; for (let v = 0; v < m!.pos.length / 3; v++) s += m!.pos[v * 3 + k]!; return s / (m!.pos.length / 3); });
     expect(ctr[0]).toBeCloseTo(0); expect(ctr[1]).toBeCloseTo(2); expect(ctr[2]).toBeCloseTo(3);
-    // нормали наружу: от центра к вершине
+    // outward normals: from the centre to the vertex
     for (let v = 0; v < m!.pos.length / 3; v++) {
       const d = [0, 1, 2].map((k) => m!.pos[v * 3 + k]! - ctr[k]!);
       expect(d[0]! * m!.nor[v * 3]! + d[1]! * m!.nor[v * 3 + 1]! + d[2]! * m!.nor[v * 3 + 2]!).toBeGreaterThan(0);

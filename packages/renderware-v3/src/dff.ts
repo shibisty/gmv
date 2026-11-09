@@ -1,4 +1,4 @@
-// RenderWare DFF (GTA III / Vice City / San Andreas, PC). Кадры -> NodeSkeleton, геометрия по материалам (BinMesh PLG), Skin PLG + HAnim.
+// RenderWare DFF (GTA III / Vice City / San Andreas, PC). Frames -> NodeSkeleton, geometry by material (BinMesh PLG), Skin PLG + HAnim.
 import { computeNormals, makeIndices, skinnedBounds, stripToTris, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Mesh, Model } from '@gmvjs/core/types';

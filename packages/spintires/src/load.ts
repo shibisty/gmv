@@ -5,14 +5,14 @@ import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
 import type { Archive, ArchiveEntry, Mesh, Model, SurfaceInfo, VFile } from '@gmvjs/core/types';
 import { applyWorld, parseMeshCache, type StFile, type StNode } from './mesh';
 
-/** SnowRunner ShadingMap (__sh_d): R — металличность, G — шероховатость, B — AO; MudRunner SpecularMap (__s_d): сила блика. */
+/** SnowRunner ShadingMap (__sh_d): R = metalness, G = roughness, B = AO; MudRunner SpecularMap (__s_d): specular strength. */
 const surfaceOf = (m: { shading: string; specular: string }): SurfaceInfo | undefined =>
   m.shading ? { metallic: { map: flatTex(m.shading), channel: 0 }, roughness: { map: flatTex(m.shading), channel: 1 }, ao: { map: flatTex(m.shading), channel: 2 }, source: 'SnowRunner ShadingMap' }
   : m.specular ? { specular: { map: flatTex(m.specular), channel: 0 }, source: 'MudRunner SpecularMap' } : undefined;
-/** «trucks/jeep__n_d.tga» -> «trucks_jeep__n_d»: так текстуры лежат в TextureCache, _t и prebuild/textures/pct. */
+/** "trucks/jeep__n_d.tga" -> "trucks_jeep__n_d": this is how textures are stored in TextureCache, _t and prebuild/textures/pct. */
 const flatTex = (p: string) => p.replace(/\\/g, '/').replace(/\.[^./]+$/, '').replace(/\//g, '_');
 
-/** Материал узла: MeshParts (MudRunner), имя материала из заголовка меша (SnowRunner), единственный материал. */
+/** Node material: MeshParts (MudRunner), the material name from the mesh header (SnowRunner), or the only material. */
 const matFor = (f: StFile, n: StNode) =>
   f.materials.find((m) => m.parts.includes(n.name.toLowerCase())) ?? (n.material ? f.materials.find((m) => m.name === n.material) : undefined) ?? (f.materials.length === 1 ? f.materials[0] : undefined);
 import { attrsOf, find, findAll, num, parseXml, vec3, type XEl } from './xml';
@@ -24,7 +24,7 @@ export async function loadMeshCache(main: VFile, _ctx: LoadContext): Promise<Mod
     if (!n.mesh) continue;
     if (!n.skinned) applyWorld(n.mesh, n.world);
     const mat = matFor(f, n);
-    if (/^off\./i.test(mat?.diffuse ?? '')) continue; // off.dds — невидимые служебные меши
+    if (/^off\./i.test(mat?.diffuse ?? '')) continue; // off.dds marks invisible helper meshes
     n.mesh.texture = mat?.diffuse ?? '';
     if (mat?.normal) n.mesh.normalMap = flatTex(mat.normal);
     const sf = mat && surfaceOf(mat);
@@ -53,13 +53,13 @@ export async function resolveSpintiresTexture(mesh: Mesh, lib: TextureLibrary): 
   return null;
 }
 
-// ---------- машина целиком: classes/trucks/<имя>.xml ----------
+// ---------- a whole truck: classes/trucks/<name>.xml ----------
 
 function findEntry(archives: readonly Archive[], test: (p: string) => boolean): [Archive, ArchiveEntry] | null {
   for (const a of archives) for (const e of a.entries) if (test(e.path)) return [a, e];
   return null;
 }
-/** «trucks/jeep_wrangler» -> MeshCache/trucks_jeep_wrangler, prebuild/meshes/… (SnowRunner) или _m/…_<хэш> (моды Steam). */
+/** "trucks/jeep_wrangler" -> MeshCache/trucks_jeep_wrangler, prebuild/meshes/… (SnowRunner) or _m/…_<hash> (Steam mods). */
 function meshEntry(archives: readonly Archive[], mesh: string): [Archive, ArchiveEntry] | null {
   const n = mesh.toLowerCase().replace(/\\/g, '/').replace(/\//g, '_');
   return findEntry(archives, (p) => p.endsWith(`/meshcache/${n}`) || p === `meshcache/${n}` || p.endsWith(`/_m/${n}`) || p.endsWith(`prebuild/meshes/${n}`))
@@ -72,7 +72,7 @@ async function loadParts(e: [Archive, ArchiveEntry]) {
     if (!n.mesh) continue;
     if (!n.skinned) applyWorld(n.mesh, n.world);
     const mat = matFor(f, n);
-    if (/^off\./i.test(mat?.diffuse ?? '')) continue; // off.dds — невидимые служебные меши
+    if (/^off\./i.test(mat?.diffuse ?? '')) continue; // off.dds marks invisible helper meshes
     n.mesh.texture = mat?.diffuse ?? '';
     if (mat?.normal) n.mesh.normalMap = flatTex(mat.normal);
     const sf = mat && surfaceOf(mat);
@@ -104,18 +104,18 @@ export async function loadTruck(main: VFile, ctx: LoadContext): Promise<Model> {
   const meshes = [...body.meshes];
   let wheels = 0, models = 0;
   if (truck) {
-    // навесные модели (рога, наклейки…): ParentFrame + Org
+    // add-on models (bull bars, decals…): ParentFrame + Org
     for (const m of findAll(find(truck, 'PhysicsModel') ?? truck, 'Model')) {
       const e = m.attrs.Mesh ? meshEntry(archives, m.attrs.Mesh) : null;
       if (!e) { if (m.attrs.Mesh) info.push(`Нет меша ${m.attrs.Mesh}`); continue; }
-      // меш навесной модели уже в координатах машины; ParentFrame — кость, к которой она крепится (для анимации), Org — сдвиг
+      // an add-on model's mesh is already in truck coordinates; ParentFrame is the bone it attaches to (for animation), Org is an offset
       const org = vec3(m.attrs.Org);
       const part = await loadParts(e);
       transform(part.meshes, `${m.attrs.Mesh.split('/').pop()} · `, org);
       meshes.push(...part.meshes);
       models++;
     }
-    // колёса: первый набор WheelsSet, позиции Hardpoint
+    // wheels: the first WheelsSet, Hardpoint positions
     const ws = find(truck, 'Wheels'), set = find(truck, 'WheelsSet'), wt = set && find(set, 'WheelType');
     if (ws) {
       const dy = num(ws.attrs.HardpointDefaultY), dz = num(ws.attrs.HardpointDefaultZ);
@@ -124,7 +124,7 @@ export async function loadTruck(main: VFile, ctx: LoadContext): Promise<Model> {
       const cache = new Map<string, XEl | null>();
       for (const [i, a] of list.entries()) {
         if (a.Pos) {
-          // SnowRunner: позиция колеса задана прямо (Pos), шина и диск — из classes/wheels/<тип>.xml по именам DefaultTire/DefaultRim
+          // SnowRunner: the wheel position is given directly (Pos), tire and rim come from classes/wheels/<type>.xml by the DefaultTire/DefaultRim names
           const type = (a.WheelType ?? ws.attrs.DefaultWheelType ?? '').toLowerCase();
           if (!cache.has(type)) {
             const we = findEntry(archives, (p) => p.endsWith(`classes/wheels/${type}.xml`));

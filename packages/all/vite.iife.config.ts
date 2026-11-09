@@ -1,4 +1,4 @@
-// Сборка «всё в одном» для <script>: dist/gmv.iife.js с глобальным объектом GMV (всё из исходников пакетов).
+// All-in-one build for <script>: dist/gmv.iife.js with the global GMV object (everything from package sources).
 import { resolve } from 'node:path';
 import { defaultClientConditions, defineConfig } from 'vite';
 

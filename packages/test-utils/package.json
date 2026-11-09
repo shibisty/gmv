@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/test-utils",
   "version": "0.1.0",
-  "description": "gmv: помощники тестов",
+  "description": "gmv: test helpers",
   "type": "module",
   "sideEffects": false,
   "private": true,

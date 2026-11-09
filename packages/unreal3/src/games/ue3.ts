@@ -1,4 +1,4 @@
-// Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — экспорт PSK/PSA — подпуть `@gmvjs/unreal3/ue3`: пресет игры и движок только с ней.
+// Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — PSK/PSA export — subpath `@gmvjs/unreal3/ue3`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { unreal3Engine } from '../index';
 

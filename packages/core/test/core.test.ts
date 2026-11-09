@@ -39,7 +39,7 @@ describe('math', () => {
     expect(math.sampleVec(keys, 5)).toEqual([5, 0, 0]);
     expect(math.sampleVec(keys, -1)).toEqual([0, 0, 0]);
     expect(math.sampleVec(keys, 99)).toEqual([10, 0, 0]);
-    const q = math.sampleQuat([[0, [1, 0, 0, 0]], [1, [-1, 0, 0, 0]]], 0.5); // кратчайшая дуга: тот же поворот
+    const q = math.sampleQuat([[0, [1, 0, 0, 0]], [1, [-1, 0, 0, 0]]], 0.5); // shortest arc: the same rotation
     expect(Math.abs(q[0]!)).toBeCloseTo(1);
   });
 });
@@ -94,7 +94,7 @@ describe('картинки', () => {
   it('DDS: не DDS', () => { expect(() => decodeDDS(new ArrayBuffer(200))).toThrow(/Не DDS/); });
   it.each([false, true])('TGA (rle=%s), ориентация снизу вверх', (rle) => {
     const img = decodeTGA(makeTga(rle));
-    expect(Array.from(img.rgba!.subarray(0, 4))).toEqual([0, 0, 255, 255]); // верхний ряд — синий
+    expect(Array.from(img.rgba!.subarray(0, 4))).toEqual([0, 0, 255, 255]); // top row is blue
     expect(Array.from(img.rgba!.subarray(8, 12))).toEqual([255, 0, 0, 255]);
   });
   it('PCX 8 бит с палитрой', () => {

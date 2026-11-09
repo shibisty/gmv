@@ -1,5 +1,5 @@
-// MF-A A1: круг .omf → чтение → writeOMF → чтение; сравнение ключей (xray-1.7 net1189).
-//   npx vite-node tools/omf-roundtrip.ts -- <модель.ogf> <набор.omf> [ещё .omf…] [--out <папка для записанных>]
+// MF-A A1: an .omf round trip → read → writeOMF → read; key comparison (xray-1.7 net1189).
+//   npx vite-node tools/omf-roundtrip.ts -- <model.ogf> <set.omf> [more .omf…] [--out <folder for written files>]
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseOGF, parseOMF, parseSMParams, readChunks, OGF } from '../packages/xray-v1/src/ogf';
@@ -25,7 +25,7 @@ for (const omfPath of omfs) {
     parts: params?.parts.map((p) => ({ name: p.name, bones: p.bones })),
     motions: motions.map((m) => {
       const d = defs.get(m.name.toLowerCase());
-      // parseOMF обрезает треки анимации части до её костей; остальным даём позу покоя (в игре их ведёт другая часть)
+      // parseOMF cuts a part animation's tracks down to its bones; the others get the rest pose (in game another part drives them)
       return { motion: m, def: d ? { flags: d.flags, boneOrPart: d.boneOrPart, speed: d.speed } : undefined };
     }),
   };

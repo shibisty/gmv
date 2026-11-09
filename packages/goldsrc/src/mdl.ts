@@ -1,4 +1,4 @@
-// GoldSrc (Half-Life 1, MDL «IDST» v10): скелет, анимации, внешние T.mdl / 01.mdl.
+// GoldSrc (Half-Life 1, MDL "IDST" v10): skeleton, animations, external T.mdl / 01.mdl.
 import { cstr } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { quatMat } from '@gmvjs/core/math';
@@ -11,7 +11,7 @@ const angleQuat = (a: number[]): number[] => { // Quake AngleQuaternion -> [w,x,
   const sy = Math.sin(a[2]! * 0.5), cy = Math.cos(a[2]! * 0.5), sp = Math.sin(a[1]! * 0.5), cp = Math.cos(a[1]! * 0.5), sr = Math.sin(a[0]! * 0.5), cr = Math.cos(a[0]! * 0.5);
   return [cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy];
 };
-/** RLE-поток mstudioanimvalue_t. */
+/** mstudioanimvalue_t RLE stream. */
 function animValue(u8: Uint8Array, dv: DataView, base: number, off: number, frame: number): number {
   let p = base + off, k = frame, valid = u8[p]!, total = u8[p + 1]!, guard = 0;
   while (total <= k && total > 0 && guard++ < 4096) { k -= total; p += (valid + 1) * 2; valid = u8[p]!; total = u8[p + 1]!; }
@@ -25,8 +25,8 @@ export function loadGoldsrc(buf: ArrayBuffer, extra: GoldsrcExtra = {}): Model {
   if (buf.byteLength < 244 || I(0) !== 0x54534449 || I(4) !== 10) throw new Error('Не GoldSrc MDL (IDST v10)');
   const nBones = I(140), oBones = I(144), nSeq = I(164), oSeq = I(168), nSeqGroups = I(172), nTex = I(180), oTex = I(184), oSkin = I(200), nBody = I(204), oBody = I(208);
   if (!nBody && nTex) throw new Error('Это файл текстур GoldSrc (*T.mdl) — откройте основную модель, текстуры подхватятся сами');
-  // текстуры: внутри файла или во внешнем *T.mdl
-  // во внешнем *T.mdl лежат и текстуры, и таблица скинов (skinref -> текстура)
+  // textures: inside the file or in an external *T.mdl
+  // the external *T.mdl holds both the textures and the skin table (skinref -> texture)
   let tb = { dv, u8, n: nTex, o: oTex, nSkinRef: I(192), oSkin };
   if (!nTex && extra.tex) {
     const d = new DataView(extra.tex);
@@ -44,7 +44,7 @@ export function loadGoldsrc(buf: ArrayBuffer, extra: GoldsrcExtra = {}): Model {
     }
     textures.push({ name: cstr(tb.u8, o, 64), width: w, height: h, image: { width: w, height: h, rgba } });
   }
-  // кости (bind = значения по умолчанию)
+  // bones (bind = default values)
   const bones: Array<{ name: string; parent: number; val: number[]; sc: number[] }> = [];
   for (let i = 0; i < nBones; i++) {
     const o = oBones + i * 112, val: number[] = [], sc: number[] = [];
@@ -52,12 +52,12 @@ export function loadGoldsrc(buf: ArrayBuffer, extra: GoldsrcExtra = {}): Model {
     bones.push({ name: cstr(u8, o, 32), parent: I(o + 32), val, sc });
   }
   const nodes: SkeletonNode[] = bones.map((b) => ({ name: b.name, parent: b.parent, local: quatMat(angleQuat([b.val[3]!, b.val[4]!, b.val[5]!]), [b.val[0]!, b.val[1]!, b.val[2]!]), offset: null }));
-  // геометрия: submodel 0 каждой части тела
+  // geometry: submodel 0 of every body part
   const meshes: Mesh[] = [];
   for (let bp = 0; bp < nBody; bp++) {
     const nm = I(oBody + bp * 76 + 64), mi = I(oBody + bp * 76 + 72);
     if (!nm) continue;
-    // submodel 0; если он пустой (gibs: «concgibs1» без мешей) — первый непустой
+    // submodel 0; if it is empty (gibs: "concgibs1" without meshes), the first non-empty one
     let m0 = mi;
     for (let k = 0; k < nm && !I(m0 + 72); k++) m0 = mi + (k + 1) * 112;
     if (m0 >= mi + nm * 112) continue;
@@ -128,7 +128,7 @@ export function loadGoldsrc(buf: ArrayBuffer, extra: GoldsrcExtra = {}): Model {
 
 // ================= Source 1 =================
 
-/** GoldSrc .mdl: текстуры из внешнего *T.mdl и группы последовательностей *01.mdl… берутся рядом. */
+/** GoldSrc .mdl: textures from an external *T.mdl and sequence groups *01.mdl… are taken from next to it. */
 export async function loadGoldsrcMdl(main: VFile, ctx: LoadContext): Promise<Model> {
   const buf = await main.arrayBuffer(), dv = new DataView(buf);
   if (buf.byteLength < 8 || dv.getInt32(0, true) !== 0x54534449 || dv.getInt32(4, true) !== 10) throw new Error('Не GoldSrc MDL (нужна сигнатура IDST и версия 10)');

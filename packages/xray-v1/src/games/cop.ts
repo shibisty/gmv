@@ -1,4 +1,4 @@
-// S.T.A.L.K.E.R.: Зов Припяти — подпуть `@gmvjs/xray-v1/cop`: пресет игры и движок только с ней.
+// S.T.A.L.K.E.R.: Call of Pripyat — subpath `@gmvjs/xray-v1/cop`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { xrayV1Engine } from '../index';
 

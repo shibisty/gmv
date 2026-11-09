@@ -1,17 +1,17 @@
-// Исходный объект X-Ray SDK (.object, «EOBJ»): меши с вершинами, гранями, UV-картами (vmap) и группами сглаживания,
-// поверхности (шейдер движка, шейдер компилятора, игровой материал, текстура). Координаты X-Ray: левосторонние, Y вверх.
+// X-Ray SDK source object (.object, "EOBJ"): meshes with vertices, faces, UV maps (vmap) and smoothing groups,
+// surfaces (engine shader, compiler shader, game material, texture). X-Ray coordinates: left-handed, Y up.
 export const EOBJ = {
   MAIN: 0x7777, VERSION: 0x0900, FLAGS: 0x0903, SURFACES: 0x0905, SURFACES2: 0x0906, SURFACES3: 0x0907, MESHES: 0x0910,
   USERDATA: 0x0912, SMOTIONS: 0x0916, BONEPARTS: 0x0919, BONES: 0x0921, REVISION: 0x0922, BONEPARTS2: 0x0923, LOD_REF: 0x0925, SMOTION_REFS: 0x0926,
 } as const;
-/** Чанки кости (BONES2): версия, имя/родитель/весовая карта, bind-поза (позиция, углы setXYZi, длина). */
+/** Bone chunks (BONES2): version, name/parent/weight map, bind pose (position, setXYZi angles, length). */
 const BONE = { DEF: 0x0002, BIND_POSE: 0x0003 } as const;
 export const EMESH = {
   VERSION: 0x1000, NAME: 0x1001, FLAGS: 0x1002, BBOX: 0x1004, VERTS: 0x1005, FACES: 0x1006, VMREFS: 0x1008, SFACE: 0x1009,
   OPTIONS: 0x1010, VMAPS1: 0x1011, VMAPS2: 0x1012, SG: 0x1013,
 } as const;
 
-/** Флаги объекта (EditObject): динамический, прогрессивный, LOD, HOM, многократное использование, глушитель звука, HQ-экспорт. */
+/** Object flags (EditObject): dynamic, progressive, LOD, HOM, multiple usage, sound occluder, HQ export. */
 export const EOBJ_FLAG = { DYNAMIC: 1, PROGRESSIVE: 2, USING_LOD: 4, HOM: 8, MULTIPLE_USAGE: 16, SOUND_OCCLUDER: 32, HQ_EXPORT: 64 } as const;
 
 export interface XrSurface {
@@ -19,21 +19,21 @@ export interface XrSurface {
 }
 export interface XrVmap {
   name: string; dim: number; poly: boolean; type: number;
-  /** size × dim значений. */
+  /** size × dim values. */
   data: Float32Array;
   vertices: Uint32Array;
-  /** Для «поли»-карт: номер грани каждой записи. */
+  /** For "poly" maps: the face number of every record. */
   faces: Uint32Array | null;
 }
 export interface XrEditMesh {
   name: string; flags: number; options: [number, number];
   points: Float32Array;
-  /** По 3 угла на грань: [точка, vmref]. */
+  /** 3 corners per face: [point, vmref]. */
   faces: Uint32Array;
   sg: Uint32Array | null;
-  /** vmref -> список [номер vmap, индекс в vmap]. */
+  /** vmref -> a list of [vmap number, index in the vmap]. */
   vmrefs: Array<Array<[number, number]>>;
-  /** Поверхность -> номера граней. */
+  /** Surface -> face numbers. */
   sfaces: Array<{ surface: string; faces: Uint32Array }>;
   vmaps: XrVmap[];
 }
@@ -41,11 +41,11 @@ export interface XrObject {
   version: number; flags: number; userdata: string; lodRef: string;
   surfaces: XrSurface[]; meshes: XrEditMesh[];
   revision: { owner: string; created: number; modifier: string; modified: number } | null;
-  /** Чанки верхнего уровня, которые читатель не разбирает (кости, анимации…): сохраняются как есть. */
+  /** Top-level chunks the reader does not parse (bones, animations…): kept as is. */
   extra: Array<{ id: number; data: Uint8Array }>;
 }
 
-/** Символ Windows-1251 (строки SDK: имена текстур и материалов бывают русскими). */
+/** A Windows-1251 character (SDK strings: texture and material names may be in Russian). */
 const cp1251 = (c: number) => String.fromCharCode(c < 128 ? c : c >= 0xc0 ? c + 0x350 : c === 0xa8 ? 0x401 : c === 0xb8 ? 0x451 : c);
 
 class R {
@@ -58,7 +58,7 @@ class R {
   sz() { let s = ''; while (this.pos < this.end) { const c = this.u8[this.pos++]!; if (!c) break; s += cp1251(c); } return s; }
 }
 
-/** Чанки [id u32, размер u32] в диапазоне. */
+/** Chunks [id u32, size u32] within a range. */
 export function chunksOf(buf: ArrayBuffer, start: number, end: number): Array<{ id: number; start: number; end: number }> {
   const dv = new DataView(buf), out: Array<{ id: number; start: number; end: number }> = [];
   let p = start;
@@ -93,7 +93,7 @@ function parseMesh(buf: ArrayBuffer, start: number, end: number): XrEditMesh {
         break;
       }
       case EMESH.VMAPS2: case EMESH.VMAPS1: {
-        // старые объекты (SDK ТЧ ранних версий): в VMAPS1 нет списка вершин — карта индексируется только через vmref
+        // old objects (early SoC SDK): VMAPS1 has no vertex list, the map is indexed only through vmref
         const read = (withVerts: boolean) => {
           const q = new R(buf, c.start, c.end), n = q.d(), list: XrVmap[] = [];
           for (let k = 0; k < n; k++) {
@@ -137,7 +137,7 @@ export function parseObject(buf: ArrayBuffer): XrObject {
         const n = r.d();
         for (let k = 0; k < n; k++) {
           const s: XrSurface = { name: r.sz(), eshader: r.sz(), cshader: r.sz(), gamemtl: c.id === EOBJ.SURFACES3 ? r.sz() : 'default', texture: r.sz(), vmap: r.sz(), flags: r.d(), fvf: r.d(), };
-          r.d(); // число наборов UV
+          r.d(); // number of UV sets
           o.surfaces.push(s);
         }
         break;
@@ -150,28 +150,28 @@ export function parseObject(buf: ArrayBuffer): XrObject {
   return o;
 }
 
-/** Меш для показа: по грани на угол — точка + UV из vmref; нормали по группам сглаживания. */
+/** Display mesh: per face corner, a point + UV from vmref; normals by smoothing groups. */
 export interface XrObjectMesh { name: string; surface: XrSurface | undefined; pos: Float32Array; nor: Float32Array; uv: Float32Array; indices: Uint32Array; bone?: Float32Array; weight?: Float32Array }
 
 export function objectMeshes(o: XrObject, smoothing: 'auto' | 'cop' | 'soc' = 'auto', boneOfMap?: Map<string, number>): XrObjectMesh[] {
   const out: XrObjectMesh[] = [];
   for (const m of o.meshes) {
     const nf = m.faces.length / 6, P = m.points;
-    // нормали граней
+    // face normals
     const fn = new Float32Array(nf * 3);
     for (let f = 0; f < nf; f++) {
       const a = m.faces[f * 6]! * 3, b = m.faces[f * 6 + 2]! * 3, c = m.faces[f * 6 + 4]! * 3;
       const ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[c]! - P[a]!, vy = P[c + 1]! - P[a + 1]!, vz = P[c + 2]! - P[a + 2]!;
-      // нормаль = (b − a) × (c − a): так же, как у скомпилированного уровня (сверено на labx8: обход граней сохраняется)
+      // normal = (b − a) × (c − a): the same as for a compiled level (checked on labx8: face winding is preserved)
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       fn[f * 3] = nx; fn[f * 3 + 1] = ny; fn[f * 3 + 2] = nz;
     }
-    // грани вокруг точки
+    // faces around a point
     const around: number[][] = Array.from({ length: P.length / 3 }, () => []);
     for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) around[m.faces[f * 6 + k * 2]!]!.push(f);
-    // ЗП (SDK 0.7): в sg по биту на ребро грани (бит k — ребро k→k+1 жёсткое); ТЧ/ЧН: маска групп сглаживания.
-    // Флага формата в файле нет: значения меньше 8 у всех граней считаем рёбрами (как выяснено на объектах SDK 0.7).
+    // CoP (SDK 0.7): sg has one bit per face edge (bit k = edge k→k+1 is hard); SoC/CS: a smoothing group mask.
+    // The file has no format flag: values below 8 on all faces are treated as edges (as found on SDK 0.7 objects).
     const sgv = m.sg, copEdges = smoothing === 'cop' || (smoothing === 'auto' && !!sgv && sgv.every((v) => v < 8));
     const hard = new Set<string>();
     if (copEdges) for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) if ((sgv![f]! >> k) & 1) {
@@ -179,7 +179,7 @@ export function objectMeshes(o: XrObject, smoothing: 'auto' | 'cop' | 'soc' = 'a
       hard.add(a < b ? `${a}_${b}` : `${b}_${a}`);
     }
     const others = (f: number, pt: number) => { const r: number[] = []; for (let k = 0; k < 3; k++) { const q = m.faces[f * 6 + k * 2]!; if (q !== pt) r.push(q); } return r; };
-    /** Грани, нормали которых сглаживаются с гранью f в точке pt. */
+    /** Faces whose normals are smoothed with face f at point pt. */
     const smoothFan = (f: number, pt: number): number[] => {
       if (!sgv) return around[pt]!;
       if (!copEdges) { const g0 = sgv[f]!; return g0 ? around[pt]!.filter((g) => g === f || (sgv[g]! & g0) !== 0) : [f]; }
@@ -224,11 +224,11 @@ export function objectMeshes(o: XrObject, smoothing: 'auto' | 'cop' | 'soc' = 'a
   return out;
 }
 
-/** Кость объекта: имя, родитель (номер), имя весовой карты вершин, bind-поза. */
+/** Object bone: name, parent (number), vertex weight map name, bind pose. */
 export interface XrObjectBone { name: string; parent: number; wmap: string; rot: number[]; pos: number[] }
 export interface XrObjectSkeleton { bones: XrObjectBone[]; parts: Array<{ name: string; bones: string[] }>; motions: Uint8Array | null; motionRefs: string[] }
 
-/** Кости (0x0921), части тела (0x0923/0x0919), анимации (0x0916, как .skls) и ссылки на .omf (0x0926) из чанков объекта. */
+/** Bones (0x0921), body parts (0x0923/0x0919), animations (0x0916, like .skls) and .omf references (0x0926) from the object chunks. */
 export function objectSkeleton(o: XrObject): XrObjectSkeleton | null {
   const get = (id: number) => o.extra.find((c) => c.id === id)?.data;
   const bc = get(EOBJ.BONES);
@@ -258,7 +258,7 @@ export function objectSkeleton(o: XrObject): XrObjectSkeleton | null {
   const rc = get(EOBJ.SMOTION_REFS);
   if (rc) {
     const rb = rc.buffer.slice(rc.byteOffset, rc.byteOffset + rc.byteLength) as ArrayBuffer, r = new R(rb, 0, rb.byteLength);
-    // ЗП: u32 число + строки; старые SDK — одна строка через запятую
+    // CoP: u32 count + strings; older SDKs: one comma-separated string
     const n = rb.byteLength >= 4 ? new DataView(rb).getUint32(0, true) : 0;
     if (n > 0 && n < 1000) { r.d(); for (let i = 0; i < n && r.pos < r.end; i++) motionRefs.push(r.sz()); }
     else motionRefs.push(...r.sz().split(',').map((x) => x.trim()).filter(Boolean));
@@ -266,7 +266,7 @@ export function objectSkeleton(o: XrObject): XrObjectSkeleton | null {
   return { bones, parts, motions: get(EOBJ.SMOTIONS) ?? null, motionRefs };
 }
 
-/** Веса вершин угла грани (vmref): до 4 костей по весовым картам (vmap типа 1), нормированные. */
+/** Vertex weights of a face corner (vmref): up to 4 bones from weight maps (type-1 vmaps), normalized. */
 export function cornerWeights(m: XrEditMesh, vmref: number, boneOfMap: Map<string, number>): [number[], number[]] {
   const list: Array<[number, number]> = [];
   for (const [vm, idx] of m.vmrefs[vmref] ?? []) {

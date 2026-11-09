@@ -1,6 +1,6 @@
-// EA Black Box (Need for Speed: World; формат тот же у Underground 2 / Most Wanted / Carbon в части чанков):
-// чанки {u32 id, u32 size} (бит 0x80000000 — контейнер), блоки сжатия 0x55441122 (JDLZ / HUFF / без сжатия),
-// пакеты текстур TPK (0xB3300000) и геометрия машин (0x80134000 → объекты 0x80134010).
+// EA Black Box (Need for Speed: World; the chunk format is the same in Underground 2 / Most Wanted / Carbon):
+// chunks {u32 id, u32 size} (bit 0x80000000 = container), compression blocks 0x55441122 (JDLZ / HUFF / uncompressed),
+// TPK texture packs (0xB3300000) and car geometry (0x80134000 → objects 0x80134010).
 import { eaHuff } from './eahuff';
 import { jdlz } from './jdlz';
 import { decodeDXT } from '@gmvjs/core/images/dds';
@@ -10,7 +10,7 @@ export const BB_GEOMETRY = 0x80134000, BB_TPK = 0xb3300000, LZC_MAGIC = 0x661133
 
 export interface BbChunk { id: number; off: number; size: number }
 
-/** Чанки одного уровня: off — начало данных. */
+/** Chunks of one level: off is the data start. */
 export function bbChunks(u: Uint8Array, off: number, end: number): BbChunk[] {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out: BbChunk[] = [];
   let p = off;
@@ -23,7 +23,7 @@ export function bbChunks(u: Uint8Array, off: number, end: number): BbChunk[] {
   return out;
 }
 
-/** Все чанки с id (в глубину, только через контейнеры). */
+/** All chunks with id (depth-first, through containers only). */
 export function bbFind(u: Uint8Array, off: number, end: number, id: number, depth = 6, out: BbChunk[] = []): BbChunk[] {
   for (const c of bbChunks(u, off, end)) {
     if (c.id === id) out.push(c);
@@ -32,13 +32,13 @@ export function bbFind(u: Uint8Array, off: number, end: number, id: number, dept
   return out;
 }
 
-/** Пропустить выравнивание 0x11 в начале данных чанка. */
+/** Skip 0x11 alignment at the start of chunk data. */
 export function skipPad(u: Uint8Array, off: number, end: number): number {
   while (off + 4 <= end && u[off] === 0x11 && u[off + 1] === 0x11 && u[off + 2] === 0x11 && u[off + 3] === 0x11) off += 4;
   return off;
 }
 
-/** Объект из блоков сжатия {0x55441122, распакованный размер, размер блока с заголовком 24, смещение вывода, …}. */
+/** Object from compression blocks {0x55441122, unpacked size, block size with the 24-byte header, output offset, …}. */
 export function bbBlocks(u: Uint8Array, off: number, csize: number, usize: number): Uint8Array {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (off + 24 > u.length || dv.getUint32(off, true) !== BLOCK_MAGIC) return u.slice(off, off + usize);
@@ -56,21 +56,21 @@ export function bbBlocks(u: Uint8Array, off: number, csize: number, usize: numbe
   return out;
 }
 
-/** Файлы .lzc (GLOBAL/*.lzc, CARS/GlobalC.lzc): {0x66113388, распакованный размер, …} + блоки. */
+/** .lzc files (GLOBAL/*.lzc, CARS/GlobalC.lzc): {0x66113388, unpacked size, …} + blocks. */
 export function unLzc(u: Uint8Array): Uint8Array {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (u.length < 16 || dv.getUint32(0, true) !== LZC_MAGIC) return u;
   return bbBlocks(u, 16, u.length - 16, dv.getUint32(4, true));
 }
 
-/** Хеш имён Black Box: h = h·33 + c, начало 0xFFFFFFFF. */
+/** Black Box name hash: h = h·33 + c, starting at 0xFFFFFFFF. */
 export function binHash(s: string): number {
   let h = 0xffffffff;
   for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) + s.charCodeAt(i)) >>> 0;
   return h;
 }
 
-// ---------- текстуры (TPK) ----------
+// ---------- textures (TPK) ----------
 export interface BbTexture { hash: number; name: string; width: number; height: number; fourcc: number; pack: string; data: () => Uint8Array }
 
 const FOURCC = (s: string) => s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24);
@@ -78,13 +78,13 @@ export const FCC = { DXT1: FOURCC('DXT1'), DXT3: FOURCC('DXT3'), DXT5: FOURCC('D
 
 const cstr = (u: Uint8Array, off: number, max: number): string => { let s = ''; for (let i = 0; i < max && u[off + i]; i++) s += String.fromCharCode(u[off + i]!); return s; };
 
-/** TextureInfo: хеш @12, ширина @32, высота @36, имя @144 (u8 длина + символы), FourCC @192 у сжатых пакетов. */
+/** TextureInfo: hash @12, width @32, height @36, name @144 (u8 length + characters), FourCC @192 in compressed packs. */
 function texInfo(u: Uint8Array, off: number): { hash: number; w: number; h: number; name: string; dataOff: number; dataSize: number } {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   return { hash: dv.getUint32(off + 12, true), w: dv.getUint32(off + 32, true), h: dv.getUint32(off + 36, true), dataSize: dv.getUint32(off + 24, true), dataOff: dv.getUint32(off + 80, true), name: cstr(u, off + 145, u[off + 144]!) };
 }
 
-/** Все текстуры пакетов TPK в буфере: сжатые (таблица 0x33310003, у машин) и обычные (0x33310004 + 0x33310005). */
+/** All TPK pack textures in a buffer: compressed (table 0x33310003, in cars) and regular (0x33310004 + 0x33310005). */
 export function readTpks(u: Uint8Array, out = new Map<number, BbTexture>()): Map<number, BbTexture> {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   for (const tpk of bbFind(u, 0, u.length, BB_TPK, 4)) {
@@ -95,18 +95,18 @@ export function readTpks(u: Uint8Array, out = new Map<number, BbTexture>()): Map
     const info = hk.find((c) => c.id === 0x33310001), pack = info ? cstr(u, info.off + 4, 28) : '';
     const comp = hk.find((c) => c.id === 0x33310003), plain = hk.find((c) => c.id === 0x33310004), fmts = hk.find((c) => c.id === 0x33310005);
     if (comp) {
-      // {хеш, смещение блоков в файле, сжатый размер, распакованный (данные + TextureInfo 212), размер TextureInfo, …}
+      // {hash, block offset in the file, compressed size, unpacked size (data + 212-byte TextureInfo), TextureInfo size, …}
       for (let i = 0; i + 36 <= comp.size; i += 36) {
         const e = comp.off + i, hash = dv.getUint32(e, true), off = dv.getUint32(e + 4, true), cs = dv.getUint32(e + 8, true), us = dv.getUint32(e + 12, true), isz = dv.getUint32(e + 16, true);
         if (!us || isz > us || off + 24 > u.length || dv.getUint32(off, true) !== BLOCK_MAGIC) continue;
         let raw: Uint8Array | null = null;
         const get = () => (raw ??= bbBlocks(u, off, cs, us));
-        // TextureInfo лежит в конце: распакуем один раз, чтобы узнать имя и размеры
+        // TextureInfo sits at the end: unpack once to learn the name and dimensions
         const all = get(), ti = texInfo(all, us - isz), fourcc = new DataView(all.buffer, all.byteOffset).getUint32(us - isz + 192, true);
         if (!out.has(hash)) out.set(hash, { hash, name: ti.name || hash.toString(16), width: ti.w, height: ti.h, fourcc, pack, data: () => get().subarray(0, us - isz) });
       }
     } else if (plain && body) {
-      // данные — после выравнивания в 0x33320002; TextureInfo переменной длины (144 + 1 + длина имени)
+      // data follows the alignment in 0x33320002; TextureInfo has variable length (144 + 1 + name length)
       const dataChunk = bbChunks(u, body.off, body.off + body.size).find((c) => c.id === 0x33320002);
       if (!dataChunk) continue;
       const base = skipPad(u, dataChunk.off, dataChunk.off + dataChunk.size);
@@ -123,7 +123,7 @@ export function readTpks(u: Uint8Array, out = new Map<number, BbTexture>()): Map
   return out;
 }
 
-/** Сжатая запись TPK (0x33310003): данные могут лежать вне пакета — в файле <хеш>.stp рядом (номера, винилы). */
+/** Compressed TPK record (0x33310003): data may live outside the pack, in a <hash>.stp file next to it (plates, vinyls). */
 export interface TpkEntry { hash: number; off: number; csize: number; usize: number; infoSize: number; pack: string }
 export function tpkEntries(u: Uint8Array): TpkEntry[] {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out: TpkEntry[] = [];
@@ -140,14 +140,14 @@ export function tpkEntries(u: Uint8Array): TpkEntry[] {
   }
   return out;
 }
-/** Текстура из внешнего файла .stp (блоки сжатия с начала файла: данные + TextureInfo в конце). */
+/** Texture from an external .stp file (compression blocks from the file start: data + TextureInfo at the end). */
 export function stpTexture(e: TpkEntry, stp: Uint8Array): BbTexture {
   const all = bbBlocks(stp, 0, stp.length, e.usize), ti = texInfo(all, e.usize - e.infoSize);
   const fourcc = new DataView(all.buffer, all.byteOffset).getUint32(e.usize - e.infoSize + 192, true);
   return { hash: e.hash, name: ti.name || e.hash.toString(16), width: ti.w, height: ti.h, fourcc, pack: e.pack, data: () => all.subarray(0, e.usize - e.infoSize) };
 }
 
-/** BC4/BC5 (ATI1/ATI2): блок одного канала. */
+/** BC4/BC5 (ATI1/ATI2): a single-channel block. */
 function bc4Block(d: Uint8Array, p: number, dst: Uint8Array, ch: number, w: number, h: number, bx: number, by: number): void {
   const a0 = d[p]!, a1 = d[p + 1]!, lut = [a0, a1, 0, 0, 0, 0, 0, 0];
   if (a0 > a1) for (let i = 1; i <= 6; i++) lut[i + 1] = ((7 - i) * a0 + i * a1) / 7 | 0;
@@ -161,7 +161,7 @@ function bc4Block(d: Uint8Array, p: number, dst: Uint8Array, ch: number, w: numb
   }
 }
 
-/** Картинка текстуры: DXT1/3/5, ATI2 (карта нормалей XY → RGB), ATI1, A8R8G8B8 (21). */
+/** Texture image: DXT1/3/5, ATI2 (normal map XY → RGB), ATI1, A8R8G8B8 (21). */
 export function decodeBbTexture(t: BbTexture): DecodedImage {
   const d = t.data(), w = t.width, h = t.height, dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   const bw = Math.max(1, (w + 3) >> 2), bh = Math.max(1, (h + 3) >> 2);

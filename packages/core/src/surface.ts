@@ -1,9 +1,9 @@
-// PBR-поверхность: карты шероховатости/металличности/AO/блика сводятся в одну текстуру для шейдера:
-// R — AO, G — шероховатость, B — металличность, A — сила блика неметалла (128 ≈ F0 0.04).
+// PBR surface: roughness/metalness/AO/specular maps are combined into one texture for the shader:
+// R = AO, G = roughness, B = metalness, A = non-metal specular strength (128 ≈ F0 0.04).
 import { baseName } from './binary';
 import type { ChannelRef, DecodedImage, SurfaceInfo } from './types';
 
-/** Упакованные карты по имени диффузной (если материал их не указал): ORM/RMA/MRA и отдельные _roughness/_metallic/_ao. */
+/** Packed maps derived from the diffuse name (if the material does not name them): ORM/RMA/MRA and separate _roughness/_metallic/_ao. */
 export function surfaceCandidates(diffuse: string): SurfaceInfo[] {
   if (!diffuse) return [];
   const p = diffuse.replace(/\\/g, '/'), dir = p.slice(0, p.lastIndexOf('/') + 1);
@@ -22,14 +22,14 @@ export function surfaceCandidates(diffuse: string): SurfaceInfo[] {
 
 const KEYS = ['ao', 'roughness', 'gloss', 'metallic', 'specular'] as const;
 
-/** Все ссылки на карты поверхности (уникальные пути). */
+/** All surface map references (unique paths). */
 export function surfaceMaps(s: SurfaceInfo): string[] {
   return [...new Set(KEYS.map((k) => s[k]?.map).filter((m): m is string => !!m && !m.startsWith('#')))];
 }
 
 /**
- * Свести карты в одну RGBA (AO, шероховатость, металличность, блик). images — декодированные карты по пути.
- * Размер — наибольший из карт; меньшие масштабируются ближайшим соседом. Нет ни одной карты — 1×1 из множителей.
+ * Combine maps into one RGBA (AO, roughness, metalness, specular). images: decoded maps by path.
+ * The size is the largest map's; smaller ones are scaled with nearest neighbour. With no maps at all, 1×1 from the multipliers.
  */
 export function composeSurface(s: SurfaceInfo, images: Map<string, DecodedImage>): DecodedImage {
   let w = 1, h = 1;
@@ -48,7 +48,7 @@ export function composeSurface(s: SurfaceInfo, images: Map<string, DecodedImage>
       const o = (y * w + x) * 4;
       const ao = sample(s.ao, x, y), r = sample(s.roughness, x, y), g = sample(s.gloss, x, y), m = sample(s.metallic, x, y), sp = sample(s.specular, x, y);
       out[o] = ao ?? 255;
-      // множитель glTF умножает карту; без карты — сам множитель (по умолчанию «средняя» шероховатость 0.6)
+      // a glTF multiplier multiplies the map; without a map, the multiplier itself (default "medium" roughness 0.6)
       out[o + 1] = r !== null ? (r * rf) / 255 : g !== null ? 255 - g : hasRough ? rf : s.roughnessFactor !== undefined ? rf : 153;
       out[o + 2] = m !== null ? (m * mf) / 255 : hasMetal ? mf : s.metallicFactor !== undefined ? mf : 0;
       out[o + 3] = sp ?? (s.specularFactor !== undefined ? Math.round(255 * Math.min(1, Math.max(0, s.specularFactor))) : 128);

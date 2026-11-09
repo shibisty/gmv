@@ -1,4 +1,4 @@
-// Английские тексты движка core (русские — в самих плагинах).
+// English texts of the core engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from './plugin';
 
 export const EN: EngineTexts = {

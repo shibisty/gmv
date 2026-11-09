@@ -1,18 +1,20 @@
 # @gmvjs/renderware-v3 — RenderWare 3
 
-RenderWare 3.x (GTA III / Vice City / San Andreas): модели DFF со скинингом (SA), словари текстур TXD, архивы IMG v1 (`.img` + `.dir`) и v2.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+RenderWare 3.x (GTA III / Vice City / San Andreas): DFF models with skinning (SA), TXD texture dictionaries, IMG v1 (`.img` + `.dir`) and v2 archives.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/renderware-v3
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { renderwareV3Engine } from '@gmvjs/renderware-v3';
 const session = new ViewerSession(createRegistry([renderwareV3Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,34 +32,38 @@ import gta3 from '@gmvjs/renderware-v3/gta3';
 const session = new ViewerSession(createRegistry([gta3.engine]), gta3.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/renderware-v3/gta3` | `gta3` | Grand Theft Auto III | 🟡 бета | — |
-| `@gmvjs/renderware-v3/gtavc` | `gtavc` | Grand Theft Auto: Vice City | 🟡 бета | — |
-| `@gmvjs/renderware-v3/gtasa` | `gtasa` | Grand Theft Auto: San Andreas | 🟡 бета | — |
+| `@gmvjs/renderware-v3/gta3` | `gta3` | Grand Theft Auto III | 🟡 beta | — |
+| `@gmvjs/renderware-v3/gtavc` | `gtavc` | Grand Theft Auto: Vice City | 🟡 beta | — |
+| `@gmvjs/renderware-v3/gtasa` | `gtasa` | Grand Theft Auto: San Andreas | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `rw-dff` | RenderWare DFF | `.dff` | 🟡 бета |
+| `rw-dff` | RenderWare DFF | `.dff` | 🟡 beta |
 
-## Архивы
+## Archives
 
 - `img` — GTA IMG (v1 .img + .dir, v2 VER2) (`.img`)
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Анимации IFP
-- Расстановка IPL/IDE/COL
-- Консольные версии
+- IFP animations
+- IPL/IDE/COL placement
+- Console versions
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

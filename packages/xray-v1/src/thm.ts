@@ -1,8 +1,8 @@
-// Параметры текстуры X-Ray (.thm рядом с .dds в gamedata/textures): нужны SDK и компилятору xrLC.
-// Чанки: 0x810 версия, 0x813 тип (картинка), 0x812 формат/флаги/размер, 0x814 вид (обычная, бамп, ландшафт),
-// 0x815 детальная текстура, 0x816 материал, 0x817 бамп, 0x818 внешняя карта нормалей, 0x819 задержка затухания.
+// X-Ray texture parameters (.thm next to .dds in gamedata/textures): needed by the SDK and the xrLC compiler.
+// Chunks: 0x810 version, 0x813 type (image), 0x812 format/flags/size, 0x814 kind (regular, bump, terrain),
+// 0x815 detail texture, 0x816 material, 0x817 bump, 0x818 external normal map, 0x819 fade delay.
 export const THM_FLAG = { MIPMAPS: 1, DITHER: 1 << 8, DIFFUSE_DETAIL: 1 << 23, IMPLICIT_LIGHTED: 1 << 24, HAS_ALPHA: 1 << 25, BUMP_DETAIL: 1 << 26 } as const;
-/** Форматы сжатия, которыми SDK пересохраняет текстуру: DXT1, DXT1 с альфой, DXT3, DXT5, без сжатия. */
+/** Compression formats the SDK re-saves the texture with: DXT1, DXT1 with alpha, DXT3, DXT5, uncompressed. */
 export const THM_FMT = { DXT1: 0, ADXT1: 1, DXT3: 2, DXT5: 3, RGBA: 6 } as const;
 
 export interface ThmIn { width: number; height: number; alpha?: boolean; format?: number; detail?: string; detailScale?: number; bump?: string }

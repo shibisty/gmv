@@ -1,5 +1,5 @@
-// EA Black Box (Need for Speed: World): JDLZ, EA HUFF (повторы, литералы, конец), блоки 0x55441122, GEOMETRY.bin машины,
-// TPK со сжатыми записями, правила видимости деталей.
+// EA Black Box (Need for Speed: World): JDLZ, EA HUFF (repeats, literals, end), 0x55441122 blocks, a car GEOMETRY.bin,
+// TPK with compressed records, part visibility rules.
 import { describe, expect, it } from 'vitest';
 import { eaHuff } from '../src/eahuff';
 import { jdlz } from '../src/jdlz';
@@ -42,7 +42,7 @@ describe('Need for Speed: World — машина', () => {
     expect(Array.from(s.nor.subarray(0, 3))).toEqual([0, 0, 1]);
   });
   it('TPK: сжатая запись (HUFF) с TextureInfo в конце → DXT1', () => {
-    const px = new Uint8Array([0x00, 0xf8, 0x00, 0xf8, 0, 0, 0, 0]); // 4×4 DXT1, весь блок красный
+    const px = new Uint8Array([0x00, 0xf8, 0x00, 0xf8, 0, 0, 0, 0]); // 4×4 DXT1, the whole block is red
     const t = readTpks(nfsTpk(tex, 'CAR_TRIM1', 4, 4, 'DXT1', px, true)).get(tex)!;
     expect([t.name, t.width, t.height, t.pack]).toEqual(['CAR_TRIM1', 4, 4, 'CARTEMPLATETEXTURES_TEST']);
     const img = decodeBbTexture(t);
@@ -54,7 +54,7 @@ describe('Need for Speed: World — машина', () => {
     const ctx = { files: [], archives: [], sibling: async (n: string) => (n.toUpperCase() === 'TEXTURES.BIN' ? tpk.slice().buffer : null), readPath: async () => null };
     const m = await loadNfsCar(main, ctx);
     expect(m.meshes.map((x) => x.name)).toEqual(['CAR_BASE_A · CAR_TRIM1', 'CAR_KIT01_SKIRT_A · окраска кузова (создаётся игрой)', 'CAR_BASE_B · CAR_TRIM1']);
-    expect(m.meshes[2]!.defaultHidden).toBe(true); // LOD B — в списке, скрыт
+    expect(m.meshes[2]!.defaultHidden).toBe(true); // LOD B is in the list, hidden
     expect(m.meshes[0]!.image?.width).toBe(4);
     expect(m.meshes[0]!.defaultHidden).toBeUndefined();
     expect(m.meshes[1]!.color).toBeDefined();

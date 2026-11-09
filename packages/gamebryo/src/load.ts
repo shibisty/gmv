@@ -1,11 +1,11 @@
-// Загрузка NIF с поиском скелета — общая для Gamebryo (Fallout 3/NV) и Creation (Skyrim LE/SE, @gmvjs/creation1).
+// NIF loading with skeleton lookup, shared by Gamebryo (Fallout 3/NV) and Creation (Skyrim LE/SE, @gmvjs/creation1).
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Model, VFile } from '@gmvjs/core/types';
 
-/** Известные скелеты персонажей (броня и одежда лежат отдельно от них). */
+/** Known character skeletons (armor and clothing are stored separately from them). */
 const KNOWN_SKELETONS = ['meshes/characters/_male/skeleton.nif', 'meshes/actors/character/character assets/skeleton.nif'];
 
-/** skeleton.nif для скинованной модели: рядом, выше по папкам, затем известные пути персонажей. */
+/** skeleton.nif for a skinned model: next to it, up the folders, then known character paths. */
 async function findSkeleton(path: string, ctx: LoadContext): Promise<{ skeleton: ArrayBuffer; skeletonName: string } | null> {
   const ab = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
   const near = await ctx.sibling('skeleton.nif');
@@ -19,7 +19,7 @@ async function findSkeleton(path: string, ctx: LoadContext): Promise<{ skeleton:
   return null;
 }
 
-/** NIF 20.2.0.7 → модель; скинованной модели подбирается skeleton.nif. */
+/** NIF 20.2.0.7 → model; a skinned model gets a matching skeleton.nif. */
 export async function loadNif(main: VFile, ctx: LoadContext): Promise<Model> {
   const { convertNif, hasSkin } = await import('./nif'), buf = await main.arrayBuffer();
   const skel = hasSkin(buf) && !/^skeleton/i.test(main.name) ? await findSkeleton(main.path ?? '', ctx) : null;

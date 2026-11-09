@@ -1,20 +1,20 @@
-// База игры LithTech Jupiter EX (F.E.A.R. Online: Game/database/Loki.gamedb, сигнатура «GADB», версия 6).
-// Материалы моделей записаны не в .mdl, а здесь: запись категории (Character/Models, Props, оружие…) содержит путь .mdl
-// и список .mat — прямо или через ссылку на запись-структуру (_Structures/MaterialSets).
-// Формат: «GADB», u32 версия, u32 размер блока строк, u32 категорий, u32 записей, u32 значений, u32 атрибутов;
-// блок строк (с нулём, выровнены по 4); атрибуты по 8 байт [u32 хэш имени, u8 тип, u8 число значений, u16 номер значения в записи];
-// u32 число категорий и подряд категории [u32 имя, u32 число записей, u32] с их записями
-// [u32 имя, u32 число значений, u32 число атрибутов, u32 первый атрибут, u32 хэш, значения u32 × N].
-// Тип атрибута: младшие 4 бита — 1 целое, 2 число, 3/4 строка (смещение в блоке строк), 9 ссылка (u16 категория << 16 | u16 запись).
+// LithTech Jupiter EX game database (F.E.A.R. Online: Game/database/Loki.gamedb, signature "GADB", version 6).
+// Model materials are not stored in .mdl but here: a category record (Character/Models, Props, weapons…) holds the .mdl path
+// and a list of .mat files, directly or via a reference to a structure record (_Structures/MaterialSets).
+// Format: "GADB", u32 version, u32 string block size, u32 categories, u32 records, u32 values, u32 attributes;
+// string block (null-terminated, aligned to 4); 8-byte attributes [u32 name hash, u8 type, u8 value count, u16 value index in the record];
+// u32 category count and the categories in sequence [u32 name, u32 record count, u32] with their records
+// [u32 name, u32 value count, u32 attribute count, u32 first attribute, u32 hash, u32 values × N].
+// Attribute type: low 4 bits = 1 integer, 2 number, 3/4 string (offset in the string block), 9 reference (u16 category << 16 | u16 record).
 
 export interface GameDb {
-  /** Путь .mdl (нижний регистр, «/») -> материалы по номерам (пусто — без материала). */
+  /** .mdl path (lower case, "/") -> materials by number (empty = no material). */
   modelMaterials: Map<string, string[]>;
   categories: number;
   records: number;
 }
 
-/** Атрибуты со списком материалов, по убыванию предпочтения (найдены по записям оружия, персонажей и предметов). */
+/** Attributes with a material list, in descending preference (found in weapon, character and item records). */
 const MAT_ATTR_PRIORITY = new Map<number, number>([[0xe9db0857, 0], [0x610e3b97, 1]]);
 
 export function parseGameDb(u: Uint8Array): GameDb {
@@ -56,7 +56,7 @@ export function parseGameDb(u: Uint8Array): GameDb {
   });
   const val = (r: Rec, i: number) => dv.getUint32(r.vals + i * 4, true);
 
-  /** Списки материалов записи (и вложенных структур): [приоритет, список]. */
+  /** Material lists of a record (and nested structures): [priority, list]. */
   const matLists = (r: Rec, depth: number, out: Array<[number, Array<string | null>]>) => {
     for (const a of attrs(r)) {
       if (a.type === 3 || a.type === 4) {
@@ -91,7 +91,7 @@ export function parseGameDb(u: Uint8Array): GameDb {
       lists.sort((a, b) => a[0] - b[0]);
       const [pri, best] = lists[0]!;
       for (const m of models) {
-        // первая запись с лучшим приоритетом (у оружия есть и варианты с кровью/камуфляжем — их пропускаем)
+        // the first record with the best priority (weapons also have blood/camouflage variants, those are skipped)
         if ((rank.get(m) ?? 1e9) <= pri) continue;
         rank.set(m, pri);
         modelMaterials.set(m, best.map((s) => s ?? ''));

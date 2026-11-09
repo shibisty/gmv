@@ -1,22 +1,22 @@
-// Отсечение невидимого для больших уровней: треугольники меша раскладываются по клеткам пространственной сетки
-// (порядок индексов для рисования — по клеткам), у каждой клетки — рамка. В кадре рисуются только клетки, попавшие
-// в пирамиду видимости и ближе дальности прорисовки; соседние видимые клетки сливаются в один вызов.
-// Исходный порядок индексов не меняется: на него ссылаются экземпляры объектов (скрытие, подсветка, поворот).
+// Culling for large levels: mesh triangles are distributed over the cells of a spatial grid
+// (the draw index order is by cell), each cell has a box. A frame draws only cells inside
+// the view frustum and closer than the draw distance; adjacent visible cells merge into one call.
+// The original index order is unchanged: object instances refer to it (hiding, highlighting, rotation).
 
 export interface CellLayout {
-  /** Индексы, переставленные по клеткам. */
+  /** Indices reordered by cell. */
   sorted: Uint16Array | Uint32Array;
-  /** Для каждого исходного треугольника — его номер в sorted. */
+  /** For each original triangle, its number in sorted. */
   slot: Uint32Array;
-  /** Для каждого исходного треугольника — его клетка. */
+  /** For each original triangle, its cell. */
   cellOf: Uint32Array;
-  /** Клетки: начало и число индексов в sorted, рамка (min xyz, max xyz). */
+  /** Cells: start and index count in sorted, box (min xyz, max xyz). */
   start: Uint32Array;
   count: Uint32Array;
   box: Float32Array;
 }
 
-/** Рамка всего меша (одна клетка) — для мелких мешей. */
+/** Box of the whole mesh (one cell), for small meshes. */
 export function meshBox(pos: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
   const b = Float32Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
   for (let i = 0; i < indices.length; i++) {
@@ -27,8 +27,8 @@ export function meshBox(pos: ArrayLike<number>, indices: ArrayLike<number>): Flo
 }
 
 /**
- * Раскладка треугольников по клеткам сетки с шагом cell (по каждой оси не более 64 клеток).
- * null — меш целиком помещается в клетку или слишком мал (рисуется одним вызовом).
+ * Distribute triangles over grid cells of size cell (at most 64 cells per axis).
+ * null: the whole mesh fits in one cell or is too small (drawn in one call).
  */
 export function buildCells(pos: ArrayLike<number>, indices: Uint16Array | Uint32Array, cell: number, minTris = 4096): CellLayout | null {
   const nt = Math.floor(indices.length / 3);
@@ -46,7 +46,7 @@ export function buildCells(pos: ArrayLike<number>, indices: Uint16Array | Uint32
     }
     key[t] = k;
   }
-  // подсчётная сортировка по ключу клетки
+  // counting sort by cell key
   const nCells = dims[0]! * dims[1]! * dims[2]!, cnt = new Uint32Array(nCells + 1);
   for (let t = 0; t < nt; t++) cnt[key[t]! + 1]!++;
   const used: number[] = [];
@@ -70,7 +70,7 @@ export function buildCells(pos: ArrayLike<number>, indices: Uint16Array | Uint32
   return { sorted, slot, cellOf, start, count, box };
 }
 
-/** Расширить рамки клеток треугольников [t0, t1) по текущим вершинам (объект сдвинут или повёрнут). */
+/** Grow the cell boxes of triangles [t0, t1) to the current vertices (the object was moved or rotated). */
 export function growCells(L: CellLayout, pos: ArrayLike<number>, indices: ArrayLike<number>, t0: number, t1: number): void {
   for (let t = t0; t < t1; t++) {
     const o = L.cellOf[t]! * 6;
@@ -82,8 +82,8 @@ export function growCells(L: CellLayout, pos: ArrayLike<number>, indices: ArrayL
 }
 
 /**
- * Видимость рамки: pvm — проекция × вид × модель (column-major), eye — глаз в координатах модели, far — дальность
- * (рамка дальше — не видна). Рамка вне пирамиды, если все 8 углов по одну сторону одной из плоскостей отсечения.
+ * Box visibility: pvm = projection × view × model (column-major), eye = the eye in model coordinates, far = draw distance
+ * (a box further away is not visible). A box is outside the frustum if all 8 corners are on one side of one of the clipping planes.
  */
 export function boxVisible(b: ArrayLike<number>, o: number, pvm: ArrayLike<number>, eye: ArrayLike<number> | null, far: number): boolean {
   if (eye && far < Infinity) {
@@ -103,7 +103,7 @@ export function boxVisible(b: ArrayLike<number>, o: number, pvm: ArrayLike<numbe
   return out === 0;
 }
 
-/** Видимые участки sorted: [начало, число индексов] с объединением соседних клеток. */
+/** Visible ranges of sorted: [start, index count], merging adjacent cells. */
 export function visibleRanges(L: CellLayout, pvm: ArrayLike<number>, eye: ArrayLike<number> | null, far: number, out: number[] = []): number[] {
   out.length = 0;
   const n = L.start.length;

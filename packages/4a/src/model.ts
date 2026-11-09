@@ -1,13 +1,13 @@
-// Модели 4A Engine (Metro 2033): meshes/<…>.model, .mesh, .skeleton.
-// Всё — чанки (u32 id, u32 размер). Модель: 0x01 заголовок (u16 версия, u16 шейдер?, AABB, сфера), 0x09 — меши
-// (вложенные чанки 0, 1, 2…: 0x01 заголовок, 0x02 «текстура\0шейдер\0материал», 0x03 или 0x05 — вершины, 0x04 — индексы u16).
-// 0x03 (статика): u32 тип, u32 число, вершины по 32 байта: позиция f32×3, нормаль/касательная/бинормаль D3DCOLOR, UV f32×2.
-// 0x05 (скин): u8 n, n номеров костей скелета, n×60 байт (OBB костей), u32 число, вершины по 32 байта:
-//   позиция s16×3 / 2720 (+ s16), нормаль, касательная, бинормаль, u8×4 кости (номер в таблице × 3), u8×4 веса, UV s16×2 / 2048.
-// Скиновая .model: 0x14 имя скелета, 0x10 — u32 число LOD и строки имён мешей (через запятую) -> meshes/<имя>.mesh.
-// .skeleton: 0x0d — u32 crc, u16 число костей; кость: имя, родитель, углы f32×3, позиция f32×3, u16.
-// Поворот кости = Ry(y)·Rx(x)·Rz(z) (подобрано по геометрии: суставы лежат на осях конечностей), система левосторонняя, Y вверх.
-// Вершины меша уже в позе привязки.
+// 4A Engine models (Metro 2033): meshes/<…>.model, .mesh, .skeleton.
+// Everything is chunks (u32 id, u32 size). Model: 0x01 header (u16 version, u16 shader?, AABB, sphere), 0x09 = meshes
+// (nested chunks 0, 1, 2…: 0x01 header, 0x02 "texture\0shader\0material", 0x03 or 0x05 = vertices, 0x04 = u16 indices).
+// 0x03 (static): u32 type, u32 count, 32-byte vertices: position f32×3, normal/tangent/binormal D3DCOLOR, UV f32×2.
+// 0x05 (skinned): u8 n, n skeleton bone numbers, n×60 bytes (bone OBBs), u32 count, 32-byte vertices:
+//   position s16×3 / 2720 (+ s16), normal, tangent, binormal, u8×4 bones (table index × 3), u8×4 weights, UV s16×2 / 2048.
+// Skinned .model: 0x14 skeleton name, 0x10 = u32 LOD count and mesh name strings (comma-separated) -> meshes/<name>.mesh.
+// .skeleton: 0x0d = u32 crc, u16 bone count; bone: name, parent, angles f32×3, position f32×3, u16.
+// Bone rotation = Ry(y)·Rx(x)·Rz(z) (fitted to the geometry: joints lie on the limb axes), left-handed, Y up.
+// Mesh vertices are already in the bind pose.
 import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
@@ -35,11 +35,11 @@ const nrm = (dv: DataView, o: number, out: number[]) => {
 export interface MetroPart {
   texture: string; shader: string; material: string;
   pos: number[]; nor: number[]; uv: number[]; idx: number[];
-  /** Для скина: по 4 номера костей скелета и веса на вершину. */
+  /** For skinned meshes: 4 skeleton bone numbers and weights per vertex. */
   bones?: number[]; weights?: number[];
 }
 
-/** Меши из содержимого чанка 0x09. */
+/** Meshes from the contents of chunk 0x09. */
 export function parseMetroMeshes(model9: Uint8Array): MetroPart[] {
   const out: MetroPart[] = [];
   for (const m of metroChunks(model9)) {
@@ -79,7 +79,7 @@ export function parseMetroMeshes(model9: Uint8Array): MetroPart[] {
 
 export interface MetroBone { name: string; parent: string; rot: number[]; pos: number[] }
 
-/** Кости скелета; crc (u32 в начале чанка 0x0d) совпадает с crc в анимациях, motionFolders — папки motions (чанк 0x13). */
+/** Skeleton bones; crc (u32 at the start of chunk 0x0d) matches the crc in animations, motionFolders are the motions folders (chunk 0x13). */
 export function parseMetroSkeletonInfo(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[] } {
   const all = metroChunks(u), c = all.find((x) => x.id === 0x0d), m = all.find((x) => x.id === 0x13);
   const crc = c && c.data.length >= 4 ? dvOf(c.data).getUint32(0, true) : 0;
@@ -102,11 +102,11 @@ export function parseMetroSkeleton(u: Uint8Array): MetroBone[] {
   return out;
 }
 
-/** Локальная матрица кости (column-major): Ry(y)·Rx(x)·Rz(z) и перенос. */
+/** Local bone matrix (column-major): Ry(y)·Rx(x)·Rz(z) plus translation. */
 export function metroBoneLocal(rot: number[], pos: number[]): Float64Array {
   const [x, y, z] = rot as [number, number, number];
   const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
-  // R = Ry * Rx * Rz, элементы r[строка][столбец]
+  // R = Ry * Rx * Rz, elements r[row][column]
   const r = [
     [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx],
     [cx * sz, cx * cz, -sx],
@@ -155,7 +155,7 @@ export function partsToMeshes(parts: MetroPart[], skinned: boolean, keepEmpty = 
   });
 }
 
-/** Корень «…/meshes/» по пути файла внутри архива или папки. */
+/** The ".../meshes/" root from the file path inside an archive or folder. */
 export function meshesRoot(path: string): string {
   const p = path.toLowerCase().replace(/\\/g, '/'), i = p.lastIndexOf('meshes/');
   return i >= 0 ? path.slice(0, i + 7) : '';
@@ -165,7 +165,7 @@ export interface MetroModelData {
   parts: MetroPart[];
   bones: MetroBone[] | null;
   skeletonCrc: number;
-  /** Папки анимаций относительно content/motions (из .skeleton). */
+  /** Animation folders relative to content/motions (from .skeleton). */
   motionFolders: string[];
   skeletonName: string;
   meshNames: string[];
@@ -173,7 +173,7 @@ export interface MetroModelData {
 }
 
 /**
- * Разобрать .model/.mesh; для скиновой модели прочитать .mesh и .skeleton через read(путь относительно meshes/, с расширением).
+ * Parse .model/.mesh; for a skinned model read .mesh and .skeleton via read(path relative to meshes/, with extension).
  */
 export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promise<Uint8Array | null>): Promise<MetroModelData> {
   const top = metroChunks(u), res: MetroModelData = { parts: [], bones: null, skeletonCrc: 0, motionFolders: [], skeletonName: '', meshNames: [], missing: [] };
@@ -198,7 +198,7 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
   return res;
 }
 
-/** Кости в порядке «родитель раньше потомка» (в файле — по алфавиту) и перестановка старый номер -> новый. */
+/** Bones in "parent before child" order (alphabetical in the file) and the old -> new index permutation. */
 function topoOrder(bones: MetroBone[]): { sorted: MetroBone[]; remap: number[] } {
   const index = new Map(bones.map((b, i) => [b.name, i])), seen = new Uint8Array(bones.length), order: number[] = [];
   const visit = (i: number, depth = 0) => {
@@ -243,8 +243,8 @@ export function metroModelFromData(d: MetroModelData, name: string): Model {
 }
 
 /**
- * Анимации скелета из архива: motions/<папка из .skeleton>/**.motion. Список длинный (у людей ~2000), поэтому
- * анимации подгружаются при выборе (Motion.load).
+ * Skeleton animations from the archive: motions/<folder from .skeleton>/**.motion. The list is long (~2000 for humans), so
+ * animations are loaded on selection (Motion.load).
  */
 export function listMetroMotions(model: Model, archive: Archive, root: string): NodeMotion[] {
   const folders = (model.meta?.metroMotionFolders as string[] | undefined) ?? [];

@@ -7,7 +7,7 @@ import { parseCollada } from '../../collada/src/collada';
 import { file } from '@gmvjs/test-utils/bin';
 import { makeDdsDxt1 } from '@gmvjs/test-utils/fixtures';
 
-/** Треугольник в узле; translate — смещение узла. */
+/** A triangle in a node; translate is the node offset. */
 const daeNode = (name: string, mat: string, t: [number, number, number]) => `
   <node id="${name}" name="${name}"><translate>${t.join(' ')}</translate>
     <instance_geometry url="#g"><bind_material><technique_common><instance_material symbol="m" target="#${mat}"/></technique_common></bind_material></instance_geometry></node>`;
@@ -21,7 +21,7 @@ const DAE = `<?xml version="1.0"?><COLLADA><asset><up_axis>Z_UP</up_axis></asset
 <library_visual_scenes><visual_scene id="s">${daeNode('car_body', 'body', [0, 0, 0.5])}${daeNode('car_wheel', 'rim', [0.7, -1.3, 0.3])}${daeNode('unused', 'body', [9, 9, 9])}</visual_scene></library_visual_scenes>
 </COLLADA>`;
 
-// главная деталь со слотом колеса; колесо «из игры» отсутствует -> подставится деталь мода с тем же slotType
+// the main part with a wheel slot; the "game" wheel is missing -> the mod's part with the same slotType is used
 const JBEAM = `{
   "car": { "slotType": "main",
     "variables": [["name","type","unit","category","default","min","max","title","description"], ["$track","range","m","s",0.1,0,1,"t","d"]],
@@ -94,10 +94,10 @@ describe('сборка машины по .pc', () => {
     const m = (await s.loadModel([arch.fileOf(pc)]))!;
     expect(m.meshes.map((x) => x.name)).toEqual(['car_body · car', 'car_wheel · car_wheel_mod']);
     const [body, wheel] = m.meshes as [typeof m.meshes[0], typeof m.meshes[0]];
-    // тело — без смещения; цвет из baseColorFactor (карта — заглушка)
+    // the body has no offset; color from baseColorFactor (the map is a placeholder)
     expect(body.pos[2]).toBeCloseTo(0.5);
     expect(body.color).toEqual([0.2, 0.3, 0.4]);
-    // колесо: x 0.7 + 2*0.2 наружу, z 0.3 + 0.05
+    // wheel: x 0.7 + 2*0.2 outward, z 0.3 + 0.05
     expect(wheel.pos[0]).toBeCloseTo(1.1);
     expect(wheel.pos[2]).toBeCloseTo(0.35);
     expect(wheel.texture).toBe('/vehicles/car/rim_d.dds');

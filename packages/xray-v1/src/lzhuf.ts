@@ -1,9 +1,9 @@
-// LZHUF (LZSS + адаптивный Хаффман, схема Окумуры 1988): N = 4096, F = 60, порог 2.
-// В xrCore перестройка дерева — при частоте корня 0x4000 (а не 0x8000, как в исходном LZHUF.C); проверено на архивах Чистого неба.
-// В X-Ray так сжаты чанки с флагом 0x80000000 (заголовки архивов .db, части level-файлов). Вход: u32 размер + поток бит.
+// LZHUF (LZSS + adaptive Huffman, Okumura's 1988 scheme): N = 4096, F = 60, threshold 2.
+// In xrCore the tree is rebuilt at a root frequency of 0x4000 (not 0x8000 as in the original LZHUF.C); verified on Clear Sky archives.
+// X-Ray compresses chunks with the 0x80000000 flag this way (.db archive headers, parts of level files). Input: u32 size + a bit stream.
 const N = 4096, F = 60, THRESHOLD = 2, N_CHAR = 256 - THRESHOLD + F, T = N_CHAR * 2 - 1, R = T - 1, MAX_FREQ = 0x4000;
 
-// таблицы декодирования старших 6 бит позиции: коды длиной 3..8 бит (1, 3, 8, 12, 24, 16 кодов)
+// decoding tables for the top 6 bits of the position: codes of 3..8 bits (1, 3, 8, 12, 24, 16 codes)
 const D_CODE = new Uint8Array(256), D_LEN = new Uint8Array(256);
 {
   let i = 0, code = 0;
@@ -12,12 +12,12 @@ const D_CODE = new Uint8Array(256), D_LEN = new Uint8Array(256);
   });
 }
 
-/** Распаковать LZHUF. outSize — если размер известен заранее (иначе берётся из первых 4 байт). */
+/** Decompress LZHUF. outSize: if the size is known in advance (otherwise taken from the first 4 bytes). */
 export function lzhufDecompress(src: Uint8Array, outSize?: number): Uint8Array {
   let ip = 0;
   const size = outSize ?? (src[0]! | (src[1]! << 8) | (src[2]! << 16) | (src[3]! << 24)) >>> 0;
   if (outSize === undefined) ip = 4;
-  // зашифрованный или чужой поток даёт абсурдный размер: больше 64× сжатого считаем признаком шифрования
+  // an encrypted or foreign stream gives an absurd size: more than 64× the compressed size is treated as a sign of encryption
   if (size > Math.max(1 << 16, src.length * 64)) throw new Error(`LZHUF: неправдоподобный размер ${size} (данные зашифрованы или повреждены)`);
   const out = new Uint8Array(size);
   const freq = new Uint32Array(T + 1), prnt = new Int32Array(T + N_CHAR), son = new Int32Array(T);

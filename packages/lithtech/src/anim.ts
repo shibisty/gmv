@@ -1,15 +1,15 @@
-// Скелет и анимации LithTech Jupiter EX (F.E.A.R. Online). Разобрано по файлам игры.
+// LithTech Jupiter EX skeleton and animations (F.E.A.R. Online). Worked out from game files.
 //
-// Записи анимаций в .mdl (сразу после узлов): f32, затем на каждую анимацию 3×u32, [u32 имя, u32, u32 смещение в .anim, u32, u32,
-//   u32 число ключей] и ключи u32 (младшие 24 бита — время в мс, старший байт — команда или 0xff).
-// .anim: «ANIM», u32 1, u32 размер; блок анимации — с 12 + смещение:
-//   u8 (число ключей − 1), 3×u8, u16 число постоянных треков, u16 число анимированных треков,
-//   по 2 байта на узел (трек позиции, трек поворота; 0xff — нет: узел в bind-позе),
-//   u16 × анимированных: смещения данных трека от начала блока,
-//   таблица ключей: на каждый ключ анимации и каждый анимированный трек — (номер ключа трека, доля 0..255 до следующего),
-//   постоянные треки по 6 байт, данные анимированных треков по 6 байт на ключ.
-// Номера треков: сначала анимированные (0…), затем постоянные. Позиция — 3×s16 / 20, поворот — x,y,z s16 / 32767, w = √(1 − x² − y² − z²).
-// Значения — в пространстве родителя. Порядок узлов в таблице — порядок их имён в таблице строк .mdl (не порядок узлов).
+// Animation records in .mdl (right after the nodes): f32, then per animation 3×u32, [u32 name, u32, u32 offset in .anim, u32, u32,
+//   u32 key count] and u32 keys (low 24 bits = time in ms, the high byte = a command or 0xff).
+// .anim: "ANIM", u32 1, u32 size; an animation block starts at 12 + offset:
+//   u8 (key count − 1), 3×u8, u16 constant track count, u16 animated track count,
+//   2 bytes per node (position track, rotation track; 0xff = none: the node stays in the bind pose),
+//   u16 × animated: track data offsets from the block start,
+//   key table: for every animation key and every animated track (track key number, fraction 0..255 to the next one),
+//   constant tracks of 6 bytes, animated track data of 6 bytes per key.
+// Track numbers: animated first (0…), then constant. Position = 3×s16 / 20, rotation = x,y,z s16 / 32767, w = √(1 − x² − y² − z²).
+// Values are in parent space. The node order in the table is the order of their names in the .mdl string table (not the node order).
 import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
 import type { SkeletonNode } from '@gmvjs/core/skeleton';
 import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
@@ -23,7 +23,7 @@ const nodeWorld = (n: LtNode) => {
   return m;
 };
 
-/** Узлы скелета: позы в .mdl — в пространстве модели. */
+/** Skeleton nodes: poses in .mdl are in model space. */
 export function ltSkeletonNodes(nodes: LtNode[]): SkeletonNode[] {
   const world = nodes.map(nodeWorld);
   return nodes.map((n, i) => ({
@@ -37,7 +37,7 @@ export function ltSkeletonNodes(nodes: LtNode[]): SkeletonNode[] {
 export interface LtAnimBlock {
   nConst: number;
   nAnim: number;
-  /** На узел (в порядке таблицы): [трек позиции, трек поворота], 255 — нет. */
+  /** Per node (in table order): [position track, rotation track], 255 = none. */
   table: Array<[number, number]>;
   offs: number[];
   mapAt: number;
@@ -71,12 +71,12 @@ const nlerp = (a: number[], b: number[], t: number) => {
   return q.map((v) => v / l);
 };
 
-/** Строки таблицы треков -> узлы .mdl: в порядке имён узлов в таблице строк. */
+/** Track table rows -> .mdl nodes: in the order of node names in the string table. */
 export function trackOrder(nodes: readonly LtNode[]): number[] {
   return nodes.map((_, i) => i).sort((a, b) => nodes[a]!.nameOff - nodes[b]!.nameOff);
 }
 
-/** То же для набора анимаций другого .mdl (sniper_base.mdl к sniper.mdl): узлы сопоставляются по именам, −1 — нет у модели. */
+/** The same for another .mdl's animation set (sniper_base.mdl for sniper.mdl): nodes are matched by name, −1 = absent in the model. */
 export function trackOrderFor(set: readonly LtNode[], model: readonly LtNode[]): { order: number[]; matched: number } {
   const byName = new Map(model.map((n, i) => [n.name.toLowerCase(), i]));
   let matched = 0;
@@ -85,7 +85,7 @@ export function trackOrderFor(set: readonly LtNode[], model: readonly LtNode[]):
 }
 
 /**
- * Анимация из .anim. order — узел модели для каждой строки таблицы (−1 — пропустить).
+ * Animation from .anim. order: the model node for each table row (−1 = skip).
  */
 export function buildLtMotion(rec: LtAnimRec, ad: Uint8Array, order: number[]): NodeMotion {
   const dv = new DataView(ad.buffer, ad.byteOffset, ad.byteLength), nk = rec.times.length;

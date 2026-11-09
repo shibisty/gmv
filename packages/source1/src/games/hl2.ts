@@ -1,4 +1,4 @@
-// Source: HL2, CS:S, TF2, GMod, L4D, Portal, CS:GO… — подпуть `@gmvjs/source1/hl2`: пресет игры и движок только с ней.
+// Source: HL2, CS:S, TF2, GMod, L4D, Portal, CS:GO… — subpath `@gmvjs/source1/hl2`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { source1Engine } from '../index';
 

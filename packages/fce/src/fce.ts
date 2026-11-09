@@ -1,5 +1,5 @@
-// Need for Speed III: Hot Pursuit / High Stakes: FCE3 / FCE4 (car.fce). Таблицы частей ищутся по структуре (самопроверка),
-// а не по зашитым смещениям: first/num вершин и треугольников обязаны образовать префиксные суммы.
+// Need for Speed III: Hot Pursuit / High Stakes: FCE3 / FCE4 (car.fce). Part tables are found by structure (self-check),
+// not by hard-coded offsets: vertex and triangle first/num must form prefix sums.
 import { emptyBounds, makeIndices, sumTris } from '@gmvjs/core/geometry';
 import type { Mesh, Model } from '@gmvjs/core/types';
 import { FCE_MAGIC } from './magic';
@@ -46,7 +46,7 @@ export function parseFce(buf: ArrayBuffer) {
   }
   if (!parts) throw new Error('FCE: не удалось найти таблицы частей (версия формата не распознана)');
   const n = parts.n, o = parts.o, P = parts;
-  // имена частей: n слотов по 64 байта, каждое начинается с «:»
+  // part names: n slots of 64 bytes, each starting with ":"
   let names = Array.from({ length: n }, (_, i) => `part ${i}`);
   for (let p = 0x20; p + 64 * n <= hs; p++) {
     if (u8[p] !== 0x3a) continue;
@@ -63,7 +63,7 @@ export function parseFce(buf: ArrayBuffer) {
   const pos = new Float32Array(nVerts * 3), nor = new Float32Array(nVerts * 3);
   for (let i = 0; i < nVerts * 3; i++) { pos[i] = F(hs + vOff + i * 4); nor[i] = F(hs + nOff + i * 4); }
   const partPos = Array.from({ length: n }, (_, i) => [F(o - 768 + i * 12), F(o - 768 + i * 12 + 4), F(o - 768 + i * 12 + 8)]);
-  // вершины локальны относительно центра части? сравниваем центроиды с позициями частей
+  // are vertices local to the part centre? compare centroids with part positions
   let cs = 0, ps = 0;
   P.first.forEach((f, k) => {
     const c = [0, 0, 0];
@@ -112,7 +112,7 @@ export function convertFce(buf: ArrayBuffer): Model {
       pos: Float32Array.from(pos), nor: Float32Array.from(nor), uv: Float32Array.from(uv), bone: new Float32Array(nv * 4), weight: new Float32Array(nv * 4), indices: makeIndices(nv, idx), skinned: false });
   }
   if (!meshes.length) throw new Error('FCE: нет видимой геометрии');
-  // оси: самая длинная — вперёд (z), самая короткая — вверх (y), средняя — вбок (x)
+  // axes: the longest is forward (z), the shortest is up (y), the middle one is sideways (x)
   const { min, max } = emptyBounds();
   for (const m of meshes) for (let i = 0; i < m.pos.length; i++) { const k = i % 3; if (m.pos[i]! < min[k]!) min[k] = m.pos[i]!; if (m.pos[i]! > max[k]!) max[k] = m.pos[i]!; }
   const ext = [0, 1, 2].map((a) => max[a]! - min[a]!), order = [0, 1, 2].sort((a, b) => ext[a]! - ext[b]!), up = order[0]!, side = order[1]!, fwd = order[2]!;

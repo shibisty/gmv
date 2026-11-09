@@ -1,8 +1,8 @@
-// VTMB (MDL v2531): кости, анимации и «include»-модели с общими анимациями (models/character/shared/…).
-// Кость — 160 байт: имя @0 (отн.), родитель @4, позиция @32, кватернион xyzw @44, масштаб позиции @60, поворота @72 (4),
-// poseToBone 3×4 @88. Описание анимации — 72 байта: имя @0, fps @4, кадров @12, данные @48 (от начала описания).
-// Данные: на каждую кость 32 байта — float, 7 смещений (от начала записи) RLE-потоков (как в GoldSrc): x, y, z позиции
-// (значение × масштаб + позиция покоя) и x, y, z, w кватерниона (значение × масштаб, абсолютный). Нет потоков — поза покоя.
+// VTMB (MDL v2531): bones, animations and "include" models with shared animations (models/character/shared/…).
+// A bone is 160 bytes: name @0 (relative), parent @4, position @32, quaternion xyzw @44, position scale @60, rotation scale @72 (4),
+// poseToBone 3×4 @88. An animation description is 72 bytes: name @0, fps @4, frames @12, data @48 (from the description start).
+// Data: 32 bytes per bone: a float and 7 offsets (from the record start) of RLE streams (as in GoldSrc): x, y, z position
+// (value × scale + rest position) and x, y, z, w quaternion (value × scale, absolute). No streams means the rest pose.
 import { cstr } from '@gmvjs/core/binary';
 import { quatMat } from '@gmvjs/core/math';
 import type { SkeletonNode } from '@gmvjs/core/skeleton';
@@ -21,7 +21,7 @@ export function vtmbBones(buf: ArrayBuffer): VBone[] {
   return out;
 }
 
-/** Узлы скелета: локальная поза покоя и обратная bind-матрица из poseToBone (3×4 по строкам). */
+/** Skeleton nodes: local rest pose and inverse bind matrix from poseToBone (3×4 by rows). */
 export function vtmbNodes(bones: VBone[]): SkeletonNode[] {
   return bones.map((b) => {
     const P = b.poseToBone, off = new Float64Array(16);
@@ -31,9 +31,9 @@ export function vtmbNodes(bones: VBone[]): SkeletonNode[] {
   });
 }
 
-/** Движение корня: кадр конца отрезка и накопленное смещение к нему (в системе анимации, до поворота корня). */
+/** Root motion: the end frame of a segment and the accumulated offset to it (in the animation frame, before the root rotation). */
 export interface VMove { end: number; pos: number[] }
-/** flags: 0x1 — цикл, 0x10 — дельта (кватернионы и смещения прибавляются к базовой позе). */
+/** flags: 0x1 = loop, 0x10 = delta (quaternions and offsets are added to the base pose). */
 export interface VAnimDesc { name: string; fps: number; frames: number; data: number; moves: VMove[]; flags: number; index: number }
 
 export function vtmbAnimList(buf: ArrayBuffer): VAnimDesc[] {
@@ -43,7 +43,7 @@ export function vtmbAnimList(buf: ArrayBuffer): VAnimDesc[] {
   for (let k = 0; k < n; k++) {
     const o = oa + k * 72, frames = I(o + 12), fps = dv.getFloat32(o + 4, true) || 30;
     if (frames <= 0 || frames > 100000) continue;
-    // движения (@16 число, @20 смещение): 44 байта — конечный кадр, флаги, v0, v1, угол, вектор, накопленная позиция
+    // movements (@16 count, @20 offset): 44 bytes = end frame, flags, v0, v1, angle, vector, accumulated position
     const nm = I(o + 16), mo = o + I(o + 20), moves: VMove[] = [];
     if (nm > 0 && nm < 4096 && mo > 0 && mo + nm * 44 <= buf.byteLength)
       for (let j = 0; j < nm; j++) { const e = mo + j * 44; moves.push({ end: I(e), pos: [0, 1, 2].map((k) => dv.getFloat32(e + 32 + k * 4, true)) }); }
@@ -52,7 +52,7 @@ export function vtmbAnimList(buf: ArrayBuffer): VAnimDesc[] {
   return out;
 }
 
-/** Значение кадра из RLE-потока mstudioanimvalue_t. */
+/** Frame value from an mstudioanimvalue_t RLE stream. */
 function animValue(u8: Uint8Array, dv: DataView, p: number, frame: number): number {
   let k = frame;
   for (let guard = 0; guard < 10000 && p + 2 <= u8.length; guard++) {
@@ -64,15 +64,15 @@ function animValue(u8: Uint8Array, dv: DataView, p: number, frame: number): numb
   return 0;
 }
 
-// кватернионы [x, y, z, w]
+// quaternions [x, y, z, w]
 const qmul = (a: number[], b: number[]): number[] => [
   a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!, a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
   a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!, a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!];
 const qinv = (a: number[]): number[] => [-a[0]!, -a[1]!, -a[2]!, a[3]!];
-/** Поворот корня в анимациях хранится без −90° вокруг Z, который studiomdl добавил к позе покоя. */
+/** The root rotation in animations is stored without the −90° about Z that studiomdl added to the rest pose. */
 const ROOT_FIX = [0, 0, -Math.SQRT1_2, Math.SQRT1_2];
 
-/** Смещение корня на кадре f: линейно внутри отрезков движения. */
+/** Root offset at frame f: linear within motion segments. */
 function moveAt(moves: VMove[], f: number): number[] {
   let prevEnd = 0, prev = [0, 0, 0];
   for (const m of moves) {
@@ -83,9 +83,9 @@ function moveAt(moves: VMove[], f: number): number[] {
 }
 
 /**
- * Анимация из файла buf (его кости src) на скелет с именами target.
- * Особенности v2531: поворот корня — без −90° по Z (добавляем); кости с флагом 0x2 (Bip01 Spine1) анимированы
- * в системе корня, а не родителя — переводим в локальную через повороты промежуточных костей этого же кадра.
+ * Animation from file buf (its bones src) onto a skeleton with names target.
+ * v2531 specifics: the root rotation lacks the −90° about Z (we add it); bones with flag 0x2 (Bip01 Spine1) are animated
+ * in root space rather than parent space, so they are converted to local through the rotations of intermediate bones of the same frame.
  */
 export function decodeVtmbAnim(buf: ArrayBuffer, d: VAnimDesc, src: VBone[], target: Map<string, number>): NodeMotion {
   const dv = new DataView(buf), u8 = new Uint8Array(buf), chan = new Map<number, NodeChannel>(), n = src.length;
@@ -103,8 +103,8 @@ export function decodeVtmbAnim(buf: ArrayBuffer, d: VAnimDesc, src: VBone[], tar
       const b = src[i]!, t = tr[i]!, rec = d.data + i * 32;
       const v = (k: number) => (t.offs[k] ? animValue(u8, dv, rec + t.offs[k]!, f) : 0);
       if (delta) {
-        // дельта: смещение и поворот относительно базовой позы, без поправок корня и Spine1
-        // смещение записано как «покой + значение × масштаб» (≈ 0 у неподвижных); компонент без потока — 0
+        // delta: offset and rotation relative to the base pose, without the root and Spine1 corrections
+        // the offset is stored as "rest + value × scale" (≈ 0 for still bones); a component without a stream is 0
         if (t.hasPos) pos[i]!.push([f, [0, 1, 2].map((k) => (t.offs[k] ? b.pos[k]! + v(k) * b.ps[k]! : 0))]);
         let q = [0, 0, 0, 1];
         if (t.hasRot) { q = [0, 1, 2, 3].map((k) => v(3 + k) * b.rs[k]!); const l = Math.hypot(q[0]!, q[1]!, q[2]!, q[3]!) || 1; q = q.map((x) => x / l); }
@@ -113,7 +113,7 @@ export function decodeVtmbAnim(buf: ArrayBuffer, d: VAnimDesc, src: VBone[], tar
       }
       if (t.hasPos || (b.parent < 0 && d.moves.length)) {
         const p = [0, 1, 2].map((k) => b.pos[k]! + v(k) * b.ps[k]!);
-        if (b.parent < 0 && d.moves.length) { const m = moveAt(d.moves, f); p[0]! += m[1]!; p[1]! -= m[0]!; p[2]! += m[2]!; } // поворот −90° по Z
+        if (b.parent < 0 && d.moves.length) { const m = moveAt(d.moves, f); p[0]! += m[1]!; p[1]! -= m[0]!; p[2]! += m[2]!; } // rotation by −90° about Z
         pos[i]!.push([f, p]);
       }
       let q = b.q;
@@ -127,7 +127,7 @@ export function decodeVtmbAnim(buf: ArrayBuffer, d: VAnimDesc, src: VBone[], tar
     }
     for (let i = 0; i < n; i++) {
       if (delta || !(src[i]!.flags & 2) || !tr[i]!.hasRot || src[i]!.parent < 0) continue;
-      // поворот относительно корня: снимаем повороты предков ниже корня
+      // rotation relative to the root: remove the rotations of ancestors below the root
       let chain = [0, 0, 0, 1], j = src[i]!.parent;
       while (j >= 0 && src[j]!.parent >= 0) { chain = qmul(local[j]!, chain); j = src[j]!.parent; }
       local[i] = qmul(qinv(chain), local[i]!);
@@ -143,7 +143,7 @@ export function decodeVtmbAnim(buf: ArrayBuffer, d: VAnimDesc, src: VBone[], tar
   return { kind: 'node', name: d.name, tps: d.fps, chan, duration: Math.max(1, d.frames - 1) / d.fps, frames: d.frames };
 }
 
-// кватернионы ключей — [w, x, y, z]
+// key quaternions are [w, x, y, z]
 const qmulW = (a: number[], b: number[]): number[] => [
   a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]! - a[3]! * b[3]!, a[0]! * b[1]! + a[1]! * b[0]! + a[2]! * b[3]! - a[3]! * b[2]!,
   a[0]! * b[2]! - a[1]! * b[3]! + a[2]! * b[0]! + a[3]! * b[1]!, a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]! + a[3]! * b[0]!];
@@ -156,8 +156,8 @@ const keyAt = <T>(keys: Array<[number, T]> | null | undefined, f: number): T | n
 };
 
 /**
- * Слой поверх базы (кадры базы — по кругу): `fill` — частичная анимация (…_layer: рука, верх тела) поверх стойки,
- * `add` — дельта (…_delta: отдача, покачивание оружия) прибавляется к базе. rest — поза покоя целевого скелета.
+ * A layer over the base (base frames loop): `fill` = a partial animation (…_layer: an arm, the upper body) over the stance,
+ * `add` = a delta (…_delta: recoil, weapon sway) added to the base. rest is the target skeleton's rest pose.
  */
 export function vtmbCompose(base: NodeMotion, top: NodeMotion, mode: 'fill' | 'add', rest: Array<{ t: number[]; q: number[] }>): NodeMotion {
   const chan = new Map<number, NodeChannel>(), frames = top.frames ?? Math.round(top.duration * top.tps) + 1;
@@ -178,7 +178,7 @@ export function vtmbCompose(base: NodeMotion, top: NodeMotion, mode: 'fill' | 'a
   return { ...top, chan };
 }
 
-/** Пути include-моделей (общие анимации): число @404, таблица @408 по 116 байт, имя — смещение от записи. */
+/** Include model paths (shared animations): count @404, a table @408 of 116-byte entries, the name is an offset from the entry. */
 export function vtmbIncludes(buf: ArrayBuffer): string[] {
   const dv = new DataView(buf), u8 = new Uint8Array(buf), n = dv.getInt32(404, true), o = dv.getInt32(408, true), out: string[] = [];
   if (n <= 0 || n > 64 || o <= 0 || o + n * 116 > buf.byteLength) return out;
@@ -190,9 +190,9 @@ export function vtmbIncludes(buf: ArrayBuffer): string[] {
 }
 
 /**
- * Последовательности (764 байта): имя @0, активность @4, флаги @8, сетка анимаций @56 (anim[i·8 + j], i — по первому
- * параметру), размеры сетки @572/@576, номера параметров позы @580/@584, их значения на краях @588/@592 и @596/@600.
- * Параметры позы — @384/@388, по 20 байт: имя, флаги, начало, конец, цикл. Пример: walk — 9 анимаций по move_yaw −180…180.
+ * Sequences (764 bytes): name @0, activity @4, flags @8, animation grid @56 (anim[i·8 + j], i along the first
+ * parameter), grid size @572/@576, pose parameter numbers @580/@584, their edge values @588/@592 and @596/@600.
+ * Pose parameters are at @384/@388, 20 bytes each: name, flags, start, end, loop. Example: walk = 9 animations over move_yaw −180…180.
  */
 export interface VSeq { name: string; cols: number; rows: number; anims: number[]; params: Array<{ name: string; start: number; end: number }> }
 

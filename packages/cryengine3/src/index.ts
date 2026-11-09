@@ -1,5 +1,5 @@
-// CryEngine 3/5 (Crysis 2/3, Hunt, KCD…): CrCh .cgf/.cga/.skin (статика) + материалы .mtl (из @gmvjs/cryengine1).
-// «#ivo» (Star Citizen) и прочее — через Cryengine Converter (Collada, формат assimp).
+// CryEngine 3/5 (Crysis 2/3, Hunt, KCD…): CrCh .cgf/.cga/.skin (static) + .mtl materials (from @gmvjs/cryengine1).
+// "#ivo" (Star Citizen) and the rest go through Cryengine Converter (Collada, assimp format).
 import { u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { resolveCryMtl } from '@gmvjs/cryengine1';
@@ -14,7 +14,7 @@ export const cryengine3Engine = defineEngine({
   formats: [
     {
       id: 'cry3-cgf', title: 'CryEngine 3+ CGF/CGA/SKIN (CrCh)', engine: 'cryengine3', extensions: ['cgf', 'cga', 'skin', 'cgam', 'skinm'], status: 'beta',
-      // #ivo тоже принимаем: загрузчик объяснит, как сконвертировать
+      // #ivo is accepted too: the loader explains how to convert it
       sniff: (h) => { const m = u32le(h, 0); return m === MAGIC_CRCH ? 1 : m === MAGIC_IVO ? 0.7 : 0; },
       async load(main) {
         const m = (await import('./cgf')).convertCgf(await main.arrayBuffer());

@@ -1,9 +1,9 @@
-// Уровни Far Cry (CryEngine 1): файл редактора `<уровень>.cry` (ZIP) рядом с `level.pak`.
-// Из .cry: `level.editor_xml` (ландшафт — размер и шаг, уровень воды; объекты Brush с путём .cgf, сущности с моделью
-// в свойствах, сущности-прототипы из Editor/EntityLibrary; описания растительности), `heightmapdataw.editor_data`
-// (u16 высоты, ÷256 — метры, индекс [x·N + y]) и `vegetationinstancesarray.editor_data` (записи по 19 байт: x, y, z,
-// масштаб f32, u8 номер растения, u8 яркость, u8). Цвет ландшафта — `terrain/cover_low.dds` из `level.pak`.
-// Сверено: высоты объектов и растений совпадают с ландшафтом (медиана расхождения 0,1 м).
+// Far Cry levels (CryEngine 1): the editor file `<level>.cry` (ZIP) next to `level.pak`.
+// From .cry: `level.editor_xml` (terrain size and step, water level; Brush objects with a .cgf path, entities with a model
+// in their properties, prototype entities from Editor/EntityLibrary; vegetation descriptions), `heightmapdataw.editor_data`
+// (u16 heights, ÷256 = metres, index [x·N + y]) and `vegetationinstancesarray.editor_data` (19-byte records: x, y, z,
+// f32 scale, u8 plant number, u8 brightness, u8). Terrain color is `terrain/cover_low.dds` from `level.pak`.
+// Verified: object and plant heights match the terrain (median deviation 0.1 m).
 import { openZip } from '@gmvjs/core/archives/zip';
 import { boundsOf } from '@gmvjs/core/geometry';
 import { decodeDDS } from '@gmvjs/core/images/dds';
@@ -13,7 +13,7 @@ import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { cry1Model } from './cry1';
 
-/** Атрибуты тега XML. */
+/** XML tag attributes. */
 export function xmlAttrs(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const m of tag.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)) out[m[1]!] = m[2]!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -26,7 +26,7 @@ export interface Fc1Editor { size: number; unit: number; water: number; objects:
 
 const vec = (s: string | undefined, def: number[]): number[] => { const v = (s ?? '').split(',').map(Number); return v.length === 3 && v.every(Number.isFinite) ? v : def; };
 
-/** Разбор level.editor_xml: ландшафт, объекты (модель по типу), растительность, библиотеки прототипов. */
+/** Parse level.editor_xml: terrain, objects (model by type), vegetation, prototype libraries. */
 export function parseEditorXml(x: string, prototypes: Map<string, string> = new Map()): Fc1Editor {
   const hm = xmlAttrs(/<Heightmap [^>]*>/.exec(x)?.[0] ?? '');
   const li = xmlAttrs(/<LevelInfo [^>]*>/.exec(x)?.[0] ?? '');
@@ -35,7 +35,7 @@ export function parseEditorXml(x: string, prototypes: Map<string, string> = new 
   const re = /<Object\s[^>]*?(\/?)>/g;
   let m: RegExpExecArray | null;
   const vegetation = new Map<number, Fc1Veg>();
-  // раздел растительности — описания растений (у них FileName и Index)
+  // vegetation section: plant descriptions (they have FileName and Index)
   const vegSec = /<Vegetation(?:Map)?\s*>([\s\S]*?)<\/Vegetation(?:Map)?>/.exec(x)?.[1] ?? '';
   for (const t of vegSec.matchAll(/<Object\s[^>]*>/g)) { const a = xmlAttrs(t[0]); if (a.FileName && a.Index !== undefined) vegetation.set(+a.Index, { index: +a.Index, file: a.FileName, hidden: a.Hidden === '1' }); }
   while ((m = re.exec(x))) {
@@ -45,7 +45,7 @@ export function parseEditorXml(x: string, prototypes: Map<string, string> = new 
     if (type === 'Brush') model = a.Prefab ?? '';
     else if (type === 'Entity' || type === 'SimpleEntity') {
       if (m[1] !== '/') {
-        // свойства сущности — до её закрывающего тега (вложенных Object нет)
+        // entity properties run up to its closing tag (there are no nested Objects)
         const end = x.indexOf('</Object>', m.index), body = x.slice(m.index, end < 0 ? m.index + 4000 : end);
         const props = /<Properties\s[^>]*>/.exec(body)?.[0];
         if (props) model = Object.values(xmlAttrs(props)).find((v) => /\.cg[af]$/i.test(v)) ?? '';
@@ -59,7 +59,7 @@ export function parseEditorXml(x: string, prototypes: Map<string, string> = new 
   return { size, unit, water, objects, vegetation, libraries };
 }
 
-/** Прототипы сущностей из библиотеки (Editor/EntityLibrary/*.xml): GUID → модель. */
+/** Entity prototypes from the library (Editor/EntityLibrary/*.xml): GUID → model. */
 export function parsePrototypes(x: string, out = new Map<string, string>()): Map<string, string> {
   for (const m of x.matchAll(/<EntityPrototype\s[^>]*>[\s\S]*?(?=<EntityPrototype\s|$)/g)) {
     const id = xmlAttrs(/<EntityPrototype\s[^>]*>/.exec(m[0])![0]).Id, props = /<Properties\s[^>]*>/.exec(m[0])?.[0];
@@ -69,14 +69,14 @@ export function parsePrototypes(x: string, out = new Map<string, string>()): Map
   return out;
 }
 
-/** Записи растений: x, y, z, масштаб, номер растения. */
+/** Plant records: x, y, z, scale, plant number. */
 export function parseVegetation(u: Uint8Array): Array<{ x: number; y: number; z: number; s: number; i: number }> {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), n = Math.floor(u.length / 19), out = [];
   for (let k = 0; k < n; k++) { const o = k * 19; out.push({ x: dv.getFloat32(o, true), y: dv.getFloat32(o + 4, true), z: dv.getFloat32(o + 8, true), s: dv.getFloat32(o + 12, true), i: u[o + 16]! }); }
   return out;
 }
 
-/** Матрица объекта: перенос · Rz · Ry · Rx (углы в градусах) · масштаб, column-major. */
+/** Object matrix: translation · Rz · Ry · Rx (angles in degrees) · scale, column-major. */
 export function objectMatrix(pos: number[], ang: number[], scl: number[]): number[] {
   const [ax, ay, az] = ang.map((d) => (d * Math.PI) / 180) as [number, number, number];
   const cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az);
@@ -87,7 +87,7 @@ export function objectMatrix(pos: number[], ang: number[], scl: number[]): numbe
   return M;
 }
 
-/** Сетка ландшафта с шагом step клеток; UV — по всей карте (цветовая текстура уровня). */
+/** Terrain grid with a step of `step` cells; UVs span the whole map (the level color texture). */
 export function terrainMesh(h: Uint16Array, size: number, unit: number, step: number, image: DecodedImage | null): Mesh {
   const n = Math.floor(size / step) + 1, nv = n * n, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
   const H = (i: number, j: number) => h[Math.min(size - 1, i) * size + Math.min(size - 1, j)]! / 256;
@@ -108,7 +108,7 @@ export function terrainMesh(h: Uint16Array, size: number, unit: number, step: nu
   return { name: 'Ландшафт', texture: image ? 'terrain/cover_low.dds' : '', vertexCount: nv, pos, nor, uv, bone: new Float32Array(0), weight: new Float32Array(0), indices: idx, skinned: false, ...(image ? { image } : { color: [0.45, 0.42, 0.3] }) };
 }
 
-/** Вода: квадраты 32 м там, где ландшафт ниже уровня воды (и полоса вокруг карты). */
+/** Water: 32 m squares where the terrain is below the water level (and a strip around the map). */
 export function waterMesh(h: Uint16Array, size: number, unit: number, level: number): Mesh | null {
   const cell = Math.max(1, Math.round(32 / unit)), P: number[] = [], I: number[] = [], S = size * unit, border = S * 0.25;
   const quad = (x0: number, y0: number, x1: number, y1: number) => { const v = P.length / 3; P.push(x0, y0, level, x1, y0, level, x0, y1, level, x1, y1, level); I.push(v, v + 1, v + 3, v, v + 3, v + 2); };
@@ -125,7 +125,7 @@ export function waterMesh(h: Uint16Array, size: number, unit: number, level: num
     indices: nv > 65535 ? Uint32Array.from(I) : Uint16Array.from(I), skinned: false, vertexAlpha: new Float32Array(nv).fill(0.6) };
 }
 
-/** Бюджет треугольников растительности (прореживание по экземплярам, детерминированно). */
+/** Vegetation triangle budget (deterministic thinning by instance). */
 const VEG_BUDGET = 2_500_000;
 
 export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model> {
@@ -135,13 +135,13 @@ export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model
   const xmlBytes = await get('level.editor_xml');
   if (!xmlBytes) throw new Error(`${main.name}: нет level.editor_xml — это не файл уровня Far Cry`);
   const xml = decodeText(xmlBytes);
-  // прототипы сущностей — из библиотек редактора игры
+  // entity prototypes come from the game's editor libraries
   const protos = new Map<string, string>();
   for (const lib of [...xml.matchAll(/<Library Name="([^"]+)"/g)].map((l) => l[1]!)) {
     const t = await ctx.readPath(normPath(`editor/entitylibrary/${lib}.xml`));
     if (t) parsePrototypes(decodeText(t), protos);
   }
-  // внешние слои объектов: layers/<имя>.lyr рядом с .cry (слои «не для экспорта» — только редактор, пропускаются)
+  // external object layers: layers/<name>.lyr next to .cry (layers "not for export" are editor-only and skipped)
   const dir0 = (main.path ?? '').replace(/[^/]*$/, ''), extra: string[] = [];
   let extLayers = 0;
   for (const t of xml.matchAll(/<Layer\s[^>]*External="1"[^>]*>/g)) {
@@ -153,7 +153,7 @@ export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model
   const ed = parseEditorXml(extra.length ? xml + '\n' + extra.join('\n') : xml, protos);
   const info: string[] = [`Уровень Far Cry: ${main.name} — ландшафт ${ed.size}×${ed.size} × ${ed.unit} м, вода ${ed.water} м${extLayers ? `, внешних слоёв объектов: ${extLayers}` : ''}`];
 
-  // высоты: из .cry, иначе из level.pak
+  // heights: from .cry, otherwise from level.pak
   const dir = dir0;
   let pak: Archive | null = null;
   const arc = main.archive, pe = arc?.lookup(dir + 'level.pak');
@@ -173,7 +173,7 @@ export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model
     info.push(`Цвет ландшафта: ${img ? `${img.width}×${img.height} (level.pak)` : 'нет (не найден level.pak рядом)'}`);
   } else info.push('Нет карты высот');
 
-  // модели (по пути, один раз)
+  // models (by path, once)
   const B = new LevelBuilder(), cache = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>();
   const proto = async (path: string, kind: string): Promise<{ pi: number; parts: Mesh[] } | null> => {
     const key = normPath(path.replace(/\\/g, '/')).replace(/\/{2,}/g, '/');
@@ -200,12 +200,12 @@ export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model
   }
   info.push(`Объектов: ${placed} из ${ed.objects.length} (Brush ${ed.objects.filter((o) => o.type === 'Brush').length}, сущности с моделью ${ed.objects.filter((o) => o.type !== 'Brush').length})`);
 
-  // растительность
+  // vegetation
   const vegRaw = await get('vegetationinstancesarray.editor_data');
   if (vegRaw && hm) {
     const list = parseVegetation(vegRaw), byType = new Map<number, typeof list>();
     for (const v of list) { const d = ed.vegetation.get(v.i); if (!d || d.hidden) continue; let l = byType.get(v.i); if (!l) byType.set(v.i, (l = [])); l.push(v); }
-    // бюджет: доля экземпляров одинакова для всех растений
+    // budget: the same share of instances for every plant
     let total = 0;
     const protosV = new Map<number, { pi: number; parts: Mesh[]; tris: number }>();
     for (const [i, l] of byType) {
@@ -214,7 +214,7 @@ export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model
       const tris = p.parts.reduce((a, x) => a + x.indices.length / 3, 0);
       protosV.set(i, { ...p, tris }); total += tris * l.length;
     }
-    // бюджет «наливом»: редкие растения (деревья) целиком, массовые (трава, кусты) прореживаются поровну
+    // "water-filling" budget: rare plants (trees) are kept whole, bulk ones (grass, bushes) are thinned equally
     const keepOf = new Map<number, number>();
     let left = VEG_BUDGET, types = [...protosV.keys()].sort((a, b) => protosV.get(a)!.tris * byType.get(a)!.length - protosV.get(b)!.tris * byType.get(b)!.length);
     while (types.length) {
@@ -244,7 +244,7 @@ export async function loadFc1Level(main: VFile, ctx: LoadContext): Promise<Model
   }
   if (missing.size) info.push(`Не найдено моделей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''})`);
   const terrainTris = meshes.reduce((a, m) => a + m.indices.length / 3, 0);
-  const all = [...B.build(), ...meshes]; // собранные из экземпляров — первыми (номера мешей сцены)
+  const all = [...B.build(), ...meshes]; // those built from instances come first (scene mesh numbers)
   info.push(`Треугольников: ${Math.round(B.tris + terrainTris).toLocaleString('ru')}`);
   if (!all.length) throw new Error(`${main.name}: в уровне нет ни ландшафта, ни объектов`);
   return { meshes: all, instances: B.scene, skeleton: null, motions: [], bounds: boundsOf(all), flipZ: false, defaultZUp: true, cameraYaw: 0, info };

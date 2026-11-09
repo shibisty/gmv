@@ -1,13 +1,13 @@
-// Анимации Enfusion (.anm): «FORM»/«ANIM» → «SET7» → HEAD + DATA (размеры big-endian, без выравнивания).
-// HEAD: u16 кадров, u16 частота (кадр/с), u16 костей, u16 размер таблицы имён, имена (\0), затем по 32 байта на кость:
-//   u16 ключей позиции, u16 ключей поворота, u32 флаги, f32 min/шаг позиции, f32 min/шаг поворота, f32 min/шаг масштаба.
-// DATA, по костям подряд: [кадры ключей позиции u16 — если ключей меньше, чем кадров] [позиции 3×u16] [кадры ключей
-//   поворота] [повороты 4×u16 (x, y, z, w)]; значение = min + шаг·q (квантование общее на компоненты).
-// Переносы и повороты — локальные, в тех же осях, что кости XOB (проверено на позе привязки персонажа).
-// Флаги кости (u32 после числа ключей): бит 0x00010000 — аддитивная дорожка (смещение от позы привязки: перенос 0 и
-// единичный поворот = «без изменений»); так записаны слои дыхания, жесты, бинокль — спина, шея, голова поверх основной
-// анимации. Абсолютной их применять нельзя: кость падает в начало родителя и меш растягивается.
-// Разобрано по файлам игры.
+// Enfusion animations (.anm): "FORM"/"ANIM" → "SET7" → HEAD + DATA (big-endian sizes, no alignment).
+// HEAD: u16 frames, u16 rate (frames/s), u16 bones, u16 name table size, names (\0), then 32 bytes per bone:
+//   u16 position keys, u16 rotation keys, u32 flags, f32 position min/step, f32 rotation min/step, f32 scale min/step.
+// DATA, bone after bone: [u16 position key frames, if there are fewer keys than frames] [positions 3×u16] [rotation key
+//   frames] [rotations 4×u16 (x, y, z, w)]; value = min + step·q (quantization shared across components).
+// Translations and rotations are local, in the same axes as XOB bones (checked on the character bind pose).
+// Bone flags (u32 after the key counts): bit 0x00010000 = additive track (offset from the bind pose: translation 0 and
+// identity rotation = "unchanged"); breathing layers, gestures and binoculars are stored this way: spine, neck, head over the main
+// animation. They must not be applied as absolute: the bone drops to the parent origin and the mesh stretches.
+// Worked out from game files.
 import { identity, matToTRS, quatMat, rigidInv, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Keys, NodeChannel, NodeMotion } from '@gmvjs/core/types';
@@ -57,7 +57,7 @@ export function parseAnm(u: Uint8Array): Anm {
     for (let k = 0; k < nr; k++, p += 8) {
       const q = [0, 2, 4, 6].map((o) => rm + rs * dv.getUint16(p + o, true));
       const l = Math.hypot(q[0]!, q[1]!, q[2]!, q[3]!) || 1;
-      rot.push([tr[k]!, [q[3]! / l, q[0]! / l, q[1]! / l, q[2]! / l]]); // [w, x, y, z] — порядок core/math
+      rot.push([tr[k]!, [q[3]! / l, q[0]! / l, q[1]! / l, q[2]! / l]]); // [w, x, y, z]: the core/math order
     }
     tracks.push({ name: names[i] ?? `кость ${i}`, pos, rot, flags, additive: (flags & 0x10000) !== 0 });
   }
@@ -65,7 +65,7 @@ export function parseAnm(u: Uint8Array): Anm {
   return { frames, fps, tracks };
 }
 
-/** q·r (кватернионы [w, x, y, z]). */
+/** q·r (quaternions [w, x, y, z]). */
 const qmul = (q: readonly number[], r: readonly number[]): number[] => [
   q[0]! * r[0]! - q[1]! * r[1]! - q[2]! * r[2]! - q[3]! * r[3]!,
   q[0]! * r[1]! + q[1]! * r[0]! + q[2]! * r[3]! - q[3]! * r[2]!,
@@ -74,8 +74,8 @@ const qmul = (q: readonly number[], r: readonly number[]): number[] => [
 ];
 
 /**
- * Анимация для скелета: каналы по именам костей; ключи — в кадрах (tps = частота). Аддитивные дорожки сводятся
- * к абсолютным: перенос привязки + смещение, поворот привязки · поворот дорожки (нужен скелет).
+ * Animation for a skeleton: channels by bone name; keys are in frames (tps = rate). Additive tracks are converted
+ * to absolute: bind translation + offset, bind rotation · track rotation (needs the skeleton).
  */
 export function anmMotion(a: Anm, name: string, boneIndex: Map<string, number>, sk?: NodeSkeleton): NodeMotion {
   const chan = new Map<number, NodeChannel>();
@@ -98,7 +98,7 @@ export function anmMotion(a: Anm, name: string, boneIndex: Map<string, number>, 
 
 const wxyz = (q: readonly number[]) => [q[3]!, q[0]!, q[1]!, q[2]!];
 
-/** Скелет XOB: родители из ссылок «ребёнок / брат», локальные матрицы из переноса и кватерниона, bind — мировая поза. */
+/** XOB skeleton: parents from "child / sibling" links, local matrices from translation and quaternion, bind is the world pose. */
 export function xobSkeleton(h: XobHead): NodeSkeleton {
   const n = h.bones.length, parent = new Array<number>(n).fill(-1), NONE = 0xffff;
   for (let i = 0; i < n; i++) {
@@ -113,7 +113,7 @@ export function xobSkeleton(h: XobHead): NodeSkeleton {
     const b = h.bones[i]!, l = quatMat(wxyz(b.q), b.t);
     world[i] = parent[i]! >= 0 ? mulCol(world[parent[i]!]!, l) : l;
   }
-  // NodeSkeleton считает позу по порядку номеров: родитель должен идти раньше (у XOB кости в прямом обходе дерева)
+  // NodeSkeleton computes the pose in index order: a parent must come first (XOB bones are in pre-order)
   if (parent.some((p, i) => p >= i)) throw new Error('XOB: порядок костей не подходит для скелета');
   const nodes: SkeletonNode[] = h.bones.map((b, i) => ({ name: b.name, parent: parent[i]!, local: quatMat(wxyz(b.q), b.t), offset: rigidInv(world[i] ?? identity()) }));
   const sk = new NodeSkeleton(nodes);

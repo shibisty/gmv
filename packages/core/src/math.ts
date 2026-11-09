@@ -1,4 +1,4 @@
-// Матрицы 4×4 column-major (как в WebGL), кватернионы [w, x, y, z].
+// 4×4 column-major matrices (as in WebGL), quaternions [w, x, y, z].
 export type Mat4 = Float64Array | Float32Array;
 
 export function identity(): Float64Array {
@@ -7,7 +7,7 @@ export function identity(): Float64Array {
   return m;
 }
 
-/** a·b (column-major), результат в новом массиве. */
+/** a·b (column-major), result in a new array. */
 export function mulCol(a: ArrayLike<number>, b: ArrayLike<number>): Float64Array {
   const o = new Float64Array(16);
   mulColInto(a, b, o);
@@ -23,7 +23,7 @@ export function mulColInto(a: ArrayLike<number>, b: ArrayLike<number>, o: Mat4):
     }
 }
 
-/** Обратная к жёсткой матрице (поворот + перенос), column-major. */
+/** Inverse of a rigid matrix (rotation + translation), column-major. */
 export function rigidInv(M: ArrayLike<number>): Float64Array {
   const o = new Float64Array(16);
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[c * 4 + r] = M[r * 4 + c]!;
@@ -39,7 +39,7 @@ export function transpose(a: ArrayLike<number>): Float64Array {
   return o;
 }
 
-/** Матрица из кватерниона [w,x,y,z], переноса и масштаба (column-major). */
+/** Matrix from a quaternion [w,x,y,z], translation and scale (column-major). */
 export function quatMat(q: ArrayLike<number>, t: ArrayLike<number>, s: ArrayLike<number> = [1, 1, 1]): Float64Array {
   const m = new Float64Array(16);
   compose(t, q, s, m);
@@ -57,7 +57,7 @@ export function compose(t: ArrayLike<number>, q: ArrayLike<number>, s: ArrayLike
 
 export interface TRS { t: number[]; q: number[]; s: number[] }
 
-/** Разложение матрицы на перенос, поворот, масштаб (с учётом отражения). */
+/** Decompose a matrix into translation, rotation and scale (handling reflection). */
 export function matToTRS(M: ArrayLike<number>): TRS {
   const sx0 = Math.hypot(M[0]!, M[1]!, M[2]!), sy = Math.hypot(M[4]!, M[5]!, M[6]!), sz = Math.hypot(M[8]!, M[9]!, M[10]!);
   const det = M[0]! * (M[5]! * M[10]! - M[9]! * M[6]!) - M[4]! * (M[1]! * M[10]! - M[9]! * M[2]!) + M[8]! * (M[1]! * M[6]! - M[5]! * M[2]!);
@@ -73,7 +73,7 @@ export function matToTRS(M: ArrayLike<number>): TRS {
   return { t: [M[12]!, M[13]!, M[14]!], q: [w, x, y, z], s };
 }
 
-/** Отрезок ключей, в который попадает время t: [i, j, доля]. */
+/** Key segment that time t falls into: [i, j, fraction]. */
 export function keySegment(keys: ReadonlyArray<readonly [number, unknown]>, t: number): [number, number, number] {
   const last = keys.length - 1;
   if (last <= 0 || t <= keys[0]![0]) return [0, 0, 0];
@@ -91,7 +91,7 @@ export function sampleVec(keys: ReadonlyArray<readonly [number, ArrayLike<number
   return [A[0]! + (B[0]! - A[0]!) * a, A[1]! + (B[1]! - A[1]!) * a, A[2]! + (B[2]! - A[2]!) * a];
 }
 
-/** Нормализованная линейная интерполяция кватернионов по кратчайшей дуге. */
+/** Normalized linear interpolation of quaternions along the shortest arc. */
 export function sampleQuat(keys: ReadonlyArray<readonly [number, ArrayLike<number>]>, t: number): number[] {
   const [i, j, a] = keySegment(keys, t), A = Array.from(keys[i]![1]);
   let B = Array.from(keys[j]![1]);

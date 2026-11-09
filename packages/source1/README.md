@@ -1,18 +1,20 @@
 # @gmvjs/source1 — Source 1 (Valve, Troika)
 
-Source 1 (Valve) и Troika Source (VTMB): Source MDL v44–49 + VVD + VTX, VPK, VTF/VMT; VTMB — MDL v2531 со скелетами, анимациями, слоями и смешиванием последовательностей, текстуры `.tth/.ttz`, карты BSP v17 (лайтмапы с рельефом, дисплейсменты, 3D-небо, вода и стекло). GoldSrc — [`@gmvjs/goldsrc`](../goldsrc/README.md), Source 2 — [`@gmvjs/source2`](../source2/README.md).
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Source 1 (Valve) and Troika Source (VTMB): Source MDL v44–49 + VVD + VTX, VPK, VTF/VMT; VTMB: MDL v2531 with skeletons, animations, layers and sequence blending, `.tth/.ttz` textures, BSP v17 maps (bump lightmaps, displacements, 3D sky, water and glass). GoldSrc is [`@gmvjs/goldsrc`](../goldsrc/README.md), Source 2 is [`@gmvjs/source2`](../source2/README.md).
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/source1
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { source1Engine } from '@gmvjs/source1';
 const session = new ViewerSession(createRegistry([source1Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,39 +32,43 @@ import hl2 from '@gmvjs/source1/hl2';
 const session = new ViewerSession(createRegistry([hl2.engine]), hl2.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/source1/hl2` | `source` | Source: HL2, CS:S, TF2, GMod, L4D, Portal, CS:GO… | 🟡 бета | `vpk.ts` |
-| `@gmvjs/source1/vtmb` | `vtmb` | Vampire: The Masquerade – Bloodlines (Troika Source) | 🟡 бета | `vpkTroika.ts`, `tth.ts`, `vtmbanim.ts`, `bsp.ts`; BSP v17; раскладка v19–21 есть, но не проверена |
+| `@gmvjs/source1/hl2` | `source` | Source: HL2, CS:S, TF2, GMod, L4D, Portal, CS:GO… | 🟡 beta | `vpk.ts` |
+| `@gmvjs/source1/vtmb` | `vtmb` | Vampire: The Masquerade – Bloodlines (Troika Source) | 🟡 beta | `vpkTroika.ts`, `tth.ts`, `vtmbanim.ts`, `bsp.ts`; BSP v17; the v19–21 layout exists but is untested |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `source-mdl` | Source MDL (v44–49, VTMB v2531) | `.mdl` | 🟡 бета |
-| `source-bsp` | Source BSP (VTMB v17; v19–21 без проверки) | `.bsp` | 🟡 бета |
+| `source-mdl` | Source MDL (v44–49, VTMB v2531) | `.mdl` | 🟡 beta |
+| `source-bsp` | Source BSP (VTMB v17; v19–21 untested) | `.bsp` | 🟡 beta |
 
-## Архивы
+## Archives
 
 - `vpk` — Valve VPK v1/v2 (`.vpk`)
 - `vpk-troika` — VPK Troika (Vampire: The Masquerade – Bloodlines, packNNN.vpk) (`.vpk`)
 
-## Текстуры
+## Textures
 
 - `vtf` — `.vtf`
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Скелеты и анимации Source v44–49
-- Карты BSP игр эпохи HL2 (v19–21 не проверены), MDL v53+
-- VTMB: лицевая мимика (кодировка смещений вершин не разгадана)
+- Source v44–49 skeletons and animations
+- BSP maps of HL2-era games (v19–21 untested), MDL v53+
+- VTMB: facial expressions (the vertex offset encoding is not decoded)
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

@@ -1,20 +1,20 @@
-// RAGE (GTA V, Gen8): ресурсы RSC7 вне RPF — .ydr, .ydd, .yft, .ytd (моды «Add-On», файлы из OpenIV/CodeWalker).
-// Зашифрованные RPF игры не читаются: ключи — часть исполняемого файла игры и с расширением не поставляются.
+// RAGE (GTA V, Gen8): RSC7 resources outside RPF — .ydr, .ydd, .yft, .ytd ("Add-On" mods, files from OpenIV/CodeWalker).
+// The game's encrypted RPFs are not read: the keys are part of the game executable and are not shipped with the extension.
 import { u32le } from '@gmvjs/core/binary';
 import { defineEngine, type FormatPlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const sniff = (h: Uint8Array) => (u32le(h, 0) === 0x37435352 ? 0.8 : u32le(h, 0) === 0x38435352 ? 0.5 : 0);
 
-/** Одноимённый .ytd и словари с именами диффузных текстур рядом с моделью (компоненты персонажей: uppr_diff_000_a_uni.ytd). */
+/** The same-named .ytd and dictionaries named after diffuse textures next to the model (character components: uppr_diff_000_a_uni.ytd). */
 const afterLoad: FormatPlugin['afterLoad'] = async ({ main, model, textures }) => {
   const arch = main.archive;
   if (!arch || !main.path) return;
   const { parseYtd } = await import('./load');
   const byName = (n: string) => arch.lookup(n) ?? arch.entries.find((x) => x.path.endsWith('/' + n.split('/').pop()));
   const loaded = new Set<string>();
-  // Словарь подключается под именами своих текстур и под именем файла: игра выбирает .ytd по варианту компонента,
-  // а внутреннее имя текстуры у модов часто другое (accs_diff_001_a_uni.ytd содержит «decl_diff_001_a_uni»).
+  // A dictionary is registered under its textures' names and under the file name: the game picks the .ytd by component variant,
+  // while in mods the internal texture name often differs (accs_diff_001_a_uni.ytd contains "decl_diff_001_a_uni").
   const add = async (e: { path: string }) => {
     if (loaded.has(e.path)) return;
     loaded.add(e.path);
@@ -23,12 +23,12 @@ const afterLoad: FormatPlugin['afterLoad'] = async ({ main, model, textures }) =
       for (const t of list) textures.addDecoded(t.name, t, 'ytd');
       const base = e.path.split('/').pop()!.replace(/\.ytd$/, ''), diff = list.find((t) => /_diff_/.test(t.name)) ?? list[0];
       if (diff && !list.some((t) => t.name.toLowerCase() === base)) textures.addDecoded(base, diff, 'ytd');
-    } catch { /* повреждённый словарь — текстуры просто не найдутся */ }
+    } catch { /* damaged dictionary: its textures simply will not be found */ }
   };
   const dir = main.path.replace(/[^/]*$/, ''), names = new Set<string>([main.path.replace(/\.[^.]+$/, '.ytd')]);
   for (const m of model.meshes) if (m.texture && !m.image) names.add(`${dir}${m.texture.toLowerCase()}.ytd`);
   for (const n of names) { const e = byName(n); if (e) await add(e); }
-  // имя текстуры от другого варианта (lowr_diff_004_a_whi у lowr_000): берём «<компонент>_diff_<номер файла>_a_*.ytd»
+  // a texture name from another variant (lowr_diff_004_a_whi for lowr_000): take "<component>_diff_<file number>_a_*.ytd"
   const fileNum = /^([a-z]+)_(\d{3})_/.exec(main.name.toLowerCase());
   for (const m of model.meshes) {
     if (!m.texture || m.image || textures.find(m.texture)) continue;

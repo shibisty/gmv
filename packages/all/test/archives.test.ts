@@ -10,7 +10,7 @@ import { makeBigf, makeBsa, makeImgV2, makePak, makeVpk } from '@gmvjs/test-util
 import { makeZip } from '@gmvjs/test-utils/zip';
 
 const enc = (s: string) => new TextEncoder().encode(s);
-// ZIP с двумя записями «a.txt»: makeZip принимает объект, поэтому собираем вручную склейкой имён
+// ZIP with two "a.txt" entries: makeZip takes an object, so we build it by hand, concatenating names
 function makeDup(): Uint8Array {
   const z = makeZip({ 'a.txt': enc('old'), 'b.txt': enc('new') }, false);
   const s = Buffer.from(z).toString('latin1').split('b.txt').join('a.txt');

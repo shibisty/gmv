@@ -1,4 +1,4 @@
-// PCX (Quake II): 8 бит с палитрой в конце файла или 24 бит (3 плоскости), RLE.
+// PCX (Quake II): 8-bit with a palette at the end of the file or 24-bit (3 planes), RLE.
 import type { DecodedImage } from '../types';
 
 export function decodePCX(buf: ArrayBuffer): DecodedImage {

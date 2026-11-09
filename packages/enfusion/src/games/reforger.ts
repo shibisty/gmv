@@ -1,4 +1,4 @@
-// Arma Reforger (Enfusion) — подпуть `@gmvjs/enfusion/reforger`: пресет игры и движок только с ней.
+// Arma Reforger (Enfusion) — subpath `@gmvjs/enfusion/reforger`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { enfusionEngine } from '../index';
 

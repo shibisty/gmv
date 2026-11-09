@@ -1,11 +1,11 @@
-// Карты нормалей: варианты имени по диффузной текстуре, распознавание упаковки (RGB / RG (BC5) / AG (DXT5nm)), касательные.
+// Normal maps: name variants from the diffuse texture, packing detection (RGB / RG (BC5) / AG (DXT5nm)), tangents.
 import { baseName } from './binary';
 import type { DecodedImage, Mesh } from './types';
 
-/** Упаковка нормали в текстуре: xyz в RGB; только XY в RG (BC5/ATI2); X в альфе и Y в зелёном (DXT5nm, «swizzled»). */
+/** Normal packing in a texture: xyz in RGB; only XY in RG (BC5/ATI2); X in alpha and Y in green (DXT5nm, "swizzled"). */
 export type NormalPacking = 'rgb' | 'rg' | 'ag';
 
-/** Суффиксы диффузной текстуры и соответствующие суффиксы карты нормалей (по играм). */
+/** Diffuse texture suffixes and the matching normal map suffixes (per game). */
 const SWAPS: Array<[RegExp, string[]]> = [
   [/_c[oa]$/, ['_nohq', '_nofhq', '_no']], // Arma: _co/_ca -> _nohq
   [/__d(_a)?$/, ['__n_d', '__n']], // Spintires/MudRunner/SnowRunner: __d -> __n_d
@@ -18,13 +18,13 @@ const SWAPS: Array<[RegExp, string[]]> = [
 ];
 const PLAIN = ['_n', '_normal', '_nm', '_nrm', '_norm', '_ddn', '_local', '_bump_n', '_nohq'];
 
-/** Имена-кандидаты карты нормалей (без расширения, с тем же путём) для диффузной текстуры. */
+/** Candidate normal map names (without extension, same path) for a diffuse texture. */
 export function normalCandidates(diffuse: string): string[] {
   if (!diffuse) return [];
   const p = diffuse.replace(/\\/g, '/'), dir = p.slice(0, p.lastIndexOf('/') + 1), stem = baseName(p).replace(/\.(dds|tga|png|jpe?g|paa|pac|pct|vtf|bmp|pcx|gif|webp|wal|xbt)$/i, '').toLowerCase();
   const out = new Set<string>();
   for (const [re, subs] of SWAPS) if (re.test(stem)) for (const s of subs) out.add(stem.replace(re, s));
-  // GTA V: uppr_diff_000_a_uni -> uppr_normal_000 (нормаль одна на все варианты цвета)
+  // GTA V: uppr_diff_000_a_uni -> uppr_normal_000 (one normal map for all color variants)
   const gta = /^([a-z]+)_diff_(\d{3})_[a-z]_[a-z]+$/.exec(stem);
   if (gta) out.add(`${gta[1]}_normal_${gta[2]}`);
   for (const s of PLAIN) out.add(stem + s);
@@ -33,12 +33,12 @@ export function normalCandidates(diffuse: string): string[] {
 }
 
 /**
- * Похоже ли изображение на карту нормалей и как оно упаковано. Выборка по сетке пикселей:
- * RGB — синий в среднем высокий; RG — синий почти постоянный и низкий (BC5); AG — красный постоянный, альфа меняется (DXT5nm).
+ * Whether an image looks like a normal map and how it is packed. Sampled on a pixel grid:
+ * RGB: blue is high on average; RG: blue is nearly constant and low (BC5); AG: red is constant, alpha varies (DXT5nm).
  */
 export function analyzeNormalMap(img: DecodedImage): { normal: boolean; packing: NormalPacking } {
   const d = img.rgba;
-  if (!d) return { normal: true, packing: 'rgb' }; // ImageBitmap (браузерные PNG/JPG) — считаем обычной RGB-нормалью
+  if (!d) return { normal: true, packing: 'rgb' }; // ImageBitmap (browser PNG/JPG): treat as a regular RGB normal map
   const n = img.width * img.height, step = Math.max(1, Math.floor(n / 4096));
   let cnt = 0, r = 0, g = 0, b = 0, a = 0, rv = 0, av = 0, unit = 0;
   const r0 = d[0]!, a0 = d[3]!;
@@ -50,13 +50,13 @@ export function analyzeNormalMap(img: DecodedImage): { normal: boolean; packing:
     if (len > 0.75 && len < 1.25 && z > -0.1) unit++;
   }
   r /= cnt; g /= cnt; b /= cnt; a /= cnt; rv /= cnt; av /= cnt;
-  // DXT5nm (Arma _nohq и др.): красный пустой (0/255) или постоянный, X — в альфе (в среднем около середины)
+  // DXT5nm (Arma _nohq and others): red is empty (0/255) or constant, X is in alpha (around the middle on average)
   if ((r < 16 || r > 239 || rv < 6) && a > 60 && a < 196 && (av > 2 || Math.abs(a - 128) < 24) && g > 60 && g < 196) return { normal: true, packing: 'ag' };
   if (b < 40 && r > 60 && r < 196 && g > 60 && g < 196) return { normal: true, packing: 'rg' };
   return { normal: b > 150 && unit / cnt > 0.6 && r > 70 && r < 185 && g > 70 && g < 185, packing: 'rgb' };
 }
 
-/** Касательные по UV (накопление по треугольникам), xyz + знак битангенса в w. */
+/** Tangents from UVs (accumulated per triangle), xyz + bitangent sign in w. */
 export function computeTangents(m: Pick<Mesh, 'pos' | 'nor' | 'uv' | 'indices' | 'vertexCount'>): Float32Array {
   const n = m.vertexCount, t = new Float32Array(n * 3), bt = new Float32Array(n * 3), out = new Float32Array(n * 4);
   const P = m.pos, U = m.uv, I = m.indices;
@@ -75,11 +75,11 @@ export function computeTangents(m: Pick<Mesh, 'pos' | 'nor' | 'uv' | 'indices' |
   for (let v = 0; v < n; v++) {
     const nx = m.nor[v * 3]!, ny = m.nor[v * 3 + 1]!, nz = m.nor[v * 3 + 2]!;
     let tx = t[v * 3]!, ty = t[v * 3 + 1]!, tz = t[v * 3 + 2]!;
-    // Грам — Шмидт: касательная перпендикулярна нормали
+    // Gram–Schmidt: the tangent is perpendicular to the normal
     const dn = tx * nx + ty * ny + tz * nz;
     tx -= nx * dn; ty -= ny * dn; tz -= nz * dn;
     let len = Math.hypot(tx, ty, tz);
-    if (len < 1e-8) { // нет UV-градиента: любая перпендикулярная
+    if (len < 1e-8) { // no UV gradient: any perpendicular will do
       const ax = Math.abs(nx) < 0.9 ? 1 : 0, ay = ax ? 0 : 1;
       tx = ay * nz - 0 * ny; ty = 0 * nx - ax * nz; tz = ax * ny - ay * nx;
       len = Math.hypot(tx, ty, tz) || 1;

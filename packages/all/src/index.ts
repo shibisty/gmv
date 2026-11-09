@@ -1,4 +1,4 @@
-// @gmvjs/all — все движки gmv; по отдельности: `@gmvjs/xray-v1`, одна игра — `@gmvjs/xray-v1/cop`.
+// @gmvjs/all — every gmv engine; individually: `@gmvjs/xray-v1`, one game: `@gmvjs/xray-v1/cop`.
 import type { EnginePlugin } from '@gmvjs/core/plugin';
 import { coreEngine } from '@gmvjs/core/builtin';
 import { xrayV1Engine } from '@gmvjs/xray-v1';
@@ -37,7 +37,7 @@ import { assimpEngine } from '@gmvjs/assimp';
 
 export { coreEngine, xrayV1Engine, gamebryoEngine, creation1Engine, renderwareV3Engine, hpl1Engine, hpl2Engine, idtech2Engine, idtech3Engine, idtech4Engine, unreal1Engine, unreal2Engine, unreal3Engine, unreal4Engine, unreal5Engine, goldsrcEngine, source1Engine, source2Engine, iwEngine, fceEngine, eagl4Engine, cryengine1Engine, cryengine3Engine, torque3dEngine, realVirtuality4Engine, realVirtuality3Engine, rageEngine, spintiresEngine, fourAEngine, lithtechEngine, vostokEngine, dunia1Engine, enfusionEngine, assimpEngine };
 
-/** Порядок задаёт порядок пресетов в списке. */
+/** The order defines the order of presets in the list. */
 export const allEngines: readonly EnginePlugin[] = [
   coreEngine, xrayV1Engine, gamebryoEngine, creation1Engine, renderwareV3Engine, hpl1Engine, hpl2Engine, idtech2Engine, idtech3Engine, idtech4Engine, unreal1Engine, unreal2Engine, unreal3Engine, unreal4Engine, unreal5Engine, goldsrcEngine, source1Engine, source2Engine, iwEngine, fceEngine, eagl4Engine, cryengine1Engine, cryengine3Engine, torque3dEngine, realVirtuality4Engine, realVirtuality3Engine, rageEngine, spintiresEngine, fourAEngine, lithtechEngine, vostokEngine, dunia1Engine, enfusionEngine, assimpEngine,
 ];

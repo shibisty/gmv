@@ -1,4 +1,4 @@
-// Реестр плагинов: движки -> форматы, архивы, кодеки, словари текстур, пресеты игр. Автоопределение формата.
+// Plugin registry: engines -> formats, archives, codecs, texture dictionaries, game presets. Format detection.
 import { extOf, readHead } from './binary';
 import { pickGames, type ArchivePlugin, type EnginePlugin, type ExporterPlugin, type FormatPlugin, type GamePreset, type ImageCodec, type MaterialResolver, type TextureDictionaryPlugin } from './plugin';
 import { registerTexts } from './i18n';
@@ -9,7 +9,7 @@ export interface Detection {
   format: FormatPlugin;
   /** 0..1 */
   confidence: number;
-  /** Все кандидаты по убыванию уверенности (для выбора из 2–3 вариантов). */
+  /** All candidates by descending confidence (for choosing among 2–3 options). */
   candidates: Array<{ format: FormatPlugin; confidence: number }>;
 }
 
@@ -27,11 +27,11 @@ export class Registry implements ImageDecoder {
     for (const e of engines) this.use(e);
   }
 
-  /** Подключить движок. Повторное подключение с тем же id заменяет плагины. */
+  /** Attach an engine. Attaching again with the same id replaces its plugins. */
   use(engine: EnginePlugin): this {
     const old = this.engines.findIndex((e) => e.id === engine.id);
     if (old >= 0) {
-      // второй срез того же движка (подпуть другой игры): игры объединяются
+      // a second slice of the same engine (another game's subpath): games are merged
       const prev = this.engines[old]!, base = engine.base ?? engine;
       if (prev.base && engine.base && prev.base === engine.base) engine = pickGames(base, ...new Set([...(prev.games ?? []), ...(engine.games ?? [])].map((g) => g.id)));
       this.remove(engine.id);
@@ -71,7 +71,7 @@ export class Registry implements ImageDecoder {
     drop(this.exporters, e.exporters);
   }
 
-  /** Варианты выгрузки модели, открытой из движка sourceEngine: сначала предназначенные для него, затем общие. */
+  /** Export options for a model opened from engine sourceEngine: those intended for it first, then general ones. */
   exportersFor(model: Model, sourceEngine: string): Array<{ exporter: ExporterPlugin; recommended: boolean }> {
     return this.exporters
       .filter((x) => (!x.onlyFrom || x.from?.includes(sourceEngine)) && (!x.accepts || x.accepts(model)))
@@ -83,23 +83,23 @@ export class Registry implements ImageDecoder {
   game(id: string): GamePreset | undefined { return this.games.find((g) => g.id === id); }
   engine(id: string): EnginePlugin | undefined { return this.engines.find((e) => e.id === id); }
 
-  /** Есть ли в реестре хотя бы один формат пресета (мост через assimp без @gmvjs/assimp — нет). */
+  /** Whether the registry has at least one of the preset's formats (an assimp bridge without @gmvjs/assimp does not). */
   presetAvailable(p: GamePreset): boolean { return p.formats.some((id) => !!this.format(id)); }
-  /** Расширения моделей пресета. */
+  /** Model extensions of the preset. */
   presetExtensions(p: GamePreset): string[] {
     if (p.extensions) return p.extensions;
     return [...new Set(p.formats.flatMap((id) => this.format(id)?.extensions ?? []))];
   }
-  /** Расширения внешних анимаций пресета. */
+  /** External animation extensions of the preset. */
   presetMotionExtensions(p: GamePreset): string[] {
     return [...new Set(p.formats.flatMap((id) => this.format(id)?.motionExtensions ?? []))];
   }
-  /** Первый пресет, открывающий формат. */
+  /** First preset that opens the format. */
   presetForFormat(formatId: string, fileName?: string): GamePreset | undefined {
     const ext = fileName ? extOf(fileName) : '';
     return (ext && this.games.find((g) => g.formats.includes(formatId) && this.presetExtensions(g).includes(ext))) || this.games.find((g) => g.formats.includes(formatId));
   }
-  /** Расширения, которые бывают только у внешних анимаций (.omf, .psa, .md5anim), а не у моделей. */
+  /** Extensions found only on external animations (.omf, .psa, .md5anim), never on models. */
   get motionOnlyExtensions(): string[] {
     const models = new Set(this.formats.flatMap((f) => f.extensions));
     return [...new Set(this.formats.flatMap((f) => f.motionExtensions ?? []))].filter((e) => !models.has(e));
@@ -108,7 +108,7 @@ export class Registry implements ImageDecoder {
     return [...new Set(this.formats.flatMap((f) => [...f.extensions, ...(f.motionExtensions ?? [])]))];
   }
 
-  /** Модель по шаблону пути (MeshCache без расширения, classes/trucks/*.xml); formats — ограничить форматами пресета. */
+  /** Model by path pattern (extensionless MeshCache, classes/trucks/*.xml); formats limits it to the preset's formats. */
   isPathModel(path: string, formats?: readonly string[]): boolean {
     return this.formats.some((f) => f.pathPattern?.test(path) && (!formats || formats.includes(f.id)));
   }
@@ -125,12 +125,12 @@ export class Registry implements ImageDecoder {
     const ext = extOf(name);
     return this.codecs.find((c) => c.extensions.includes(ext));
   }
-  /** Картинка ли это (по расширению): кодеки плагинов + форматы браузера. */
+  /** Whether this is an image (by extension): plugin codecs + browser formats. */
   isImage(name: string): boolean {
     return !!this.codecFor(name) || /\.(png|jpe?g|bmp|webp|gif)$/i.test(name);
   }
 
-  /** Плагин архива для файла: по расширению, при неоднозначности — по сигнатуре. */
+  /** Archive plugin for a file: by extension, by signature when ambiguous. */
   async archiveFor(file: BlobFile): Promise<ArchivePlugin | null> {
     const ext = extOf(file.name), cands = this.archives.filter((a) => a.extensions.includes(ext));
     if (cands.length <= 1) return cands[0] ?? null;
@@ -140,13 +140,13 @@ export class Registry implements ImageDecoder {
       const s = a.sniff ? a.sniff(head, file.name) : 0.1;
       if (s > score) { score = s; best = a; }
     }
-    // сигнатура не узнана: ZIP читается с конца файла (каталог), поэтому он — запасной вариант, как в v11
+    // signature not recognized: ZIP is read from the end of the file (directory), so it is the fallback, as in v11
     return score > 0 ? best : cands.find((a) => a.id === 'zip') ?? null;
   }
 
   /**
-   * Определить формат модели: кандидаты по расширению, уточнение по сигнатуре,
-   * бонус форматам предпочитаемого пресета. Без расширения — перебор всех сигнатур.
+   * Detect the model format: candidates by extension, refined by signature,
+   * with a bonus for the preferred preset's formats. Without an extension all signatures are tried.
    */
   async detect(file: VFile | BlobFile, prefer: readonly string[] = []): Promise<Detection | null> {
     const ext = extOf(file.name);
@@ -154,7 +154,7 @@ export class Registry implements ImageDecoder {
     const byMagicOnly = !cands.length;
     if (byMagicOnly) cands = this.formats.filter((f) => f.sniff);
     if (!cands.length) return null;
-    // сигнатуру проверяем всегда, когда кандидат её умеет: иначе текстовый Doom 3 .skin уходит в CryEngine .skin
+    // always check the signature when a candidate supports it: otherwise a text Doom 3 .skin goes to CryEngine .skin
     const needHead = byMagicOnly || cands.some((c) => c.sniff);
     const head = needHead ? await readHead(file, 256) : null;
     const scored = cands
@@ -169,14 +169,14 @@ export class Registry implements ImageDecoder {
         return { format, confidence: Math.min(1, c), rank: c };
       })
       .filter((x) => x.confidence > (byMagicOnly ? 0.6 : 0))
-      // порядок — по оценке без потолка 1: при равной сигнатуре решает пресет (PSK одинаков у Unreal 1–5)
+      // order by the uncapped score: with an equal signature the preset decides (PSK is the same in Unreal 1–5)
       .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))
       .map(({ format, confidence }) => ({ format, confidence }));
     if (!scored.length) return null;
     return { format: scored[0]!.format, confidence: scored[0]!.confidence, candidates: scored };
   }
 
-  /** Декодировать картинку: кодеки плагинов, затем createImageBitmap браузера. */
+  /** Decode an image: plugin codecs, then the browser's createImageBitmap. */
   async decodeImage(file: VFile): Promise<DecodedImage> {
     if (file.decoded) return file.decoded;
     const buf = await file.arrayBuffer(), codec = this.codecFor(file.name);

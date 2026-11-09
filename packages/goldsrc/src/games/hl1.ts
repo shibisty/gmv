@@ -1,4 +1,4 @@
-// Half-Life 1 / Counter-Strike 1.6 (GoldSrc) — подпуть `@gmvjs/goldsrc/hl1`: пресет игры и движок только с ней.
+// Half-Life 1 / Counter-Strike 1.6 (GoldSrc) — subpath `@gmvjs/goldsrc/hl1`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { goldsrcEngine } from '../index';
 

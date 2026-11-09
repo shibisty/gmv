@@ -1,10 +1,10 @@
-// Архивы Survarium (Vostok Games, движок — наследник X-Ray 2.0): game/resources.NN.db.
-// Каждый .db — снимок дерева в памяти: «little-endian», u32 число узлов, u32 размер индекса, по 0x3c0 — указатель на первый узел.
-// Узел (указатели — смещения в файле): +0 размер / +8 смещение данных (у папки +8 — первый вложенный), +0x10 цель ссылки,
-// +0x30 следующий соседний, +0x48 u16 флаги, u8, имя с нулём. Флаги: 1 — папка, 4 — файл, 0x200 — ссылка на одинаковый файл
-// (данные берутся у цели), 0x800 — файл удалён обновлением. Архивы с большим номером — обновления: перекрывают меньшие.
-// Модели — папки «*.model» / «*.skinned_model» (render/<часть>/converted_model, settings…); для списка ресурсов
-// они добавляются отдельной записью с путём папки.
+// Survarium archives (Vostok Games; the engine descends from X-Ray 2.0): game/resources.NN.db.
+// Each .db is an in-memory tree snapshot: "little-endian", u32 node count, u32 index size, at 0x3c0 a pointer to the first node.
+// Node (pointers are file offsets): +0 size / +8 data offset (for a folder +8 is the first child), +0x10 link target,
+// +0x30 next sibling, +0x48 u16 flags, u8, null-terminated name. Flags: 1 = folder, 4 = file, 0x200 = a link to an identical file
+// (data is taken from the target), 0x800 = a file deleted by an update. Archives with a higher number are updates and override lower ones.
+// Models are "*.model" / "*.skinned_model" folders (render/<part>/converted_model, settings…); for the resource list
+// they are added as a separate entry with the folder path.
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
@@ -12,19 +12,19 @@ interface DbEntry extends ArchiveEntry { file: BlobFile | null; off: number; siz
 
 const DB_RE = /^resources\.(\d+)\.db$/i;
 export const MODEL_DIR_RE = /\.(skinned_)?model$/;
-/** Содержимое записи-папки модели: метка + путь. */
+/** Contents of a model folder entry: a marker + the path. */
 export const MODEL_MARK = 'VOSTOK-MODEL\n';
-/** Комплект персонажа: метка + папки частей по строке. */
+/** A character outfit: a marker + part folders, one per line. */
 export const OUTFIT_MARK = 'VOSTOK-OUTFIT\n';
-/** Уровень: метка + путь client_project. */
+/** A level: a marker + the client_project path. */
 export const LEVEL_MARK = 'VOSTOK-LEVEL\n';
 
 const OUTFIT_EXTRA = ['boot', 'hand', 'helmet', 'mask', 'back'];
 
 /**
- * Комплекты персонажей: в models/character/<раса>/<папка>/ части «<комплект>_torso_s1», «…_legs_s1», «…_boot», «…_hand»…
- * (s1–s3 — размер, _prem — вариант). Запись «<комплект>[_prem]_sN.outfit» перечисляет части и голову (head_default,
- * с шлемом — head_default_helmet, с маской — head_default_mask).
+ * Character outfits: models/character/<race>/<folder>/ hold parts "<outfit>_torso_s1", "…_legs_s1", "…_boot", "…_hand"…
+ * (s1–s3 = size, _prem = variant). The "<outfit>[_prem]_sN.outfit" entry lists the parts and the head (head_default,
+ * head_default_helmet with a helmet, head_default_mask with a mask).
  */
 export function outfitEntries(paths: ReadonlySet<string>): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -78,11 +78,11 @@ async function readIndex(f: BlobFile): Promise<DbNode[]> {
   return parseDbIndex(await readRange(f, 0, Math.min(f.size, isz + 0x400)));
 }
 
-/** Все resources.NN.db одним архивом (обновления поверх основных); открывается по первому из выбранных. */
+/** All resources.NN.db files as one archive (updates on top of the base ones); opened via the first selected. */
 export async function openVostokDb(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive | null> {
   const dbs = siblings.filter((f) => DB_RE.test(f.name)).sort((a, b) => +DB_RE.exec(a.name)![1]! - +DB_RE.exec(b.name)![1]!);
   if (!dbs.length) dbs.push(file);
-  if (dbs[0] !== file) return null; // остальные .db уже вошли в архив
+  if (dbs[0] !== file) return null; // the other .db files are already part of the archive
   const map = new Map<string, DbEntry>();
   for (const f of dbs) {
     for (const n of await readIndex(f)) {
@@ -98,7 +98,7 @@ export async function openVostokDb(file: BlobFile, siblings: readonly BlobFile[]
   for (const d of dirs) if (!map.has(d)) map.set(d, { path: d, size: 0, file: null, off: 0 });
   const virt = new Map<string, string>();
   for (const [path, parts] of outfitEntries(dirs)) virt.set(path, OUTFIT_MARK + parts.join('\n'));
-  // уровни: projects/<уровень>/<режим>/client_project -> projects/<уровень>/<режим>.vlevel
+  // levels: projects/<level>/<mode>/client_project -> projects/<level>/<mode>.vlevel
   for (const p of map.keys()) {
     const m = /^(projects\/[^/]+\/[^/]+)\/client_project$/.exec(p);
     if (m) virt.set(`${m[1]}.vlevel`, LEVEL_MARK + p);

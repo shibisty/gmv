@@ -1,4 +1,4 @@
-// RenderWare binary stream: заголовок чанка 12 байт (type, size, library stamp).
+// RenderWare binary stream: a 12-byte chunk header (type, size, library stamp).
 export { cstrRange as cstr } from '@gmvjs/core/binary';
 
 export interface RwChunk { type: number; size: number; ver: number; start: number; end: number }

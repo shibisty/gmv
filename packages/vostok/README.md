@@ -1,18 +1,20 @@
 # @gmvjs/vostok — Vostok Engine (Survarium)
 
-Vostok Engine (Survarium): архивы `resources.NN.db` с обновлениями, модели `*.model`/`*.skinned_model`, материалы, скелеты и анимации `.b-spline`, сборные персонажи `.outfit`, уровни `.vlevel` с травой и объектами.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Vostok Engine (Survarium): `resources.NN.db` archives with updates, `*.model`/`*.skinned_model` models, materials, `.b-spline` skeletons and animations, assembled `.outfit` characters, `.vlevel` levels with grass and objects.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/vostok
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { vostokEngine } from '@gmvjs/vostok';
 const session = new ViewerSession(createRegistry([vostokEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,31 +32,35 @@ import survarium from '@gmvjs/vostok/survarium';
 const session = new ViewerSession(createRegistry([survarium.engine]), survarium.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/vostok/survarium` | `survarium` | Survarium (2015) | 🟡 бета | — |
+| `@gmvjs/vostok/survarium` | `survarium` | Survarium (2015) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `vostok-model` | Survarium: модель (папка *.model / *.skinned_model), комплект персонажа (*.outfit), уровень (*.vlevel) | `.model`, `.skinned_model`, `.outfit`, `.vlevel` | 🟡 бета |
+| `vostok-model` | Survarium: model (a *.model / *.skinned_model folder), character outfit (*.outfit), level (*.vlevel) | `.model`, `.skinned_model`, `.outfit`, `.vlevel` | 🟡 beta |
 
-## Архивы
+## Archives
 
-- `vostok-db` — Survarium: архивы resources.NN.db (`.db`)
+- `vostok-db` — Survarium: resources.NN.db archives (`.db`)
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Частицы и динамический свет (только метки), декали
-- Нормали вершин из файла (упаковка не определена)
+- Particles and dynamic lights (markers only), decals
+- Vertex normals from the file (the packing is not determined)
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

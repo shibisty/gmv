@@ -1,10 +1,10 @@
-// Анимации Gamebryo (.kf и последовательности внутри .nif): NiControllerSequence -> NodeMotion.
-// Интерполяторы: NiTransformInterpolator + NiTransformData (ключи), NiBSpline(Comp)TransformInterpolator (B-сплайн 3-й степени).
-// Кости сопоставляются по имени узла (Node Name в Controlled Block).
+// Gamebryo animations (.kf and sequences inside .nif): NiControllerSequence -> NodeMotion.
+// Interpolators: NiTransformInterpolator + NiTransformData (keys), NiBSpline(Comp)TransformInterpolator (degree-3 B-spline).
+// Bones are matched by node name (Node Name in the Controlled Block).
 import type { Keys, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 import { parseHeader, type NifHeader } from './nif';
 
-/** Частота выборки B-сплайнов в ключи, кадров/с. */
+/** Sampling rate of B-splines into keys, frames/s. */
 const SPLINE_FPS = 30;
 const FLT_MAX = 3.4e38;
 
@@ -27,13 +27,13 @@ const reader = (c: Ctx, idx: number, type?: RegExp): R | null => {
 };
 const str = (h: NifHeader, i: number) => (i >= 0 && i < h.strings.length ? h.strings[i]! : '');
 
-/** Статическое значение NiQuatTransform: перенос, поворот (w,x,y,z), масштаб; FLT_MAX — «не задано». */
+/** Static NiQuatTransform value: translation, rotation (w,x,y,z), scale; FLT_MAX means "not set". */
 function quatTransform(r: R) {
   const t = [r.f(), r.f(), r.f()], q = [r.f(), r.f(), r.f(), r.f()], s = r.f();
   return { t: Math.abs(t[0]!) < FLT_MAX ? t : null, q: Math.abs(q[0]!) < FLT_MAX ? q : null, s: Math.abs(s) < FLT_MAX ? s : null };
 }
 
-/** Поворот из углов Эйлера XYZ (радианы) -> кватернион (w,x,y,z), порядок Rx·Ry·Rz. */
+/** Rotation from XYZ Euler angles (radians) -> quaternion (w,x,y,z), order Rx·Ry·Rz. */
 function eulerQuat(x: number, y: number, z: number): number[] {
   const cx = Math.cos(x / 2), sx = Math.sin(x / 2), cy = Math.cos(y / 2), sy = Math.sin(y / 2), cz = Math.cos(z / 2), sz = Math.sin(z / 2);
   return [cx * cy * cz - sx * sy * sz, sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz + sx * sy * cz];
@@ -53,7 +53,7 @@ const sampleFloat = (keys: Keys<number>, t: number): number => {
   return keys[keys.length - 1]![1];
 };
 
-/** NiTransformData (NiKeyframeData): ключи поворота (кватернионы или XYZ), переноса, масштаба. */
+/** NiTransformData (NiKeyframeData): rotation keys (quaternions or XYZ), translation, scale. */
 function transformData(r: R): NodeChannel {
   let rot: Keys<number[]> | null = null, pos: Keys<number[]> | null = null, scl: Keys<number[]> | null = null;
   const nr = r.d();
@@ -80,9 +80,9 @@ function transformData(r: R): NodeChannel {
   return { pos, rot, scl };
 }
 
-/** Значение открытого равномерного B-сплайна 3-й степени (n контрольных точек размерности dim) при u ∈ [0, 1]. */
+/** Value of an open uniform degree-3 B-spline (n control points of dimension dim) at u ∈ [0, 1]. */
 export function bspline(cp: (i: number, c: number) => number, n: number, dim: number, u: number): number[] {
-  if (n < 4) { // вырожденный случай: линейно между точками
+  if (n < 4) { // degenerate case: linear between the points
     const x = Math.min(Math.max(u, 0), 1) * Math.max(0, n - 1), i = Math.min(Math.floor(x), Math.max(0, n - 2)), a = x - i;
     return Array.from({ length: dim }, (_, c) => (n > 1 ? cp(i, c) * (1 - a) + cp(i + 1, c) * a : cp(0, c)));
   }
@@ -97,11 +97,11 @@ export function bspline(cp: (i: number, c: number) => number, n: number, dim: nu
   return d[3]!;
 }
 
-/** NiBSplineTransformInterpolator / NiBSplineCompTransformInterpolator -> ключи с шагом 1/SPLINE_FPS. */
+/** NiBSplineTransformInterpolator / NiBSplineCompTransformInterpolator -> keys with a 1/SPLINE_FPS step. */
 function splineChannel(c: Ctx, r: R, comp: boolean, t0: number): NodeChannel | null {
   const start = r.f(), stop = r.f(), dataRef = r.i(), basisRef = r.i();
-  const st = quatTransform(r), handles = [r.d(), r.d(), r.d()]; // перенос, поворот, масштаб
-  const range = comp ? [r.f(), r.f(), r.f(), r.f(), r.f(), r.f()] : null; // смещение и половина диапазона: перенос, поворот, масштаб
+  const st = quatTransform(r), handles = [r.d(), r.d(), r.d()]; // translation, rotation, scale
+  const range = comp ? [r.f(), r.f(), r.f(), r.f(), r.f(), r.f()] : null; // offset and half range: translation, rotation, scale
   const dr = reader(c, dataRef, /^NiBSplineData$/), br = reader(c, basisRef, /^NiBSplineBasisData$/);
   const ch: NodeChannel = { pos: st.t ? [[0, st.t]] : null, rot: st.q ? [[0, st.q]] : null, scl: st.s !== null ? [[0, [st.s, st.s, st.s]]] : null };
   if (!dr || !br) return ch;
@@ -145,7 +145,7 @@ function interpolator(c: Ctx, idx: number, t0: number): NodeChannel | null {
   return null;
 }
 
-/** Все NiControllerSequence файла как анимации узлов; byName — имя узла (нижний регистр) -> индекс в скелете. */
+/** Every NiControllerSequence of the file as node animations; byName: node name (lower case) -> skeleton index. */
 export function parseSequences(buf: ArrayBuffer, byName: Map<string, number>, source: string): NodeMotion[] {
   let h: NifHeader;
   try { h = parseHeader(buf); } catch { return []; }
@@ -158,17 +158,17 @@ export function parseSequences(buf: ArrayBuffer, byName: Map<string, number>, so
       const cbs: Array<{ interp: number; node: string; ctrl: string }> = [];
       for (let k = 0; k < nb; k++) {
         const interp = r.i();
-        r.i(); // контроллер
-        r.b(); // приоритет
+        r.i(); // controller
+        r.b(); // priority
         const node = str(h, r.i());
-        r.i(); // тип свойства
+        r.i(); // property type
         const ctrl = str(h, r.i());
-        r.i(); r.i(); // id контроллера, id интерполятора
+        r.i(); r.i(); // controller id, interpolator id
         cbs.push({ interp, node, ctrl });
       }
-      r.f(); r.i(); r.d(); r.f(); // вес, текстовые ключи, цикл, частота
+      r.f(); r.i(); r.d(); r.f(); // weight, text keys, cycle, frequency
       const start = r.f(), stop = r.f(), chan = new Map<number, NodeChannel>();
-      r.i(); // менеджер
+      r.i(); // manager
       const accum = str(h, r.i());
       for (const cb of cbs) {
         if (cb.ctrl && !/Transform|Keyframe/.test(cb.ctrl)) continue;
@@ -177,8 +177,8 @@ export function parseSequences(buf: ArrayBuffer, byName: Map<string, number>, so
         const ch = interpolator(c, cb.interp, start);
         if (ch && (ch.pos || ch.rot || ch.scl)) chan.set(ni, ch);
       }
-      // корень накопления (Bip01): его движение в игре уходит в перемещение актёра, а анимация задаёт Bip01 NonAccum
-      // относительно него — поэтому на время анимации корень стоит в начале координат
+      // accumulation root (Bip01): in game its motion becomes the actor's movement, and the animation drives Bip01 NonAccum
+      // relative to it, so the root stays at the origin for the duration of the animation
       const ai = accum ? byName.get(accum.toLowerCase()) : undefined;
       if (chan.size && ai !== undefined && !chan.has(ai)) chan.set(ai, { pos: [[0, [0, 0, 0]]], rot: [[0, [1, 0, 0, 0]]], scl: null });
       if (chan.size) {

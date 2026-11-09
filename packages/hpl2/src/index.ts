@@ -1,4 +1,4 @@
-// HPL Engine 2 (Amnesia): модели Collada через assimp + материалы .mat.
+// HPL Engine 2 (Amnesia): Collada models via assimp + .mat materials.
 import { baseName } from '@gmvjs/core/binary';
 import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { matDiffuse } from './mat';
@@ -19,7 +19,7 @@ export const hpl2Engine = defineEngine({
   ],
   materials: [
     {
-      // HPL2 .mat рядом с моделью (поиск по имени материала в «Папке игры»)
+      // HPL2 .mat next to the model (looked up by material name in the "Game folder")
       id: 'hpl-mat',
       async resolve(mesh, lib) {
         if (!mesh.material) return null;

@@ -1,5 +1,5 @@
-// Загрузка моделей GTA V: .ydr (drawable), .ydd (словарь drawable), .yft (фрагмент: машины, персонажи).
-// Персонаж (папка с <ped>.yft и компонентами *_000_*.ydd): собирается из вариантов «000» каждого компонента.
+// Loading GTA V models: .ydr (drawable), .ydd (drawable dictionary), .yft (fragment: vehicles, characters).
+// Character (a folder with <ped>.yft and *_000_*.ydd components): built from the "000" variants of each component.
 import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, ArchiveEntry, Mesh, Model, VFile } from '@gmvjs/core/types';
@@ -7,7 +7,7 @@ import { readDrawable, readDrawableDictionary, readFragmentDrawables, type Drawa
 import { openResource, type Resource } from './rsc';
 import { readTextureDictionary, type RageTexture } from './texture';
 
-/** Встроенные текстуры (словарь в ShaderGroup) — в Mesh.image, чтобы не искать по файлам. */
+/** Embedded textures (a dictionary in ShaderGroup) go to Mesh.image so they are not looked up in files. */
 function attachEmbedded(r: Resource, d: DrawableInfo, out: Map<string, RageTexture>) {
   if (d.embedded) for (const t of readTextureDictionary(r, d.embedded).textures) out.set(t.name.toLowerCase(), t);
   for (const m of d.meshes) {
@@ -41,7 +41,7 @@ export async function loadYdd(main: VFile): Promise<Model> {
 
 const COMPONENTS = ['head', 'berd', 'hair', 'uppr', 'lowr', 'hand', 'feet', 'teef', 'accs', 'task', 'decl', 'jbib'];
 
-/** Файлы той же папки архива. */
+/** Files of the same archive folder. */
 function folderEntries(main: VFile): Array<[Archive, ArchiveEntry]> {
   if (!main.archive || !main.path) return [];
   const dir = main.path.replace(/[^/]*$/, ''), out: Array<[Archive, ArchiveEntry]> = [];
@@ -56,13 +56,13 @@ export async function loadYft(main: VFile, ctx: LoadContext): Promise<Model> {
     const d = readDrawable(r, at, ds.length > 1 ? `${i}·` : '');
     attachEmbedded(r, d, emb);
     meshes.push(...d.meshes);
-    if (i === 0 && ds.length > 1) break; // остальные — повреждённые/отдельные детали: показываем основной вид
+    if (i === 0 && ds.length > 1) break; // the rest are damaged/separate parts: show the main look
   }
   const info = [`GTA V фрагмент ${main.name} (RSC7 v${r.version})`];
-  // у персонажа в .yft только скелет и заглушка в несколько вершин
+  // a character's .yft holds only the skeleton and a placeholder of a few vertices
   if (sumVerts(meshes) < 64) {
     meshes.length = 0;
-    // персонаж: геометрия в компонентах рядом (папка «stream/<ped>/» или «<ped>/»)
+    // character: geometry in the components nearby (folder "stream/<ped>/" or "<ped>/")
     const base = main.name.replace(/\.yft$/i, '').toLowerCase();
     let files = folderEntries(main).filter(([, e]) => /\.ydd$/.test(e.path));
     const sub = (ctx.archives.flatMap((a) => a.entries.filter((e) => e.path.includes(`/${base}/`) && /\.ydd$/.test(e.path)).map((e) => [a, e] as [Archive, ArchiveEntry])));
@@ -75,7 +75,7 @@ export async function loadYft(main: VFile, ctx: LoadContext): Promise<Model> {
       for (const e of readDrawableDictionary(rr)) {
         const d = readDrawable(rr, e.at, `${comp}·`);
         attachEmbedded(rr, d, emb);
-        meshes.push(...d.meshes.filter((m) => m.vertexCount > 3)); // пустые компоненты — заглушка-треугольник
+        meshes.push(...d.meshes.filter((m) => m.vertexCount > 3)); // empty components are a placeholder triangle
       }
       used.push(comp);
     }

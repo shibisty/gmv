@@ -1,18 +1,20 @@
 # @gmvjs/enfusion — Enfusion (Arma Reforger)
 
-Enfusion (Arma Reforger): архивы `.pak`, модели `.xob`, материалы `.emat`, текстуры `.edds`, анимации `.anm`, сборные префабы `.et` (техника, персонажи, оружие), миры `.ent` с рельефом, дорогами, реками и ЛЭП.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Enfusion (Arma Reforger): `.pak` archives, `.xob` models, `.emat` materials, `.edds` textures, `.anm` animations, assembled `.et` prefabs (vehicles, characters, weapons), `.ent` worlds with terrain, roads, rivers and power lines.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/enfusion @gmvjs/codecs
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { enfusionEngine } from '@gmvjs/enfusion';
 const session = new ViewerSession(createRegistry([enfusionEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,38 +32,42 @@ import reforger from '@gmvjs/enfusion/reforger';
 const session = new ViewerSession(createRegistry([reforger.engine]), reforger.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/enfusion/reforger` | `reforger` | Arma Reforger (Enfusion) | 🟡 бета | — |
+| `@gmvjs/enfusion/reforger` | `reforger` | Arma Reforger (Enfusion) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `enfusion-xob` | Enfusion XOB (Arma Reforger) | `.xob` | 🟡 бета |
-| `enfusion-world` | Enfusion: мир .ent (ландшафт и объекты) | `.ent` | 🟡 бета |
-| `enfusion-et` | Enfusion: префаб .et (техника, персонажи, оружие в сборе) | `.et` | 🟡 бета |
+| `enfusion-xob` | Enfusion XOB (Arma Reforger) | `.xob` | 🟡 beta |
+| `enfusion-world` | Enfusion: .ent world (terrain and objects) | `.ent` | 🟡 beta |
+| `enfusion-et` | Enfusion: .et prefab (assembled vehicles, characters, weapons) | `.et` | 🟡 beta |
 
-## Архивы
+## Archives
 
 - `enfusion-pak` — Enfusion PAK (Arma Reforger) (`.pak`)
 
-## Текстуры
+## Textures
 
 - `edds` — `.edds`
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 - `@gmvjs/codecs` — LZ4
 
-## Не сделано
+## Not done yet
 
-- Генераторы леса и стен, не сохранённые в `.ent`/`.wst`
-- Объекты очень больших миров — на младших LOD
+- Forest and wall generators not saved into `.ent`/`.wst`
+- Objects of very large worlds use lower LODs
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

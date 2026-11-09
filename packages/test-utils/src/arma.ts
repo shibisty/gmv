@@ -1,9 +1,9 @@
-// Синтетические файлы Arma для тестов: PBO, rapified-конфиг, PAA, ODOL v73 (один визуальный LOD).
+// Synthetic Arma files for tests: PBO, a rapified config, PAA, ODOL v73 (one visual LOD).
 import { Bin } from './bin';
 
 const asciiz = (b: Bin, s: string) => { b.bytes(new TextEncoder().encode(s)); b.u8(0); };
 
-/** LZO-поток (сжат liblzo2 lzo1x_1) и исходник: повторы, «шум» LCG, серия нулей. */
+/** An LZO stream (compressed with liblzo2 lzo1x_1) and its source: repeats, LCG "noise", a run of zeros. */
 export const LZO_SAMPLE_B64 =
   'ACAAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMSAAAACYxwBhYmMgAAAAYwgAAAAAycZ+gWtL++L7VPa933wc4YcBvzHeVnIPR2dmh1mqiDxZ6lYTe9KFodg8VFUvN65lW9oCeZjM4xp2jl/ZmY8fPzbuQ3hNDfq+ptrkho7cKW1O/1bhcCD7j7FYBZDFCdxTzao7SJlS01KdBp/qtcIGE5hJsgEerDKIMZxSRpVxNo9X9jkdFvqIdPWYfBdcQbttcY4PcFnHARsvMz2RwB2lDQ2rM41+Xo8+5mh0pjqxw5MRqGTH28rgYOHzvwkAZ6LjJaAhMYfVYsWoT34uCWuUn7BtqZ5aC0ZwgLbPRwympSrYrPug67d5JHIjkkiAxaanhbfXjJDkq2NEUmbjnDMl+V6qunNgXUtxfr6pjFcZccPKXuUqM6yIUWahe3VnZJpp729WQqAdUcUC97uSRb5vDbY4zBD9u1RRHHsHlCeTfZLD1MalYVEBODinv/EEDRWbgB+D1aRpiHyftgHakxdFixKyAjNcUNbhVqStQkpc3YZh6QMS4Q+b6iYsYdxiSGttFOADhUpyRtqWyH0c0QU+5ZJwQ19sAwWz67MgNU1+ZlABNsAz4Q/JOC7pKRlPXrHRSYs7U/2fP+4lJTV7DRGvTBGMMtTaf9gWV+Gmzn3BrmK/E+SHTDrBswxZmUdYWr14fLpQAe0b6opJiO7WFIWrsCzeNZMRLQEc1yhDMOewCO15mRNR0jp3rT20+MfKAyLSycYnDwTOej/AaCzPcmoJwkIAcl5BNPiWaT+9OliRi+HMorGS3XehNf7zS7yx4zcRDcdlvvFh5V4G/zXHdold9G5KzLVUfvEVyKCZj1xwC+8UxuUKnBm0HUzOVgbcQhEl55ZvDyE93/lXRw3fK2r8d43V6dn5teDrcoQajkIUHYpuX5I6+wvl9uTAn0XWKoO/sc1qxL+M3t+y93n3YFf8Oz17LsucQXsnpeNIWBUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAIVYACD7zDkNZJpp729WQqAdUcUC97uSRREAAA==';
 export function lzoSampleInput(): Uint8Array {
@@ -19,7 +19,7 @@ export function lzoSampleInput(): Uint8Array {
   return Uint8Array.from(out);
 }
 
-/** LZSS BI: только литералы (флаг 0xFF на 8 байт) + контрольная сумма. */
+/** BI LZSS: literals only (flag 0xFF per 8 bytes) + checksum. */
 export function lzssLiterals(data: Uint8Array, signed = false): Uint8Array {
   const out: number[] = [];
   let sum = 0;
@@ -31,12 +31,12 @@ export function lzssLiterals(data: Uint8Array, signed = false): Uint8Array {
   return Uint8Array.from(out);
 }
 
-// ---------- rapified-конфиг ----------
+// ---------- rapified config ----------
 export type RapIn = { [k: string]: string | number | RapIn | Array<string | number> | { __base: string; body: RapIn } };
-/** Упрощённый rapify: классы (со ссылками на тело), строки, float, массивы строк/чисел. «__base» — наследование. */
+/** A simplified rapify: classes (with body references), strings, floats, string/number arrays. "__base" is inheritance. */
 export function rapify(root: RapIn): Uint8Array {
   const b = new Bin();
-  b.u8(0); b.ascii('raP'); b.u32(0); b.u32(8); b.u32(0); // enum offset (не используем)
+  b.u8(0); b.ascii('raP'); b.u32(0); b.u32(8); b.u32(0); // enum offset (unused)
   const cint = (n: number) => { while (n >= 0x80) { b.u8((n & 0x7f) | 0x80); n >>>= 7; } b.u8(n); };
   const body = (cls: RapIn, base: string) => {
     asciiz(b, base);
@@ -74,20 +74,20 @@ export function makePbo(prefix: string, files: Record<string, Uint8Array>): Uint
 }
 
 // ---------- PAA ----------
-/** PAA DXT1 4×4 (один блок): c0 — красный, c1 — синий, все пиксели c0. LZO не используется. */
+/** PAA DXT1 4×4 (one block): c0 = red, c1 = blue, every pixel is c0. LZO is not used. */
 export function makePaaDxt1(): Uint8Array {
   const b = new Bin();
   b.u16(0xff01);
   b.ascii('GGATCGVA'); b.u32(4); b.u32(0xff0000ff);
-  b.u16(0); // палитра
+  b.u16(0); // palette
   b.u16(4); b.u16(4); b.u8(8); b.u8(0); b.u8(0);
   b.u16(0xf800); b.u16(0x001f); b.u32(0);
   b.u16(0); b.u16(0);
   return b.toU8();
 }
-/** PAA ARGB8888 2×1, данные сжаты LZSS. */
+/** PAA ARGB8888 2×1, LZSS-compressed data. */
 export function makePaaArgb(): Uint8Array {
-  const px = Uint8Array.from([0, 0, 255, 255, 0, 255, 0, 128]); // BGRA: красный, зелёный полупрозрачный
+  const px = Uint8Array.from([0, 0, 255, 255, 0, 255, 0, 128]); // BGRA: red, semi-transparent green
   const packed = lzssLiterals(px, true).subarray(0, -4);
   const sum = px.reduce((s, x) => (s + ((x << 24) >> 24)) | 0, 0);
   const b = new Bin();
@@ -102,7 +102,7 @@ export function makePaaArgb(): Uint8Array {
 
 // ---------- ODOL v73 ----------
 export interface OdolIn {
-  /** Треугольники/четырёхугольники по секциям: секция = текстура + список граней. */
+  /** Triangles/quads by section: a section = a texture + a face list. */
   sections: Array<{ texture: string; faces: number[][]; selection?: string }>;
   pos: number[][];
   uv: number[][];
@@ -114,7 +114,7 @@ export function makeOdol(m: OdolIn): Uint8Array {
   b.ascii('ODOL'); b.u32(v);
   b.u32(0); // appID
   asciiz(b, '');
-  b.u32(2); b.f32(1); b.f32(1e15); // LOD: визуальный и «память»
+  b.u32(2); b.f32(1); b.f32(1e15); // LODs: visual and "memory"
   // ModelInfo
   b.i32(0); b.f32(1); b.f32(1); b.i32(0); b.i32(0); b.i32(0); b.f32(0); b.f32(0); b.f32(0); b.u32(0); b.u32(0); b.f32(0);
   for (let i = 0; i < 6; i++) b.f32(0); // bbox
@@ -124,7 +124,7 @@ export function makeOdol(m: OdolIn): Uint8Array {
   b.f32(bc[0]!); b.f32(bc[1]!); b.f32(bc[2]!);
   for (let i = 0; i < 6; i++) b.f32(0); // geometryCenter, centerOfMass
   for (let i = 0; i < 9; i++) b.f32(0); // invInertia
-  b.u8(0); b.u8(0); b.u8(0); b.u8(0); b.u8(0); // флаги + AICovers
+  b.u8(0); b.u8(0); b.u8(0); b.u8(0); b.u8(0); // flags + AICovers
   for (let i = 0; i < 6; i++) b.f32(0); // ht/af/mf, mFact, tBody
   b.u8(0); b.i32(0); b.u8(0); b.f32(0); // forceNotAlpha, sbSource, preferShadowVolume, shadowOffset
   b.u8(0); // animated
@@ -140,7 +140,7 @@ export function makeOdol(m: OdolIn): Uint8Array {
   b.u8(0); // hasAnims
   const startAt = b.pos;
   b.u32(0); b.u32(0); b.u32(0); b.u32(0); // start[2], end[2]
-  b.u8(1); b.u8(1); // permanent (не читается)
+  b.u8(1); b.u8(1); // permanent (not read)
   const lod0 = b.pos;
   b.patchU32(startAt, lod0);
   writeLod(b, m);
@@ -152,7 +152,7 @@ export function makeOdol(m: OdolIn): Uint8Array {
 }
 
 function writeLod(b: Bin, m: OdolIn) {
-  const comp = (bytes: Uint8Array) => { b.u8(0); b.bytes(bytes); }; // флаг «не сжато» (v ≥ 64)
+  const comp = (bytes: Uint8Array) => { b.u8(0); b.bytes(bytes); }; // "uncompressed" flag (v ≥ 64)
   const proxies = m.proxies ?? [];
   b.u32(proxies.length);
   proxies.forEach((p, i) => {
@@ -165,8 +165,8 @@ function writeLod(b: Bin, m: OdolIn) {
   b.u32(m.pos.length); b.f32(0); b.i32(0); b.i32(0);
   for (let i = 0; i < 10; i++) b.f32(0);
   b.u32(m.sections.length); for (const s of m.sections) asciiz(b, s.texture);
-  b.u32(0); // материалы
-  b.u32(0); b.u32(0); // pointToVertex, vertexToPoint (пустые)
+  b.u32(0); // materials
+  b.u32(0); b.u32(0); // pointToVertex, vertexToPoint (empty)
   const faces = m.sections.flatMap((s) => s.faces);
   b.u32(faces.length); b.u32(0); b.u16(0);
   for (const f of faces) { b.u8(f.length); for (const i of f) b.i32(i); }
@@ -183,15 +183,15 @@ function writeLod(b: Bin, m: OdolIn) {
   for (const [name, si] of sels) { asciiz(b, name); b.u32(0); b.i32(0); b.u8(1); b.u32(1); comp(Uint8Array.from([si, 0, 0, 0])); b.u32(0); b.u32(0); }
   b.u32(0); b.u32(0); // properties, frames
   b.i32(0); b.i32(0); b.i32(0); b.u8(0); b.u32(0);
-  b.u32(m.pos.length); b.u8(1); b.i32(0); // clip: condensed, все одинаковые
-  // UV (дискретизованные int16 в [0,1])
+  b.u32(m.pos.length); b.u8(1); b.i32(0); // clip: condensed, all equal
+  // UV (quantized int16 in [0,1])
   b.f32(0); b.f32(0); b.f32(1); b.f32(1); b.u32(m.uv.length); b.u8(0);
   const uv = new Bin();
   for (const [u, vv] of m.uv) { uv.u16((Math.round(u! * 65536) - 32767) & 0xffff); uv.u16((Math.round(vv! * 65536) - 32767) & 0xffff); }
   if (m.uv.length) comp(uv.toU8());
   b.u32(1);
   b.u32(m.pos.length); if (m.pos.length) { const p = new Bin(); for (const q of m.pos) { p.f32(q[0]!); p.f32(q[1]!); p.f32(q[2]!); } comp(p.toU8()); }
-  b.u32(m.pos.length); b.u8(1); b.i32(513 << 10); // нормали condensed: все (0,1,0) — 10-битное −511 в поле Y
+  b.u32(m.pos.length); b.u8(1); b.i32(513 << 10); // condensed normals: all (0,1,0), a 10-bit −511 in the Y field
   b.u32(0); b.u32(0); b.u32(0); // ST, boneRef, neighborBoneRef
   b.u32(0); b.u8(0); // v67, v68
 }

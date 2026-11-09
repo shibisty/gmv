@@ -1,4 +1,4 @@
-// GoldSrc (Half-Life 1, Counter-Strike 1.6): MDL v10 со скелетом и анимациями, текстуры внутри модели или во внешнем *T.mdl.
+// GoldSrc (Half-Life 1, Counter-Strike 1.6): MDL v10 with skeleton and animations, textures inside the model or in an external *T.mdl.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
@@ -12,7 +12,7 @@ export const goldsrcEngine = defineEngine({
       id: 'goldsrc-mdl', title: 'GoldSrc MDL (v10)', engine: 'goldsrc', extensions: ['mdl'], status: 'beta',
       sniff: (h) => {
         if (!hasMagic(h, 'IDST') || u32le(h, 4) !== 10) return 0;
-        // *T.mdl: только текстуры (частей тела нет) — это не модель, её подхватывает основной .mdl
+        // *T.mdl: textures only (no body parts); it is not a model, the main .mdl picks it up
         return h.length >= 208 && u32le(h, 204) === 0 && u32le(h, 180) > 0 ? 0 : 1;
       },
       load: async (main, ctx) => (await import('./mdl')).loadGoldsrcMdl(main, ctx),

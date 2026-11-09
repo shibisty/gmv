@@ -1,12 +1,12 @@
-// Real Virtuality 3 (Arma 2 / Operation Arrowhead, DayZ Mod): PBO, PAA/PAC, бинаризованные P3D (ODOL до v67) и config.bin.
-// Разборщики общие с Real Virtuality 4 (Arma 3, @gmvjs/real-virtuality4): он берёт их по подпутям load, pbo, paa.
+// Real Virtuality 3 (Arma 2 / Operation Arrowhead, DayZ Mod): PBO, PAA/PAC, binarized P3D (ODOL up to v67) and config.bin.
+// Parsers are shared with Real Virtuality 4 (Arma 3, @gmvjs/real-virtuality4): it takes them via the load, pbo, paa subpaths.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-/** Версия ODOL (P3D): Arma 2 — до 67, Arma 3 — 68 и новее; 0 — не ODOL. */
+/** ODOL (P3D) version: Arma 2 up to 67, Arma 3 68 and later; 0 = not ODOL. */
 export const odolVersion = (h: Uint8Array): number => (hasMagic(h, 'ODOL') && h.length >= 8 ? u32le(h, 4) : 0);
-/** Arma 3 и новее. */
+/** Arma 3 and later. */
 export const ODOL_RV4 = 68;
 
 export const realVirtuality3Engine = defineEngine({

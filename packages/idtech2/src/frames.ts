@@ -1,10 +1,10 @@
-// Покадровые модели (вершинная анимация): общие для Quake MDL, Quake II MD2 (@gmvjs/idtech2) и Quake III MD3 (@gmvjs/idtech3).
+// Per-frame models (vertex animation): shared by Quake MDL, Quake II MD2 (@gmvjs/idtech2) and Quake III MD3 (@gmvjs/idtech3).
 import { boundsOf, computeNormals, makeIndices } from '@gmvjs/core/geometry';
 import type { Mesh, Model, Motion, VertexMotion } from '@gmvjs/core/types';
 
 export type FrameMesh = Mesh & { frames: { pos: Float32Array[]; nor: Float32Array[] } };
 
-/** Группировка кадров в анимации по имени без хвостовых цифр (stand01, stand02 -> stand). */
+/** Group frames into animations by name without trailing digits (stand01, stand02 -> stand). */
 export function groupMotions(names: string[], fps: number): VertexMotion[] {
   const out: VertexMotion[] = [];
   names.forEach((n, i) => {

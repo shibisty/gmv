@@ -1,12 +1,12 @@
-// NFS World: вид машины, который игра собирает сама — окраска (цвет), винилы (CARS/VINYLS/<хеш>.vyl) и колёса с дисками
-// (библиотеки CARS/WHEELS*). Кузов покрыт «кожей» <машина>_SKIN1 — в файлах это заглушка 512×512 ровного серого; игра
-// рисует в неё цвет и винилы по общей для всех машин раскладке: левый бок слева (перед — сверху, низ — к середине),
-// правый — справа зеркально, капот — сверху посередине, багажник — снизу.
+// NFS World: the car look the game assembles itself — paint (color), vinyls (CARS/VINYLS/<hash>.vyl) and wheels with rims
+// (CARS/WHEELS* libraries). The body is covered by the <car>_SKIN1 "skin", which in the files is a 512×512 flat grey placeholder; the game
+// paints color and vinyls into it using a layout shared by all cars: left side on the left (front at the top, bottom toward the middle),
+// right side mirrored on the right, hood at the top centre, trunk at the bottom.
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { DecodedImage } from '@gmvjs/core/types';
 import { bbBlocks, bbChunks, BB_GEOMETRY, binHash, readTpks, skipPad, unLzc, type BbTexture } from './blackbox';
 
-/** Цвета окраски (линейка близка к стандартной палитре игры). */
+/** Paint colors (the range is close to the game's standard palette). */
 export const PAINTS: Array<{ id: string; label: string; rgb: [number, number, number] }> = [
   { id: 'grey', label: 'серебристый', rgb: [0.62, 0.64, 0.68] },
   { id: 'white', label: 'белый', rgb: [0.9, 0.9, 0.9] },
@@ -20,13 +20,13 @@ export const PAINTS: Array<{ id: string; label: string; rgb: [number, number, nu
   { id: 'purple', label: 'фиолетовый', rgb: [0.35, 0.08, 0.5] },
 ];
 
-// ---------- винилы ----------
+// ---------- vinyls ----------
 export interface VinylLayer { mask: Uint8Array; width: number; height: number; color: [number, number, number]; threshold: number }
 export interface Vinyl { hash: number; layers: VinylLayer[] }
 
 /**
- * .vyl: блоки .lzc → `0x8003ce00{0x3ce01 заголовок (число слоёв @8, хеш @16), 0x3ce02 слои по 208 байт (цвет ARGB @64,
- * хеш маски @204, порог @208)}` + TPK с масками SDM_<имя>_<слой> (L8, «поле расстояний»: порог 128 — край, внутри — ниже порога).
+ * .vyl: .lzc blocks → `0x8003ce00{0x3ce01 header (layer count @8, hash @16), 0x3ce02 208-byte layers (ARGB color @64,
+ * mask hash @204, threshold @208)}` + TPK with SDM_<name>_<layer> masks (L8 "distance field": threshold 128 is the edge, inside is below it).
  */
 export function parseVinyl(raw: Uint8Array): Vinyl | null {
   const u = unLzc(raw), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
@@ -47,28 +47,28 @@ export function parseVinyl(raw: Uint8Array): Vinyl | null {
   return layers.length ? { hash: dv.getUint32(h.off + 16, true), layers } : null;
 }
 
-/** Куда класть винил на коже: оба бока или капот. */
+/** Where to place a vinyl on the skin: both sides or the hood. */
 export type VinylPlace = 'sides' | 'hood';
 interface Rect { u0: number; v0: number; u1: number; v1: number; flip: boolean; rot: boolean }
 const PLACES: Record<VinylPlace, Rect[]> = {
-  // бок: ось X картинки — вдоль машины (+V, к корме), ось Y — сверху вниз (+U к середине); правый — повёрнут на 180°
+  // side: image X runs along the car (+V, toward the rear), image Y top to bottom (+U toward the middle); the right side is rotated 180°
   sides: [{ u0: 0.09, v0: 0.2, u1: 0.27, v1: 0.78, flip: false, rot: true }, { u0: 0.73, v0: 0.2, u1: 0.91, v1: 0.78, flip: true, rot: true }],
-  // капот: X картинки — слева направо (+U), Y — от носа к стеклу (+V)
+  // hood: image X left to right (+U), Y from the nose to the windshield (+V)
   hood: [{ u0: 0.36, v0: 0.13, u1: 0.64, v1: 0.33, flip: false, rot: false }],
 };
 
-/** Кожа кузова: цвет окраски и винил поверх (сглаженный край поля расстояний). */
+/** Body skin: paint color with a vinyl on top (smoothed distance-field edge). */
 export function composeSkin(size: number, paint: [number, number, number], vinyl: Vinyl | null, place: VinylPlace = 'sides'): DecodedImage {
   const out = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) { out[i * 4] = paint[0] * 255; out[i * 4 + 1] = paint[1] * 255; out[i * 4 + 2] = paint[2] * 255; out[i * 4 + 3] = 255; }
   if (vinyl) for (const r of PLACES[place]) {
     const x0 = Math.floor(r.u0 * size), x1 = Math.ceil(r.u1 * size), y0 = Math.floor(r.v0 * size), y1 = Math.ceil(r.v1 * size);
     for (const L of vinyl.layers) {
-      // сохраняем пропорции картинки: вписываем в прямоугольник
+      // keep the image aspect ratio: fit it into the rectangle
       const ru = (x1 - x0), rv = (y1 - y0), imgW = r.rot ? rv : ru, imgH = r.rot ? ru : rv;
       const k = Math.min(imgW / L.width, imgH / L.height), w = L.width * k, h = L.height * k, ox = (imgW - w) / 2, oy = (imgH - h) / 2;
       for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
-        // координаты в картинке винила
+        // coordinates in the vinyl image
         let ix: number, iy: number;
         if (r.rot) { ix = py - y0; iy = px - x0; } else { ix = px - x0; iy = py - y0; }
         if (r.flip) { ix = imgW - 1 - ix; iy = imgH - 1 - iy; }
@@ -76,7 +76,7 @@ export function composeSkin(size: number, paint: [number, number, number], vinyl
         if (sx < 0 || sy < 0 || sx >= L.width - 1 || sy >= L.height - 1) continue;
         const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, m = L.mask, W = L.width;
         const v = (m[yi * W + xi]! * (1 - fx) + m[yi * W + xi + 1]! * fx) * (1 - fy) + (m[(yi + 1) * W + xi]! * (1 - fx) + m[(yi + 1) * W + xi + 1]! * fx) * fy;
-        // поле расстояний: внутри фигуры значения ниже порога
+        // distance field: values inside the shape are below the threshold
         const a = Math.max(0, Math.min(1, (L.threshold - v) / 12 + 0.5));
         if (a <= 0) continue;
         const o = (py * size + px) * 4;
@@ -87,7 +87,7 @@ export function composeSkin(size: number, paint: [number, number, number], vinyl
   return { width: size, height: size, rgba: out, name: 'кожа кузова' };
 }
 
-/** Ровная ли текстура (заглушка кожи): разброс яркости по выборке. */
+/** Whether a texture is flat (a skin placeholder): brightness spread over a sample. */
 export function isFlat(img: DecodedImage): boolean {
   const d = img.rgba;
   if (!d) return false;
@@ -105,7 +105,7 @@ function cached<T>(ctx: LoadContext, key: string, make: () => Promise<T>): Promi
   return m.get(key) as Promise<T>;
 }
 
-/** Имена винилов: строки GLOBAL/commerce.bin, хеш имени Black Box совпадает с именем файла .vyl. */
+/** Vinyl names: GLOBAL/commerce.bin strings, the Black Box name hash matches the .vyl file name. */
 export function vinylList(ctx: LoadContext, gameRoot: string): Promise<Array<{ id: string; label: string }>> {
   return cached(ctx, 'vinyls:' + gameRoot, async () => {
     const dir = `${gameRoot}cars/vinyls/`, hashes = new Set<number>();
@@ -132,10 +132,10 @@ export async function loadVinyl(ctx: LoadContext, gameRoot: string, id: string):
   return u ? parseVinyl(u) : null;
 }
 
-// ---------- колёса (шина с диском) из библиотек ----------
+// ---------- wheels (tire with rim) from libraries ----------
 export interface WheelItem { id: string; label: string; lib: string; name: string }
 
-/** Имена объектов GEOMETRY.bin с таблицей 0x134004 (каждый объект распаковывается — только заголовок). */
+/** Names of GEOMETRY.bin objects with the 0x134004 table (each object is unpacked, header only). */
 export function geometryNames(u: Uint8Array): Array<{ name: string; data: Uint8Array }> {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out: Array<{ name: string; data: Uint8Array }> = [];
   const top = bbChunks(u, 0, u.length).find((c) => c.id === BB_GEOMETRY);
@@ -164,7 +164,7 @@ export function geometryNames(u: Uint8Array): Array<{ name: string; data: Uint8A
   return out;
 }
 
-/** Колёса всех библиотек CARS/WHEELS*: «БРЕНД STYLE01 18″» (LOD A). */
+/** Wheels of all CARS/WHEELS* libraries: "BRAND STYLE01 18″" (LOD A). */
 export function wheelList(ctx: LoadContext, carsRoot: string): Promise<WheelItem[]> {
   return cached(ctx, 'wheels:' + carsRoot, async () => {
     const libs = new Set<string>();
@@ -186,7 +186,7 @@ export function wheelList(ctx: LoadContext, carsRoot: string): Promise<WheelItem
   });
 }
 
-/** Объект колеса и текстуры его библиотеки. */
+/** Wheel object and its library's textures. */
 export async function loadWheel(ctx: LoadContext, carsRoot: string, id: string): Promise<{ data: Uint8Array; name: string; tex: Map<number, BbTexture> } | null> {
   const [lib, name] = id.split('/') as [string, string];
   const u = await ctx.readPath(`${carsRoot}${lib}/geometry.bin`);
@@ -195,6 +195,6 @@ export async function loadWheel(ctx: LoadContext, carsRoot: string, id: string):
   if (!obj) return null;
   const tex = new Map<number, BbTexture>();
   const t = await ctx.readPath(`${carsRoot}${lib}/textures.bin`);
-  if (t) try { readTpks(unLzc(t), tex); } catch { /* нет пакета */ }
+  if (t) try { readTpks(unLzc(t), tex); } catch { /* no pack */ }
   return { data: obj.data, name, tex };
 }

@@ -1,5 +1,5 @@
-// EA BIGF: VIV (Need for Speed 3/4 car.viv) и .big. Заголовок: «BIGF», размер, число файлов (BE), смещение пула (BE);
-// записи: смещение (BE), размер (BE), имя с нулём.
+// EA BIGF: VIV (Need for Speed 3/4 car.viv) and .big. Header: "BIGF", size, file count (BE), pool offset (BE);
+// records: offset (BE), size (BE), null-terminated name.
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';

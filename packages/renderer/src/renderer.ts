@@ -1,4 +1,4 @@
-// WebGL2-рендерер модели gmv: скининг в вершинном шейдере (матрицы костей в float-текстуре), сетка, каркас, скелет.
+// gmv model WebGL2 renderer: skinning in the vertex shader (bone matrices in a float texture), grid, wireframe, skeleton.
 import { computeTangents, type NormalPacking } from '@gmvjs/core/normals';
 import type { Bounds, DecodedImage, Lightmap, Mesh, Model, ScreenFx, SkeletonRuntime } from '@gmvjs/core/types';
 import type { OrbitCamera } from './camera';
@@ -183,7 +183,7 @@ void main(){
   if(uHasLm){ vec3 lm=lmap(); col=alb*(lm*(0.75+0.25*ndl*geo)+amb*0.15)+vec3(sp)*lm; }
   o=vec4(pow(col,vec3(1.0/2.2)),vA);
 }`;
-// вывод готового кадра (из промежуточного буфера) на холст
+// presenting the finished frame (from the intermediate buffer) on the canvas
 const QVS = `#version 300 es
 void main(){ vec2 p=vec2(gl_VertexID==1?3.0:-1.0, gl_VertexID==2?3.0:-1.0); gl_Position=vec4(p,0.0,1.0); }`;
 const QFS = `#version 300 es
@@ -211,33 +211,33 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
 
 export interface DrawOptions {
   tex: boolean; wire: boolean; skeleton: boolean; grid: boolean; alpha: boolean;
-  /** Карты нормалей (если найдены). */
+  /** Normal maps (if found). */
   normals?: boolean;
-  /** Инвертировать зелёный канал относительно соглашения игры (GL ↔ DX). */
+  /** Invert the green channel relative to the game's convention (GL ↔ DX). */
   normalFlipY?: boolean;
-  /** Отладка: 0/false — освещение, 1/true — нормали цветом, 2 — карта нормалей (касательное пространство), 3 — поверхность PBR (R AO, G шероховатость, B металл). */
+  /** Debug: 0/false = lighting, 1/true = normals as color, 2 = normal map (tangent space), 3 = PBR surface (R AO, G roughness, B metal). */
   normalView?: boolean | 0 | 1 | 2 | 3;
-  /** Запечённое освещение уровня (если есть карта). По умолчанию включено. */
+  /** Baked level lighting (if there is a map). On by default. */
   lightmap?: boolean;
-  /** Яркость карты освещения (множитель к масштабу модели). */
+  /** Lightmap brightness (multiplier on the model scale). */
   lightmapScale?: number;
-  /** PBR (шероховатость, металличность, AO), если у меша есть поверхность. */
+  /** PBR (roughness, metalness, AO), if the mesh has a surface. */
   pbr?: boolean;
-  /** Сила рельефа карт нормалей (1 — как есть). */
+  /** Normal map relief strength (1 = as is). */
   normalStrength?: number;
-  /** Срез сверху: не рисовать выше этой высоты (координаты показа, Y вверх). */
+  /** Cut from above: do not draw above this height (display coordinates, Y up). */
   clipY?: number;
-  /** Слои поверхности ландшафта вблизи (если есть). По умолчанию включено. */
+  /** Terrain surface layers up close (if present). On by default. */
   terrainLayers?: boolean;
-  /** Дальность прорисовки в единицах модели (части уровня дальше не рисуются); по умолчанию — без ограничения. */
+  /** Draw distance in model units (level parts further away are not drawn); unlimited by default. */
   drawDistance?: number;
-  /** Отражение и преломление на воде и стекле (Mesh.screenFx). По умолчанию включено; выкл. — полупрозрачный цвет. */
+  /** Reflection and refraction on water and glass (Mesh.screenFx). On by default; off = translucent color. */
   screenFx?: boolean;
-  /** Освещение рельефа по картам базиса (Source bump lightmaps), если они есть. По умолчанию включено. */
+  /** Relief lighting from basis maps (Source bump lightmaps), if present. On by default. */
   bumpLightmap?: boolean;
 }
 
-/** Промежуточные буферы кадра для воды и стекла: сцена (MSAA), её снимок с глубиной, отражение. */
+/** Intermediate frame buffers for water and glass: the scene (MSAA), its snapshot with depth, the reflection. */
 interface FxTargets {
   w: number; h: number;
   fbA: WebGLFramebuffer; rbColor: WebGLRenderbuffer; rbDepth: WebGLRenderbuffer;
@@ -245,7 +245,7 @@ interface FxTargets {
   fbR: WebGLFramebuffer; texRefl: WebGLTexture; rbReflDepth: WebGLRenderbuffer; rw: number; rh: number;
 }
 
-/** Цвета сцены (для тем оформления). */
+/** Scene colors (for UI themes). */
 export interface RendererTheme {
   background: [number, number, number];
   grid: [number, number, number, number];
@@ -262,21 +262,21 @@ export const LIGHT_THEME: RendererTheme = {
 
 interface GpuMesh {
   count: number; data: Mesh; visible: boolean; tex: WebGLTexture | null; itype: number;
-  /** Индексы на GPU (скрытые экземпляры — вырожденные треугольники). */
+  /** Indices on the GPU (hidden instances are degenerate triangles). */
   idx: Uint16Array | Uint32Array;
   norm: WebGLTexture | null; normPack: NormalPacking; surf: WebGLTexture | null;
-  /** Карта слоёв ландшафта (R8, ближайший). */
+  /** Terrain layer map (R8, nearest). */
   tIdx: WebGLTexture | null;
   bPos: WebGLBuffer; bNor: WebGLBuffer; bUV: WebGLBuffer; bBone: WebGLBuffer | null; bWt: WebGLBuffer | null; bTan: WebGLBuffer; bIdx: WebGLBuffer; bUV2: WebGLBuffer | null;
-  /** Прозрачность по вершинам (слои ландшафта), null — 1. */
+  /** Per-vertex opacity (terrain layers), null = 1. */
   bA: WebGLBuffer | null;
   bS: WebGLBuffer | null;
   vao: WebGLVertexArrayObject; vaoW?: WebGLVertexArrayObject; bLine?: WebGLBuffer; lineCount?: number;
-  /** Рамка меша для отсечения (null — меш двигается: скелет, вершинная анимация — рисуется всегда). */
+  /** Mesh box for culling (null: the mesh moves, skeleton or vertex animation, always drawn). */
   box: Float32Array | null;
-  /** Большой меш: треугольники по клеткам, свой буфер индексов в порядке клеток. */
+  /** Large mesh: triangles by cell, its own index buffer in cell order. */
   cells?: CellLayout; vaoS?: WebGLVertexArrayObject; bIdxS?: WebGLBuffer; sortDirty?: boolean;
-  /** Вода/стекло: рисуется после сцены по её снимку. */
+  /** Water/glass: drawn after the scene from its snapshot. */
   fx: ScreenFx | null;
 }
 interface LineVao { vao: WebGLVertexArrayObject; buf: WebGLBuffer }
@@ -293,7 +293,7 @@ export class Renderer {
   private fxT: FxTargets | null = null;
   private fxFailed = false;
   private lmBTex: WebGLTexture | null = null;
-  /** Что нарисовано водой и стеклом в последнем кадре: мешей, было ли плоское отражение. */
+  /** What was drawn as water and glass in the last frame: meshes, whether there was a planar reflection. */
   fxStats = { meshes: 0, reflection: false };
   private readonly U: Record<string, WebGLUniformLocation | null>;
   private readonly LU: Record<string, WebGLUniformLocation | null>;
@@ -322,12 +322,12 @@ export class Renderer {
   private layFade = 150;
   private lmScale = 1;
   private lmRgb = false;
-  /** Что нарисовано в последнем кадре (после отсечения): треугольники, вызовы, клеток всего. */
+  /** What was drawn in the last frame (after culling): triangles, calls, total cells. */
   drawStats = { tris: 0, calls: 0, cells: 0 };
-  /** Матрицы последнего кадра: проекция × вид × модель (для выбора лучом). */
+  /** Matrices of the last frame: projection × view × model (for ray picking). */
   lastPVM: Float32Array | null = null;
   get zUpOn(): boolean { return this.zUp; }
-  /** Точка модели в координатах показа (с учётом отражения Z и «Z вверх»). */
+  /** A model point in display coordinates (with Z mirroring and "Z up" applied). */
   toView(x: number, y: number, z: number): number[] {
     let p = this.zUp ? [x, z, -y] : [x, y, z];
     if (this.flipOn) p = [p[0]!, p[1]!, -p[2]!];
@@ -373,17 +373,17 @@ export class Renderer {
   }
   private attribs(m: GpuMesh): void {
     const gl = this.gl, sets: Array<[WebGLBuffer | null, number]> = [[m.bPos, 3], [m.bNor, 3], [m.bUV, 2], [m.bBone, 4], [m.bWt, 4], [m.bTan, 4], [m.bUV2, 2], [m.bA, 1]];
-    // без скелета кости и веса, без второго UV — постоянные значения атрибутов, а не буферы (уровни: миллионы вершин)
+    // without a skeleton, bones and weights, and without a second UV set, use constant attribute values rather than buffers (levels: millions of vertices)
     sets.forEach(([b, n], i) => {
       if (b) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); }
       else { gl.disableVertexAttribArray(i); if (i === 4 || i === 7) gl.vertexAttrib4f(i, 1, 0, 0, 0); else gl.vertexAttrib4f(i, 0, 0, 0, 0); }
     });
-    // запечённый свет: байты RGBA (нормированные), 128 — единица; нет буфера — постоянные 0.5
+    // baked light: RGBA bytes (normalized), 128 = one; without a buffer, constant 0.5
     if (m.bS) { gl.bindBuffer(gl.ARRAY_BUFFER, m.bS); gl.enableVertexAttribArray(8); gl.vertexAttribPointer(8, 4, gl.UNSIGNED_BYTE, true, 0, 0); }
     else { gl.disableVertexAttribArray(8); gl.vertexAttrib4f(8, 0.5, 0.5, 0.5, 0.5); }
   }
 
-  /** Освободить GPU-ресурсы текущей модели. */
+  /** Free the current model's GPU resources. */
   clear(): void {
     const gl = this.gl;
     for (const m of this.meshes) {
@@ -403,7 +403,7 @@ export class Renderer {
     if (this.layMid) { gl.deleteTexture(this.layMid); this.layMid = null; }
   }
 
-  /** Полностью освободить контекст (при уничтожении просмотрщика). */
+  /** Free the context completely (when the viewer is destroyed). */
   dispose(): void {
     const gl = this.gl;
     this.clear();
@@ -420,7 +420,7 @@ export class Renderer {
   setModel(model: Model): void {
     const gl = this.gl;
     this.clear();
-    // клетки отсечения: 1/16 размера сцены, не меньше 8 единиц; у моделей со скелетом вершины двигаются — без отсечения
+    // culling cells: 1/16 of the scene size, at least 8 units; skinned models move their vertices, so no culling
     const B = model.bounds, ext = Math.max(B.max[0]! - B.min[0]!, B.max[1]! - B.min[1]!, B.max[2]! - B.min[2]!);
     const cellSize = Math.max(8, ext / 16), still = !model.skeleton;
     this.drawStats = { tris: 0, calls: 0, cells: 0 };
@@ -470,14 +470,14 @@ export class Renderer {
     this.computeBounds();
   }
 
-  /** Карта освещения уровня: яркость 1 байт на пиксель (R8) с mip-уровнями. */
+  /** Level lightmap: 1-byte brightness per pixel (R8) with mip levels. */
   setLightmap(lm: Lightmap | null): void {
     const gl = this.gl;
     if (this.lmTex) { gl.deleteTexture(this.lmTex); this.lmTex = null; }
     if (this.lmBTex) { gl.deleteTexture(this.lmBTex); this.lmBTex = null; }
     if (!lm) return;
     if (lm.bump && lm.rgb) {
-      // три карты базиса рельефа — слои массива текстур
+      // the three relief basis maps are layers of a texture array
       const t = gl.createTexture()!;
       gl.activeTexture(gl.TEXTURE9);
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
@@ -507,7 +507,7 @@ export class Renderer {
     this.lmScale = lm.scale ?? 1;
   }
   get hasLightmap(): boolean { return !!this.lmTex; }
-  /** Есть карты освещения рельефа (Source bump lightmaps). */
+  /** There are relief lightmaps (Source bump lightmaps). */
   get hasBumpLightmap(): boolean { return !!this.lmBTex; }
 
   private freeTargets(): void {
@@ -518,7 +518,7 @@ export class Renderer {
     for (const t of [T.texColor, T.texDepth, T.texRefl]) gl.deleteTexture(t);
     this.fxT = null;
   }
-  /** Буферы под размер холста; false — не удалось (тогда вода рисуется полупрозрачным цветом). */
+  /** Buffers sized to the canvas; false means failure (water is then drawn as a translucent color). */
   private targets(w: number, h: number): FxTargets | null {
     if (this.fxFailed) return null;
     if (this.fxT && this.fxT.w === w && this.fxT.h === h) return this.fxT;
@@ -582,8 +582,8 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
-  /** Слои поверхности ландшафта: текстуры одного размера — в массив текстур, параметры — в uniform-массивы (до 32). */
-  /** Массив текстур одного размера (слои ландшафта), с mip-уровнями и повтором. */
+  /** Terrain surface layers: textures of one size go to a texture array, parameters to uniform arrays (up to 32). */
+  /** Texture array of one size (terrain layers), with mip levels and repeat. */
   private uploadArray(images: readonly DecodedImage[], unit: number): WebGLTexture | null {
     const gl = this.gl, n = Math.min(32, images.length);
     if (!n) return null;
@@ -601,7 +601,7 @@ export class Renderer {
     if (this.aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     return t;
   }
-  /** Слои поверхности ландшафта: текстуры — в массивы, параметры — в uniform-массивы (до 32). */
+  /** Terrain surface layers: textures go to arrays, parameters to uniform arrays (up to 32). */
   private setTerrainLayers(L: Model['terrainLayers'] | null): void {
     const gl = this.gl;
     for (const k of ['layTex', 'layNrm', 'layMid'] as const) { const t = this[k]; if (t) { gl.deleteTexture(t); this[k] = null; } }
@@ -622,7 +622,7 @@ export class Renderer {
     this.layFade = L.fade > 0 ? L.fade : 150;
   }
 
-  /** Покадровая вершинная анимация (MD2/MD3/MDL): перезалить позиции и нормали. */
+  /** Per-frame vertex animation (MD2/MD3/MDL): re-upload positions and normals. */
   updateGeometry(): void {
     const gl = this.gl;
     gl.bindVertexArray(null);
@@ -636,17 +636,17 @@ export class Renderer {
   }
 
   setZUp(v: boolean): void { this.zUp = v; this.buildGrid(); }
-  /** Диапазон высот модели в координатах показа (Y вверх) — для среза сверху. */
+  /** Model height range in display coordinates (Y up), for the cut from above. */
   heightRange(): [number, number] {
     const { min, max } = this.rawBounds;
     return this.zUp ? [min[2]!, max[2]!] : [min[1]!, max[1]!];
   }
   setMeshVisible(i: number, v: boolean): void { const m = this.meshes[i]; if (m) m.visible = v; }
   isMeshVisible(i: number): boolean { return this.meshes[i]?.visible ?? false; }
-  /** Индексы меша на GPU (со скрытыми экземплярами — вырожденные). */
+  /** Mesh indices on the GPU (hidden instances are degenerate). */
   gpuIndices(i: number): Uint16Array | Uint32Array | null { return this.meshes[i]?.idx ?? null; }
 
-  /** Скрыть или показать часть меша (экземпляр объекта): треугольники становятся вырожденными, смещения не меняются. */
+  /** Hide or show part of a mesh (an object instance): triangles become degenerate, offsets do not change. */
   setRangeVisible(i: number, iStart: number, iCount: number, visible: boolean): void {
     const m = this.meshes[i];
     if (!m || iCount <= 0) return;
@@ -655,10 +655,10 @@ export class Renderer {
     else { const v = m.data.indices[iStart]!; m.idx.fill(v, iStart, end); }
     this.uploadIndices(m, iStart, end);
   }
-  /** Перенести изменённые индексы [from, to) в порядок клеток (выгрузка — перед следующим кадром). */
+  /** Move changed indices [from, to) into cell order (uploaded before the next frame). */
   private syncSorted(m: GpuMesh, from: number, to: number, grow: boolean): void {
     const L = m.cells, t0 = Math.floor(from / 3), t1 = Math.ceil(to / 3);
-    if (grow && m.box) { // объект сдвинут: рамки меша и клеток растут
+    if (grow && m.box) { // the object moved: mesh and cell boxes grow
       const b = m.box, P = m.data.pos, I = m.data.indices;
       for (let k = t0 * 3; k < t1 * 3; k++) { const o = I[k]! * 3; for (let a = 0; a < 3; a++) { const x = P[o + a]!; if (x < b[a]!) b[a] = x; if (x > b[3 + a]!) b[3 + a] = x; } }
       if (L) growCells(L, P, I, t0, t1);
@@ -667,7 +667,7 @@ export class Renderer {
     for (let t = t0; t < t1; t++) { const s = L.slot[t]! * 3; L.sorted[s] = m.idx[t * 3]!; L.sorted[s + 1] = m.idx[t * 3 + 1]!; L.sorted[s + 2] = m.idx[t * 3 + 2]!; }
     m.sortDirty = true;
   }
-  /** Перезалить вершины (позиции, нормали) и индексы части меша после изменения данных (поворот экземпляра). */
+  /** Re-upload vertices (positions, normals) and indices of part of a mesh after its data changed (instance rotation). */
   updateRange(i: number, vStart: number, vCount: number, iStart: number, iCount: number, hidden = false): void {
     const gl = this.gl, m = this.meshes[i];
     if (!m) return;
@@ -685,11 +685,11 @@ export class Renderer {
     gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * bpe, m.idx.subarray(from, to));
     gl.bindVertexArray(null);
     this.syncSorted(m, from, to, false);
-    // каркас пересобирается из idx при следующем показе
+    // the wireframe is rebuilt from idx the next time it is shown
     if (m.vaoW) { gl.deleteVertexArray(m.vaoW); m.vaoW = undefined; }
     if (m.bLine) { gl.deleteBuffer(m.bLine); m.bLine = undefined; }
   }
-  /** Подсветить части мешей (выбранный объект); пустой список — снять подсветку. */
+  /** Highlight mesh parts (the selected object); an empty list removes the highlight. */
   setHighlight(list: Array<{ mesh: number; iStart: number; iCount: number }>): void { this.highlight = list; }
 
   private computeBounds(): void {
@@ -710,7 +710,7 @@ export class Renderer {
     gl.bindVertexArray(null);
     this.gridN = g.length / 3;
   }
-  /** Поставить камеру так, чтобы модель целиком попадала в кадр. */
+  /** Place the camera so the whole model fits in the frame. */
   fit(camera: OrbitCamera): void {
     this.computeBounds();
     const b = this.bounds;
@@ -726,7 +726,7 @@ export class Renderer {
     if (m.tex) { gl.deleteTexture(m.tex); m.tex = null; }
     if (img) m.tex = this.upload(img);
   }
-  /** Карта нормалей меша (packing — как упакована нормаль, см. analyzeNormalMap). */
+  /** Mesh normal map (packing: how the normal is packed, see analyzeNormalMap). */
   setNormalMap(i: number, img: DecodedImage | null, packing: NormalPacking = 'rgb'): void {
     const gl = this.gl, m = this.meshes[i];
     if (!m) return;
@@ -734,7 +734,7 @@ export class Renderer {
     m.normPack = packing;
     if (img) m.norm = this.upload(img);
   }
-  /** Сведённая PBR-карта меша (R AO, G шероховатость, B металличность, A блик), см. composeSurface. */
+  /** Combined PBR map of the mesh (R AO, G roughness, B metalness, A specular), see composeSurface. */
   setSurface(i: number, img: DecodedImage | null): void {
     const gl = this.gl, m = this.meshes[i];
     if (!m) return;
@@ -785,7 +785,7 @@ export class Renderer {
     const w = Math.max(1, Math.floor(c.clientWidth * dpr)), h = Math.max(1, Math.floor(c.clientHeight * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const r = this.bounds.radius;
-    // полёт: глаз внутри сцены — ближняя плоскость маленькая, дальняя — по размеру сцены
+    // fly: the eye is inside the scene, so the near plane is small and the far plane follows the scene size
     const near = cam.mode === 'fly' ? Math.max(0.01, Math.min(0.1, r * 0.001)) : Math.max(r * 0.01, cam.dist * 0.01), farP = cam.mode === 'fly' ? r * 4 + 100 : r * 100 + cam.dist * 2;
     const proj = perspective(cam.mode === 'fly' ? 1.0 : 0.8, w / h, near, farP);
     const model = this.zUp ? mulCol(this.flip, ZUP) : this.flip;
@@ -796,7 +796,7 @@ export class Renderer {
     gl.uniformMatrix4fv(this.U.model!, false, model);
     this.lastPVM = mulCol(proj, mv);
     const far = o.drawDistance && o.drawDistance > 0 ? o.drawDistance : Infinity;
-    // отсечение: глаз в координатах модели — последний столбец обратной mv
+    // culling: the eye in model coordinates is the last column of the inverse mv
     const eyeOf = (m: Float32Array) => { const inv = invert(m); return inv ? [inv[12]! / inv[15]!, inv[13]! / inv[15]!, inv[14]! / inv[15]!] : null; };
     const pvm = this.lastPVM, eye = eyeOf(mv);
     const stats = (this.drawStats = { tris: 0, calls: 0, cells: 0 }), ranges: number[] = [];
@@ -883,7 +883,7 @@ export class Renderer {
     const fxWanted = o.screenFx !== false;
     const fxList = this.meshes.filter((m) => m.fx && seenBy(m, pvm, eye));
     const T = fxWanted && fxList.length ? this.targets(w, h) : null;
-    /** Сцена без воды и стекла: сначала непрозрачные, затем слои с прозрачностью по вершинам; fallback — вода цветом поверх. */
+    /** The scene without water and glass: opaque first, then layers with per-vertex opacity; fallback draws water as a color on top. */
     const scene = (mvX: Float32Array, pvmX: Float32Array, eyeX: number[] | null, fallbackFx: boolean) => {
       gl.uniformMatrix4fv(this.U.mv!, false, mvX);
       gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -897,7 +897,7 @@ export class Renderer {
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(false);
       for (const m of over) {
-        // без буферов кадра: вода и стекло — полупрозрачный цвет (постоянная прозрачность вершин)
+        // without frame buffers: water and glass are a translucent color (constant vertex opacity)
         if (m.fx) gl.vertexAttrib4f(7, m.fx.fallback.opacity, 0, 0, 0);
         drawMesh(m, pvmX, eyeX);
         if (m.fx) gl.vertexAttrib4f(7, 1, 0, 0, 0);
@@ -908,7 +908,7 @@ export class Renderer {
     };
     const bg = () => { gl.clearColor(th.background[0], th.background[1], th.background[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
     this.fxStats = { meshes: T ? fxList.length : 0, reflection: false };
-    // ---------- отражение: сцена, отражённая плоскостью ближайшей видимой воды (в половинном разрешении) ----------
+    // ---------- reflection: the scene mirrored by the plane of the nearest visible water (at half resolution) ----------
     let reflPlane: number[] | null = null;
     if (T && eye) {
       let best = Infinity;
@@ -921,7 +921,7 @@ export class Renderer {
     }
     if (T && reflPlane && eye) {
       const [nx, ny, nz, d] = reflPlane as [number, number, number, number];
-      // отражение точки: p − 2(n·p − d)n (по столбцам)
+      // point reflection: p − 2(n·p − d)n (by columns)
       const R = new Float32Array([1 - 2 * nx * nx, -2 * nx * ny, -2 * nx * nz, 0, -2 * ny * nx, 1 - 2 * ny * ny, -2 * ny * nz, 0, -2 * nz * nx, -2 * nz * ny, 1 - 2 * nz * nz, 0, 2 * d * nx, 2 * d * ny, 2 * d * nz, 1]);
       const mvR = mulCol(mv, R), pvmR = mulCol(proj, mvR), eyeR = eyeOf(mvR), side = nx * eye[0]! + ny * eye[1]! + nz * eye[2]! - d >= 0 ? 1 : -1;
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbR);
@@ -937,13 +937,13 @@ export class Renderer {
       this.fxStats.reflection = true;
     }
     gl.uniform1f(this.U.mirror!, this.flipOn ? -1 : 1);
-    // ---------- основная сцена: в промежуточный буфер (MSAA), если на кадре есть вода или стекло ----------
+    // ---------- main scene: into the intermediate buffer (MSAA) if the frame has water or glass ----------
     gl.bindFramebuffer(gl.FRAMEBUFFER, T ? T.fbA : null);
     gl.viewport(0, 0, w, h);
     bg();
     scene(mv, pvm, eye, !T);
     if (T) {
-      // снимок сцены с глубиной — то, что видно сквозь воду и стекло
+      // the scene snapshot with depth: what is seen through water and glass
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fbA);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.fbB);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
@@ -1027,7 +1027,7 @@ export class Renderer {
       gl.drawArrays(gl.LINES, 0, this.skelN);
     }
     if (T) {
-      // готовый кадр: сведение MSAA в текстуру и вывод на холст
+      // finished frame: resolve MSAA into a texture and present it on the canvas
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fbA);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.fbB);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);

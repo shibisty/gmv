@@ -1,8 +1,8 @@
-// LZSS Bohemia Interactive (PBO «Cprs», несжатые форматы PAA, старые ODOL): окно 4096, заполнено пробелами, старт 4078.
+// Bohemia Interactive LZSS (PBO "Cprs", uncompressed PAA formats, old ODOL): 4096-byte window filled with spaces, start 4078.
 
 /**
- * @param signed — контрольная сумма по знаковым байтам (так в PAA).
- * @returns { data, end } — распакованные байты и позиция за контрольной суммой.
+ * @param signed checksum over signed bytes (as in PAA).
+ * @returns { data, end }: the unpacked bytes and the position after the checksum.
  */
 export function lzssDecompress(src: Uint8Array, sp: number, size: number, signed = false): { data: Uint8Array; end: number } {
   const out = new Uint8Array(size), win = new Uint8Array(4096).fill(0x20);

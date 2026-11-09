@@ -1,7 +1,7 @@
-// Двоичный XML Dunia (XmlResourceFile: worlds/<мир>/generated/<мир>.game.xml и др.).
-// u8 0, u8 ?, затем упакованные u32 (u8 < 0xFE или 0xFF + u32): размер таблицы строк, число узлов, число атрибутов;
-// узел: имя, значение (смещения в таблице строк), число атрибутов, число детей; атрибут: 0, имя, значение; дети — подряд.
-// После дерева — таблица строк (UTF-8, через \0); имена и значения — смещения в ней.
+// Dunia binary XML (XmlResourceFile: worlds/<world>/generated/<world>.game.xml and others).
+// u8 0, u8 ?, then packed u32 (u8 < 0xFE or 0xFF + u32): string table size, node count, attribute count;
+// node: name, value (string table offsets), attribute count, child count; attribute: 0, name, value; children follow in sequence.
+// After the tree comes the string table (UTF-8, \0-separated); names and values are offsets into it.
 
 export interface RmlNode { name: string; value: string; attrs: Record<string, string>; children: RmlNode[] }
 
@@ -42,7 +42,7 @@ export function parseRml(u: Uint8Array): RmlNode {
 export const rmlChild = (n: RmlNode | undefined, name: string): RmlNode | undefined => n?.children.find((c) => c.name === name);
 export const rmlAll = (n: RmlNode | undefined, name: string): RmlNode[] => n?.children.filter((c) => c.name === name) ?? [];
 
-/** Элементы XML по порядку (двоичный XML Dunia или текстовый — как в worlds/tmpla): имя, атрибуты, глубина. */
+/** XML elements in order (Dunia binary XML or text, as in worlds/tmpla): name, attributes, depth. */
 export function xmlElements(u: Uint8Array): Array<{ name: string; attrs: Record<string, string>; depth: number }> {
   const out: Array<{ name: string; attrs: Record<string, string>; depth: number }> = [];
   if (u[0] === 0) {

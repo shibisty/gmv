@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/core",
-  "version": "0.1.0",
-  "description": "gmv: ядро — API плагинов, типы модели, реестр, сессия, архивы, текстуры",
+  "version": "0.1.1",
+  "description": "gmv: the core: plugin API, model types, registry, session, archives, textures",
   "keywords": [
     "gmv",
     "3d",
@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0",
-    "@gmvjs/codecs": "^0.1.0"
+    "@gmvjs/codecs": "^0.1.1"
   },
   "publishConfig": {
     "access": "public"

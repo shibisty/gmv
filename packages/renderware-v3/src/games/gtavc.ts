@@ -1,4 +1,4 @@
-// Grand Theft Auto: Vice City — подпуть `@gmvjs/renderware-v3/gtavc`: пресет игры и движок только с ней.
+// Grand Theft Auto: Vice City — subpath `@gmvjs/renderware-v3/gtavc`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { renderwareV3Engine } from '../index';
 

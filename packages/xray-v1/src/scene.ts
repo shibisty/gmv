@@ -1,5 +1,5 @@
-// Сцена уровня X-Ray SDK 0.7 (ЗП): текстовые .level и части rawdata/levels/<уровень>/*.part (формат ini).
-// scene_object.part: объекты [object_N] с reference_name (путь в rawdata/objects без .object), position, rotation, scale.
+// X-Ray SDK 0.7 level scene (CoP): text .level files and rawdata/levels/<level>/*.part parts (ini format).
+// scene_object.part: [object_N] objects with reference_name (a path in rawdata/objects without .object), position, rotation, scale.
 import { boundsOf } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Mesh, Model, VFile } from '@gmvjs/core/types';
@@ -7,7 +7,7 @@ import { objectMeshes, parseObject, type XrObjectMesh } from './object';
 
 export type Ini = Map<string, Map<string, string>>;
 
-/** Разбор ini X-Ray (секции, «ключ = значение», комментарии «;»). */
+/** X-Ray ini parsing (sections, "key = value", ";" comments). */
 export function parseIni(text: string): Ini {
   const out: Ini = new Map();
   let cur: Map<string, string> | null = null;
@@ -26,7 +26,7 @@ export interface SceneObjectRef { name: string; reference: string; position: num
 
 const vec = (s: string | undefined, d: number[]) => (s ? s.split(',').map((x) => +x.trim()) : d);
 
-/** Объекты из scene_object.part. */
+/** Objects from scene_object.part. */
 export function sceneObjects(ini: Ini): SceneObjectRef[] {
   const out: SceneObjectRef[] = [];
   for (const [name, sec] of ini) {
@@ -40,8 +40,8 @@ export function sceneObjects(ini: Ini): SceneObjectRef[] {
 }
 
 /**
- * Матрица поворота объекта сцены (строки-векторы: v' = v·R). Проверено на labx8 (ЗП): вершины 40 из 40 повёрнутых объектов
- * сцены совпали с геометрией скомпилированного уровня точно при R = transpose(setHPB(y, x, z)); другие трактовки углов — нет.
+ * Scene object rotation matrix (row vectors: v' = v·R). Verified on labx8 (CoP): the vertices of 40 out of 40 rotated scene objects
+ * matched the compiled level geometry exactly with R = transpose(setHPB(y, x, z)); other angle interpretations did not.
  */
 export function sceneRotation(rot: number[]): number[] {
   const h = rot[1]!, p = rot[0]!, b = rot[2]!;
@@ -51,7 +51,7 @@ export function sceneRotation(rot: number[]): number[] {
   return [m[0]!, m[3]!, m[6]!, m[1]!, m[4]!, m[7]!, m[2]!, m[5]!, m[8]!];
 }
 
-/** Вершины меша объекта в мир сцены: v·S·R + P (строки-векторы). */
+/** Object mesh vertices into the scene world: v·S·R + P (row vectors). */
 export function placeMesh(m: XrObjectMesh, ref: SceneObjectRef): { pos: Float32Array; nor: Float32Array } {
   const R = sceneRotation(ref.rotation), [sx, sy, sz] = ref.scale as [number, number, number], [px, py, pz] = ref.position as [number, number, number];
   const n = m.pos.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
@@ -60,7 +60,7 @@ export function placeMesh(m: XrObjectMesh, ref: SceneObjectRef): { pos: Float32A
     pos[i * 3] = x * R[0]! + y * R[3]! + z * R[6]! + px;
     pos[i * 3 + 1] = x * R[1]! + y * R[4]! + z * R[7]! + py;
     pos[i * 3 + 2] = x * R[2]! + y * R[5]! + z * R[8]! + pz;
-    // нормаль: при неравномерном масштабе — через обратный масштаб
+    // normal: with non-uniform scale, through the inverse scale
     const a = m.nor[i * 3]! / sx, b = m.nor[i * 3 + 1]! / sy, c = m.nor[i * 3 + 2]! / sz;
     let nx = a * R[0]! + b * R[3]! + c * R[6]!, ny = a * R[1]! + b * R[4]! + c * R[7]!, nz = a * R[2]! + b * R[5]! + c * R[8]!;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
@@ -69,7 +69,7 @@ export function placeMesh(m: XrObjectMesh, ref: SceneObjectRef): { pos: Float32A
   return { pos, nor };
 }
 
-/** Найти файл по пути rawdata/… (в открытых папках/архивах путь может начинаться выше: editors/rawdata, sdk/editors/rawdata). */
+/** Find a file by a rawdata/… path (in open folders/archives the path may start higher: editors/rawdata, sdk/editors/rawdata). */
 async function readRaw(ctx: LoadContext, rel: string): Promise<Uint8Array | null> {
   const want = rel.toLowerCase().replace(/\\/g, '/');
   for (const a of ctx.archives) {
@@ -79,7 +79,7 @@ async function readRaw(ctx: LoadContext, rel: string): Promise<Uint8Array | null
   return null;
 }
 
-/** Уровень SDK: .level + scene_object.part + объекты. Меши объединяются по текстуре и шейдеру. */
+/** SDK level: .level + scene_object.part + objects. Meshes are merged by texture and shader. */
 export async function loadSceneLevel(main: VFile, ctx: LoadContext): Promise<Model> {
   const level = parseIni(new TextDecoder('windows-1251').decode(await main.arrayBuffer()));
   const opts = level.get('level_options'), name = main.name.replace(/\.level$/i, '');

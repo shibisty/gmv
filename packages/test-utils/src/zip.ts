@@ -1,4 +1,4 @@
-// Простейший ZIP для тестов (store или deflate через node:zlib).
+// The simplest ZIP for tests (store or deflate via node:zlib).
 import { deflateRawSync } from 'node:zlib';
 import { Bin } from './bin';
 

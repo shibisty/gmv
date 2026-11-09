@@ -1,6 +1,6 @@
-// EA Huffman (семейство 0x30FB: Refpack-эпоха, NFS Underground…World — блоки «HUFF»). Каноничный код, числа в
-// «getnum»-кодировке, символ-«подсказка» (clue) для повторов и литералов; 0x32FB — дельта, 0x34FB — двойная дельта.
-// Порядок битов — старший первым.
+// EA Huffman (the 0x30FB family: Refpack era, NFS Underground…World, "HUFF" blocks). Canonical code, numbers in
+// "getnum" encoding, a "clue" symbol for repeats and literals; 0x32FB = delta, 0x34FB = double delta.
+// Bit order: most significant first.
 
 export function eaHuff(src: Uint8Array): Uint8Array {
   let pos = 0;
@@ -18,7 +18,7 @@ export function eaHuff(src: Uint8Array): Uint8Array {
   if (type & 0x8000) { if (type & 0x100) bits(32); ulen = bits(32); }
   else { if (type & 0x100) bits(24); ulen = bits(24); }
   const clue = bits(8);
-  // длины кодов: на каждом уровне — число кодов этой длины
+  // code lengths: at each level, the number of codes of that length
   const first: number[] = [], cnt: number[] = [], offs: number[] = [];
   let base = 0, numchars = 0, n = 1;
   for (;;) {
@@ -30,7 +30,7 @@ export function eaHuff(src: Uint8Array): Uint8Array {
     if (done) break;
   }
   const maxBits = n - 1;
-  // символы в порядке кодов: «прыжки» по ещё не занятым байтам
+  // symbols in code order: "jumps" over the bytes not yet taken
   const used = new Uint8Array(256), order: number[] = [];
   let last = -1;
   for (let i = 0; i < numchars; i++) {

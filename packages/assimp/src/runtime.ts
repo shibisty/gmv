@@ -1,6 +1,6 @@
-// Загрузка assimpjs (WASM) и конвертация файлов в 'assjson'.
-// В браузере по умолчанию подключается <script> из baseUrl (assimpjs-all.js / assimpjs.js рядом с .wasm);
-// в Node и в своих сборках можно передать фабрику: configureAssimp({ factory: () => require('assimpjs')() }).
+// Loading assimpjs (WASM) and converting files to 'assjson'.
+// In the browser a <script> is loaded from baseUrl by default (assimpjs-all.js / assimpjs.js next to the .wasm);
+// in Node and in custom builds you can pass a factory: configureAssimp({ factory: () => require('assimpjs')() }).
 import { decodeText } from '@gmvjs/core/binary';
 import type { Model, VFile } from '@gmvjs/core/types';
 import { convertScene, type AssScene } from './convert';
@@ -11,11 +11,11 @@ export interface AssimpJs {
   ConvertFileList(list: InstanceType<AssimpJs['FileList']>, format: string): AssimpResult;
 }
 export interface AssimpOptions {
-  /** Своя фабрика модуля (имеет приоритет). */
+  /** Custom module factory (takes priority). */
   factory?: () => Promise<AssimpJs>;
-  /** Папка со скриптом и .wasm (по умолчанию — lib/ рядом со страницей). */
+  /** Folder with the script and .wasm (default: lib/ next to the page). */
   baseUrl?: string;
-  /** Имена скриптов по порядку попыток. */
+  /** Script names in the order they are tried. */
   scripts?: string[];
 }
 
@@ -51,7 +51,7 @@ export function getAssimp(): Promise<AssimpJs> {
       if (typeof document === 'undefined') throw new Error(ASSIMP_MISSING);
       let ok = false;
       for (const n of options.scripts ?? ['assimpjs-all.js', 'assimpjs.js']) {
-        try { await loadScript(new URL(n, base).href); ok = true; break; } catch { /* пробуем следующий */ }
+        try { await loadScript(new URL(n, base).href); ok = true; break; } catch { /* try the next one */ }
       }
       if (!ok || !g.assimpjs) throw new Error(ASSIMP_MISSING);
     }
@@ -61,7 +61,7 @@ export function getAssimp(): Promise<AssimpJs> {
   return pending;
 }
 
-/** Прочитать файлы через assimp (основной первым) и вернуть сцену assjson. */
+/** Read files with assimp (main file first) and return the assjson scene. */
 export async function readScene(files: readonly VFile[], main: VFile): Promise<AssScene> {
   const ajs = await getAssimp();
   const fl = new ajs.FileList();

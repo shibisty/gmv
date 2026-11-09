@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/eagl4",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "gmv: EAGL 4 (EA, Black Box): Need for Speed World",
   "keywords": [
     "gmv",
@@ -45,7 +45,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.1"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

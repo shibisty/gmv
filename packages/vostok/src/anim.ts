@@ -1,11 +1,11 @@
-// Скелеты и анимации Survarium (Vostok).
-// animations/skeletons/*.skeleton — двоичный конфиг: вложенные таблицы = иерархия костей (поле «mask» — не кость).
-// <модель>.skinned_model/render/bind_pose — u16 число костей, затем [имя с нулём, f32×3 позиция, f32×3 углы Эйлера, f32×3 масштаб]
-//   в пространстве модели; порядок костей = номера костей в вершинах.
-// animations/…/*.b-spline + *.bones_names (конфиг: массив имён костей): u16 число костей, u16, таблица смещений (по 8 байт на канал),
-//   затем каналы подряд — 9 на кость (позиция x,y,z, углы x,y,z, масштаб x,y,z), канал = [u32 n, n × (f32 узел, f32 значение)]:
-//   кубический B-сплайн с узлами (последний узел повторяется ещё 3 раза), значение последней пары — заглушка −1e9. Время — кадры, 30 в секунду.
-// Значения анимации — в пространстве родителя.
+// Survarium (Vostok) skeletons and animations.
+// animations/skeletons/*.skeleton is a binary config: nested tables = the bone hierarchy (the "mask" field is not a bone).
+// <model>.skinned_model/render/bind_pose: u16 bone count, then [null-terminated name, f32×3 position, f32×3 Euler angles, f32×3 scale]
+//   in model space; the bone order = bone numbers in the vertices.
+// animations/…/*.b-spline + *.bones_names (a config: an array of bone names): u16 bone count, u16, an offset table (8 bytes per channel),
+//   then the channels in sequence, 9 per bone (position x,y,z, angles x,y,z, scale x,y,z), channel = [u32 n, n × (f32 knot, f32 value)]:
+//   a cubic B-spline with knots (the last knot repeats 3 more times), the value of the last pair is a −1e9 placeholder. Time is in frames, 30 per second.
+// Animation values are in parent space.
 import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
 import type { SkeletonNode } from '@gmvjs/core/skeleton';
 import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
@@ -13,7 +13,7 @@ import { parseVostokConfig, type CfgTable, type CfgValue } from './model';
 
 export const FPS = 30;
 
-/** Углы Эйлера: R = Rz(−z)·Ry(−y)·Rx(−x) — подобрано по анимациям персонажей (стопы на полу, руки симметричны). */
+/** Euler angles: R = Rz(−z)·Ry(−y)·Rx(−x), fitted on character animations (feet on the floor, hands symmetric). */
 let EULER = (typeof process !== 'undefined' && process.env?.VOSTOK_EULER) || 'zyx-';
 
 const qmul = (a: number[], b: number[]) => [
@@ -23,7 +23,7 @@ const qmul = (a: number[], b: number[]) => [
   a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]! + a[3]! * b[0]!,
 ];
 
-/** Кватернион [w,x,y,z] из углов Эйлера. */
+/** Quaternion [w,x,y,z] from Euler angles. */
 export function eulerQuat(x: number, y: number, z: number): number[] {
   const sign = EULER.endsWith('-') ? -1 : 1, ang = { x: x * sign, y: y * sign, z: z * sign };
   let q = [1, 0, 0, 0];
@@ -72,11 +72,11 @@ const boneMatrix = (b: { pos: number[]; euler: number[] }) => {
   return m;
 };
 
-/** Узлы скелета для NodeSkeleton: локальные матрицы из мировых bind_pose, offset = обратная мировая. */
+/** Skeleton nodes for NodeSkeleton: local matrices from the bind_pose world ones, offset = the inverse world. */
 export function skeletonNodes(bones: VostokBone[], bind: BindBone[]): SkeletonNode[] {
   const byName = new Map(bind.map((b) => [b.name, b]));
   const world = bones.map((b) => { const bb = byName.get(b.name); return bb ? boneMatrix(bb) : null; });
-  // кости без bind_pose (корень object_movement) — мировая = родительская
+  // bones without a bind_pose (the object_movement root): world = the parent's
   for (let i = 0; i < bones.length; i++) if (!world[i]) { const p = bones[i]!.parent; world[i] = p >= 0 ? world[p]! : (() => { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; })(); }
   return bones.map((b, i) => ({
     name: b.name,
@@ -86,14 +86,14 @@ export function skeletonNodes(bones: VostokBone[], bind: BindBone[]): SkeletonNo
   }));
 }
 
-/** Каналы B-сплайна: на каждый канал — узлы и контрольные значения. */
+/** B-spline channels: knots and control values per channel. */
 export interface Spline { knots: number[]; ctrl: number[] }
 
 export function parseBSpline(u: Uint8Array): { bones: number; channels: Spline[] } {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), nb = dv.getUint16(0, true), nch = nb * 9;
-  // данные начинаются после таблицы: первая запись — смещение первого канала (от байта 4)
+  // data begins after the table: the first entry is the offset of the first channel (from byte 4)
   let p = 4 + dv.getUint32(4, true);
-  // в некоторых файлах между таблицей и данными есть заполнение: ищем первую запись с правдоподобным n
+  // some files have padding between the table and the data: look for the first entry with a plausible n
   const ok = (q: number) => q + 4 <= u.length && (() => { const n = dv.getUint32(q, true); return n >= 1 && n < 100000 && q + 4 + n * 8 <= u.length && dv.getFloat32(q + 4 + (n - 1) * 8 + 4, true) === -1e9; })();
   if (!ok(p)) { p = 4 + nch * 8; while (p < u.length && !ok(p)) p += 4; }
   const channels: Spline[] = [];
@@ -109,7 +109,7 @@ export function parseBSpline(u: Uint8Array): { bones: number; channels: Spline[]
   return { bones: nb, channels };
 }
 
-/** Значение кубического B-сплайна (де Бур) в момент t. */
+/** Cubic B-spline value (de Boor) at time t. */
 export function evalSpline(s: Spline, t: number): number {
   const { knots: U, ctrl: P } = s, n = P.length;
   if (n === 1) return P[0]!;
@@ -133,7 +133,7 @@ export function boneNames(u: Uint8Array): string[] {
   return Array.isArray(arr) ? arr.map(String) : [];
 }
 
-/** Анимация в узлы скелета (по именам костей), ключи по кадрам. */
+/** Animation onto skeleton nodes (by bone name), keys per frame. */
 export function buildMotion(name: string, spline: Uint8Array, names: string[], bones: VostokBone[]): NodeMotion {
   const { bones: nb, channels } = parseBSpline(spline);
   if (names.length && names.length !== nb) throw new Error(`.b-spline: ${nb} костей, в bones_names ${names.length}`);

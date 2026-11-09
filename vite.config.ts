@@ -1,4 +1,4 @@
-// Общие настройки Vite для репозитория (vite-node в tools/, vitest): пакеты @gmvjs/* берутся из исходников (условие «gmv-source»).
+// Shared Vite settings for the repository (vite-node in tools/, vitest): @gmvjs/* packages are taken from sources (the "gmv-source" condition).
 import { defaultClientConditions, defaultServerConditions, defineConfig } from 'vite';
 
 export const GMV_SOURCE = 'gmv-source';

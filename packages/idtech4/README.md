@@ -1,18 +1,20 @@
 # @gmvjs/idtech4 — id Tech 4
 
-id Tech 4: Doom 3 и Quake 4 — MD5 (`.md5mesh` со скелетом, анимации `.md5anim` из папки модели), материалы `.mtr`, архивы pk4 (ZIP из ядра).
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+id Tech 4: Doom 3 and Quake 4 — MD5 (`.md5mesh` with a skeleton, `.md5anim` animations from the model folder), `.mtr` materials, pk4 archives (ZIP from the core).
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/idtech4
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { idtech4Engine } from '@gmvjs/idtech4';
 const session = new ViewerSession(createRegistry([idtech4Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,27 +32,31 @@ import doom3 from '@gmvjs/idtech4/doom3';
 const session = new ViewerSession(createRegistry([doom3.engine]), doom3.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/idtech4/doom3` | `doom3` | Doom 3 — MD5 (id Tech 4) | 🟡 бета | — |
-| `@gmvjs/idtech4/quake4` | `quake4` | Quake 4 — MD5 (id Tech 4) | 🟡 бета | — |
+| `@gmvjs/idtech4/doom3` | `doom3` | Doom 3 — MD5 (id Tech 4) | 🟡 beta | — |
+| `@gmvjs/idtech4/quake4` | `quake4` | Quake 4 — MD5 (id Tech 4) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `idtech-md5` | Doom 3 MD5mesh | `.md5mesh` + анимации `.md5anim` | 🟡 бета |
+| `idtech-md5` | Doom 3 MD5mesh | `.md5mesh` + `.md5anim` animations | 🟡 beta |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Карты `.proc`/`.map`
+- `.proc`/`.map` maps
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

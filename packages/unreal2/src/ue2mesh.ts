@@ -1,6 +1,6 @@
-// Меши Unreal Engine 2 из пакетов (Lineage II): StaticMesh (.usx) и SkeletalMesh (.ukx) с анимациями MeshAnimation.
-// Пространство UE — левое, Z вверх, сантиметры: в просмотрщике Y отражается (x, −y, z), ×0.01 — метры. Одно отражение
-// делает исходный порядок вершин треугольников правильным (лицевые — против часовой).
+// Unreal Engine 2 meshes from packages (Lineage II): StaticMesh (.usx) and SkeletalMesh (.ukx) with MeshAnimation animations.
+// UE space is left-handed, Z up, centimetres: the viewer mirrors Y (x, −y, z), ×0.01 = metres. One mirroring
+// makes the original triangle vertex order correct (front faces are counter-clockwise).
 import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
@@ -11,7 +11,7 @@ import { decodeUeTexture, resolveMaterial } from './ue2tex';
 
 const S = 0.01;
 
-/** Массив структур в свойстве-массиве: у каждого элемента свой список свойств до «None». */
+/** An array of structs in an array property: each element has its own property list up to "None". */
 function structArray(pkg: UPackage, p: UProp | undefined): Array<Map<string, UProp>> {
   const v = p?.value as { array?: Uint8Array } | undefined;
   if (!v?.array) return [];
@@ -19,18 +19,18 @@ function structArray(pkg: UPackage, p: UProp | undefined): Array<Map<string, UPr
   for (let i = 0; i < n && r.pos < r.u8.length; i++) out.push(readProps(pkg, r));
   return out;
 }
-/** Массив ссылок на объекты в свойстве-массиве. */
+/** An array of object references in an array property. */
 function objArray(pkg: UPackage, p: UProp | undefined): number[] {
   const v = p?.value as { array?: Uint8Array } | undefined;
   if (!v?.array) return [];
   const r = new UReader(v.array, pkg.ver, pkg.lic);
   return r.arr((x) => x.idx(), 4096);
 }
-/** Ленивый массив: смещение конца (пропускаем) и обычный TArray. */
+/** A lazy array: the end offset (skipped) and a regular TArray. */
 const lazy = <T>(r: UReader, fn: (r: UReader) => T, max?: number): T[] => { r.i32(); return r.arr(fn, max); };
 const skip = (r: UReader, n: number) => { r.need(n); r.pos += n; };
 
-// ---------- материалы ----------
+// ---------- materials ----------
 interface MatInfo { name: string; image?: DecodedImage; alpha: 'none' | 'test' | 'blend'; twoSided: boolean; error?: string }
 const texCache = new WeakMap<UPackage, Map<number, Promise<DecodedImage>>>();
 
@@ -79,18 +79,18 @@ export async function loadUe2StaticMesh(main: VFile): Promise<Model> {
 }
 
 /**
- * Части StaticMesh в нашем пространстве (метры, отражённая Y), по секциям с материалами.
- * skins — замены материалов секций (свойство Skins актора; ссылки в пакете skinPkg).
+ * StaticMesh parts in our space (metres, mirrored Y), by section with materials.
+ * skins: section material overrides (the actor's Skins property; references in the skinPkg package).
  */
 export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number[] = [], skinPkg: UPackage = pkg): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
   const r = await pkg.reader(exp);
   const props = readProps(pkg, r);
   skip(r, 25 + 16); // BoundingBox, BoundingSphere
   const sections = r.arr((x) => { x.i32(); return { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; }, 4096);
-  skip(r, 25); // BoundingBox ещё раз
+  skip(r, 25); // BoundingBox again
   const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
-  r.arr((x) => x.bytes(4)); r.i32(); // цвета
-  r.arr((x) => x.bytes(4)); r.i32(); // альфа
+  r.arr((x) => x.bytes(4)); r.i32(); // colors
+  r.arr((x) => x.bytes(4)); r.i32(); // alpha
   const uvs = r.arr((x) => { const d = x.arr((y) => [y.f32(), y.f32()]); x.i32(); x.i32(); return d; }, 16);
   const idx = r.arr((x) => x.u16()); r.i32();
   const mats = structArray(pkg, props.get('Materials'));
@@ -122,7 +122,7 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
 // ---------- SkeletalMesh ----------
 interface Bone { name: string; q: number[]; t: number[]; parent: number }
 
-/** Повороты UE (кватернион x, y, z, w; у некорневых костей — сопряжённый) в наше пространство с отражённой Y: [w, x, y, z]. */
+/** UE rotations (quaternion x, y, z, w; conjugated for non-root bones) into our space with mirrored Y: [w, x, y, z]. */
 const boneQuat = (x: number, y: number, z: number, w: number, root: boolean): number[] => (root ? [w, -x, y, -z] : [w, x, -y, z]);
 
 export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
@@ -161,7 +161,7 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
   const tris = lazy(r, (x) => { const w = [x.u16(), x.u16(), x.u16()]; const m = x.u8v(); x.u8v(); x.u32(); return { w, m }; });
   const infl = lazy(r, (x) => ({ wt: x.f32(), p: x.u16(), b: x.u16() }));
 
-  // геометрия: базовый меш; если пуст — LOD 0 (жёсткие секции и/или мягкие грани)
+  // geometry: the base mesh; if empty, LOD 0 (rigid sections and/or smooth faces)
   let geo: { points: number[][]; wedges: Array<{ v: number; u: number; w: number }>; infl: Array<{ wt: number; p: number; b: number }>; faces: Array<{ w: number[]; m: number }> };
   if (points.length && wedges.length && tris.length) geo = { points, wedges, infl, faces: tris };
   else {
@@ -169,7 +169,7 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
     if (!l || !l.points.length) throw new Error(`${exp.name}: в SkeletalMesh нет геометрии`);
     const faces: Array<{ w: number[]; m: number }> = [];
     if (!l.wedges.length && (l.stream.length || l.softIdx.length)) {
-      // только поток вершин рендера (позиция, нормаль, UV) или точки и индексы секций: без влияний — привязка к корню
+      // only the render vertex stream (position, normal, UV) or section points and indices: without influences, bound to the root
       const src = l.stream.length ? l.stream : l.points.map((p) => [p[0]!, p[1]!, p[2]!, 0, 0, 0, 0, 0]);
       const pts = src.map((v) => [v[0]!, v[1]!, v[2]!]), wd = src.map((v, i) => ({ v: i, u: v[6]!, w: v[7]! }));
       for (const s of l.soft) for (let i = 0; i < s.numFaces; i++) faces.push({ w: [0, 1, 2].map((k) => l.softIdx[s.firstFace * 3 + i * 3 + k] ?? 0), m: s.mat });
@@ -182,21 +182,21 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
     }
   }
 
-  // кости: локальные в нашем пространстве, мировые bind
+  // bones: local in our space, world bind
   const bones: Bone[] = bonesRaw.map((b, i) => ({ name: b.name, q: boneQuat(b.q[0]!, b.q[1]!, b.q[2]!, b.q[3]!, i === 0), t: [b.t[0]! * S, -b.t[1]! * S, b.t[2]! * S], parent: i === 0 ? -1 : b.parent }));
   const local = bones.map((b) => { const m = new Float64Array(16); compose(b.t, b.q, [1, 1, 1], m); return m; });
   const world: Float64Array[] = [];
   bones.forEach((b, i) => { world[i] = b.parent >= 0 && b.parent < i ? mulCol(world[b.parent]!, local[i]!) : local[i]!; });
-  // размещение меша (родитель корня): поворот RotOrigin · масштаб MeshScale · сдвиг −MeshOrigin
+  // mesh placement (the root's parent): rotation RotOrigin · scale MeshScale · offset −MeshOrigin
   const place = placement(meshScale, meshOrigin, rot);
   const nodes: SkeletonNode[] = [{ name: 'Mesh', parent: -1, local: place, offset: null, helper: true }];
   bones.forEach((b, i) => nodes.push({ name: b.name, parent: (b.parent >= 0 ? b.parent : -1) + 1, local: local[i]!, offset: affineInv(world[i]!) }));
 
-  // влияния по точкам (до 4 самых весомых)
+  // influences per point (up to the 4 heaviest)
   const byPoint: Array<Array<[number, number]>> = geo.points.map(() => []);
   for (const f of geo.infl) if (f.p < byPoint.length && f.b < bones.length && f.wt > 1e-6) byPoint[f.p]!.push([f.b + 1, f.wt]);
   for (const l of byPoint) { l.sort((a, b) => b[1] - a[1]); if (l.length > 4) { l.length = 4; } const s = l.reduce((a, x) => a + x[1], 0) || 1; for (const x of l) x[1] /= s; }
-  // нормали по точкам (по граням, в нашем пространстве)
+  // normals per point (from faces, in our space)
   const PP = geo.points.map((p) => [p[0]! * S, -p[1]! * S, p[2]! * S]);
   const PN = geo.points.map(() => [0, 0, 0]);
   for (const f of geo.faces) {
@@ -207,7 +207,7 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
     const n = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!];
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) PN[v]![k]! += n[k]!;
   }
-  // меши по материалам
+  // meshes by material
   const groups = new Map<number, number[]>();
   for (const f of geo.faces) { let g = groups.get(f.m); if (!g) groups.set(f.m, (g = [])); g.push(...f.w); }
   const meshes: Mesh[] = [], missing: string[] = [];
@@ -215,15 +215,15 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
     const lm = lodMats[m], texRef = lm ? textures[lm.tex] ?? 0 : textures[m] ?? 0;
     let mat = await material(pkg, texRef);
     if (!mat.image) {
-      // текстуры персонажей назначает игра: «имя_mNN_хвост» → «имя_tSS_mNN_хвост» или «имя_tSS_хвост» (SS — номер секции)
+      // the game assigns character textures: "name_mNN_tail" → "name_tSS_mNN_tail" or "name_tSS_tail" (SS = section number)
       const mm = /^(.*?)_(m\d\d)((?:_[a-z]+)?)$/i.exec(exp.name), ss = String(m).padStart(2, '0');
       const cands: Array<string | RegExp> = mm ? [`${mm[1]}_t${ss}_${mm[2]}${mm[3]}`, `${mm[1]}_t${ss}${mm[3]}`, `${mm[1]}_t${ss}`] : [];
-      // часть доспеха «раса_m003_l» → «раса_m003_tNN_l» (первый вариант); предмет на земле «drop_раса_m001_t17_l_m00» → «раса_m001_t17_l»
+      // an armor piece "race_m003_l" → "race_m003_tNN_l" (the first variant); an item on the ground "drop_race_m001_t17_l_m00" → "race_m001_t17_l"
       const part = /^(.+_m\d{3})_([a-z]{1,2})$/i.exec(exp.name), drop = /^drop_(.+_m\d{3}_t\d\d_[a-z]{1,2})_m\d\d$/i.exec(exp.name);
       if (drop) cands.unshift(drop[1]!);
       if (part) cands.push(new RegExp(`^${part[1]!.toLowerCase()}_t\\d\\d_${part[2]!.toLowerCase()}$`));
-      // варианты монстров: «ogre_mage_m00» → «ogre_t00», «wolf_bi_m00» → «wolf_t00», «virud_lizardman_shaman_a_m00» → «virud_lizardman_t00»;
-      // у части текстур в пакете только исходники «…_tSS_ori»
+      // monster variants: "ogre_mage_m00" → "ogre_t00", "wolf_bi_m00" → "wolf_t00", "virud_lizardman_shaman_a_m00" → "virud_lizardman_t00";
+      // some textures in the package exist only as "…_tSS_ori" sources
       if (mm) {
         const words = mm[1]!.split('_');
         for (let k = words.length; k >= 1; k--) {
@@ -257,20 +257,20 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
   const skeleton = new NodeSkeleton(nodes);
   skeleton.pose(null, 0, false);
 
-  // анимации: ссылка меша и наборы MeshAnimation этого пакета с теми же костями
+  // animations: the mesh's reference and this package's MeshAnimation sets with the same bones
   const motions: NodeMotion[] = [];
   const boneIdx = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
   const sets: Array<{ pkg: UPackage; exp: UExport }> = [];
   const own = animRef ? await resolveObj(pkg, animRef) : null;
   if (own && own.exp.className === 'MeshAnimation') sets.push(own);
   else
-    // ссылки нет — наборы пакета с теми же костями (по началу объекта: список костей)
+    // no reference: the package's sets with the same bones (by the object start: the bone list)
     for (const e of pkg.exports) {
       if (e.className !== 'MeshAnimation') continue;
       try {
         const names = await animBones(pkg, e);
         if (names.filter((n) => boneIdx.has(n.toLowerCase())).length >= Math.max(3, names.length * 0.8) && names.length <= bones.length + 4) sets.push({ pkg, exp: e });
-      } catch { /* не набор костей */ }
+      } catch { /* not a bone set */ }
     }
   const animInfo: string[] = [];
   for (const s of sets) {
@@ -287,13 +287,13 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
   ];
   if (missing.length) info.push(`Материалы без текстуры: ${[...new Set(missing)].join("; ")}`);
   void props;
-  return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info }; // персонажи UE смотрят вдоль +X
+  return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info }; // UE characters face along +X
 }
 
 interface Lod { points: number[][]; wedges: Array<{ v: number; u: number; w: number }>; infl: Array<{ wt: number; p: number; b: number }>; faces: Array<{ w: number[] }>; soft: Sec[]; rigid: Sec[]; rigidIdx: number[]; softIdx: number[]; stream: number[][] }
 interface Sec { mat: number; firstFace: number; numFaces: number }
 
-/** FStaticLODModel (общая схема UE2; особые поля Lineage — только у поздних хроник). */
+/** FStaticLODModel (the common UE2 scheme; Lineage-specific fields exist only in late chronicles). */
 function readLod(r: UReader): Lod {
   r.arr((x) => x.u32());
   r.arr((x) => x.bytes(16));
@@ -312,12 +312,12 @@ function readLod(r: UReader): Lod {
   return { points, wedges, infl, faces, soft, rigid, rigidIdx, softIdx, stream };
 }
 
-/** Матрица размещения меша в нашем пространстве: R(RotOrigin) · diag(MeshScale) · T(−MeshOrigin), с отражением Y. */
+/** Mesh placement matrix in our space: R(RotOrigin) · diag(MeshScale) · T(−MeshOrigin), with Y mirrored. */
 function placement(scale: number[], origin: number[], rot: number[]): Float64Array {
   const a = (v: number) => (v * Math.PI) / 32768, P = a(rot[0]!), Y = a(rot[1]!), R = a(rot[2]!);
   const CP = Math.cos(P), SP = Math.sin(P), CY = Math.cos(Y), SY = Math.sin(Y), CR = Math.cos(R), SR = Math.sin(R);
   const ax = [[CP * CY, CP * SY, SP], [SR * SP * CY - CR * SY, SR * SP * SY + CR * CY, -SR * CP], [-(CR * SP * CY + SR * SY), CY * SR - CR * SP * SY, CR * CP]];
-  // в UE: M = [ax0 ax1 ax2] (столбцы) · diag(s); в нашем: S·M·S (S — отражение Y)
+  // in UE: M = [ax0 ax1 ax2] (columns) · diag(s); in ours: S·M·S (S mirrors Y)
   const m = new Float64Array(16), sg = [1, -1, 1];
   for (let c = 0; c < 3; c++) for (let rr = 0; rr < 3; rr++) m[c * 4 + rr] = sg[rr]! * ax[c]![rr]! * scale[c]! * sg[c]!;
   m[15] = 1;
@@ -338,7 +338,7 @@ function affineInv(M: ArrayLike<number>): Float64Array {
 }
 
 // ---------- MeshAnimation ----------
-/** Имена костей набора: свойства, версия, RefBones — в начале объекта. */
+/** Bone names of a set: properties, version, RefBones at the start of the object. */
 async function animBones(pkg: UPackage, exp: UExport): Promise<string[]> {
   for (let n = 8192; ; n *= 4) {
     try {
@@ -391,7 +391,7 @@ function toMotion(seq: Seq, animBones: string[], boneIdx: Map<string, number>, b
       const p = t.pos.length ? t.pos[Math.min(i, t.pos.length - 1)]! : null;
       pos.push([times[i]!, p ? [p[0]! * S, -p[1]! * S, p[2]! * S] : bones[bi]!.t]);
     }
-    // зацикливание: последний ключ переходит в первый к концу последовательности
+    // looping: the last key blends into the first by the end of the sequence
     if (n > 1 && times[n - 1]! < frames) { rot.push([frames, rot[0]![1]]); pos.push([frames, pos[0]![1]]); }
     chan.set(bi + 1, { pos, rot, scl: null });
   });

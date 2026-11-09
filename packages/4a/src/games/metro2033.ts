@@ -1,4 +1,4 @@
-// Metro 2033 (2010) — подпуть `@gmvjs/4a/metro2033`: пресет игры и движок только с ней.
+// Metro 2033 (2010) — subpath `@gmvjs/4a/metro2033`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { fourAEngine } from '../index';
 

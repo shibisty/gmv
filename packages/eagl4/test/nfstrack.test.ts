@@ -1,5 +1,5 @@
-// NFS World: трасса (секции STREAML5RA_*.BUN — объекты с float-вершинами, группы расстановки 0x80034100, «развёрнутые»
-// экземпляры DEINST), список текстур объекта, колёса машины по аркам кузова.
+// NFS World: track (STREAML5RA_*.BUN sections: objects with float vertices, 0x80034100 placement groups, "unrolled"
+// DEINST instances), the object texture list, car wheels from body arches.
 import { describe, expect, it } from 'vitest';
 import { parseObject, placeWheels, plateQuad } from '../src/nfsgeom';
 import { decodeBbTexture, stpTexture } from '../src/blackbox';
@@ -8,7 +8,7 @@ import type { Mesh } from '@gmvjs/core/types';
 import { B, block, cat, chunk, nfsTpk } from '@gmvjs/test-utils/blackbox';
 import { composeSkin, isFlat, parseVinyl } from '../src/nfscustom';
 
-/** Объект трассы: заголовок (хеш @16, имя @0xA0), список текстур, треугольник с float-вершинами шага 36. */
+/** Track object: header (hash @16, name @0xA0), texture list, a triangle with float vertices of stride 36. */
 function trackObject(hash: number, name: string, texList: number[], pts: number[][], deinst?: { mats: number[][]; ranges: number[][] }): Uint8Array {
   const hdr = new B().pad(16).u32(hash).pad(0xa0 - 20).str(name).u8(0);
   while (hdr.b.length % 4) hdr.u8(0);
@@ -30,7 +30,7 @@ function trackObject(hash: number, name: string, texList: number[], pts: number[
   return chunk(0x80134010, cat(chunk(0x134011, hdr.u), chunk(0x134012, tl.u), chunk(0x80134100, cat(...parts))));
 }
 
-/** Группа расстановки: SceneryInfo (имя, хеши 3 LOD) и экземпляры (габариты, позиция, поворот по строкам, номер info). */
+/** Placement group: SceneryInfo (name, hashes of 3 LODs) and instances (bounds, position, rotation by rows, info number). */
 function scenery(infos: Array<{ name: string; solid: number }>, insts: Array<{ info: number; pos: number[]; rot: number[] }>): Uint8Array {
   const ib = new B();
   for (const i of infos) { ib.str(i.name).pad(24 - i.name.length).u32(i.solid).u32(i.solid).u32(i.solid).pad(20).f32(1).pad(12); }
@@ -45,7 +45,7 @@ function scenery(infos: Array<{ name: string; solid: number }>, insts: Array<{ i
 }
 
 const TRI = [[0, 0, 0], [1, 0, 0], [0, 2, 0]];
-const ROT90 = [0, 1, 0, -1, 0, 0, 0, 0, 1]; // локальная X → мировая Y
+const ROT90 = [0, 1, 0, -1, 0, 0, 0, 0, 1]; // local X → world Y
 
 function section(): Uint8Array {
   const list = chunk(0x80134000, cat(
@@ -77,7 +77,7 @@ describe('NFS World: трасса', () => {
     expect(s.key).toBe(0xdeadbeef);
     expect(Array.from(s.pos)).toEqual([0, 0, 0, 1, 0, 0, 0, 2, 0]);
     expect(Array.from(s.nor.subarray(0, 3))).toEqual([0, 0, 1]);
-    // слот 1 (@41) — карта нормалей, цвет вершины @28 — запечённый свет
+    // slot 1 (@41) is the normal map, vertex color @28 is baked light
     expect(s.normal).toBe(0x7e2);
     expect(Array.from(s.shade!.subarray(0, 4))).toEqual([0x80, 0x80, 0x80, 0xff]);
   });
@@ -91,7 +91,7 @@ describe('NFS World: трасса', () => {
     const m = await loadNfsTrack(main, { files: [], archives: [], sibling: async () => null, readPath: async () => null });
     const byTex = new Map(m.meshes.map((x) => [x.name, x]));
     expect(Array.from(byTex.get('0x000007e1')!.pos)).toEqual([100, 200, 5, 101, 200, 5, 100, 202, 5]);
-    // (1,0,0) → строка 0 (0,1,0) + перенос (10,20,3); (0,2,0) → 2·строка 1 (−1,0,0)
+    // (1,0,0) → row 0 (0,1,0) + translation (10,20,3); (0,2,0) → 2·row 1 (−1,0,0)
     expect(Array.from(byTex.get('0x000007e3')!.pos)).toEqual([10, 20, 3, 10, 21, 3, 8, 20, 3]);
     expect(Array.from(byTex.get('0x000007e4')!.pos)).toEqual([50, 60, 1, 51, 60, 1, 50, 62, 1]);
     expect(m.meshes).toHaveLength(3);
@@ -114,9 +114,9 @@ describe('NFS World: колёса по аркам', () => {
     expect(w.rear).toBeCloseTo(-1.3, 1);
     expect(w.half).toBeCloseTo(0.8, 5);
     const placed = meshes.filter((m) => m.name.startsWith('колесо'));
-    expect(placed).toHaveLength(6); // 4 шины (задней нет — берётся передняя) и 2 передних диска
+    expect(placed).toHaveLength(6); // 4 tires (no rear one, the front one is used) and 2 front discs
     const fl = placed.find((m) => m.name.startsWith('колесо переднее левое') && /TIRE/.test(m.name))!;
-    // наружная сторона шины — у y = 0: слева разворот на 180°, она оказывается на half + width/2; высота — верх арки − радиус − 0.01
+    // the tire's outer side is at y = 0: on the left it is turned 180° and ends up at half + width/2; height = arch top − radius − 0.01
     expect(fl.pos[1]).toBeCloseTo(0.9, 5);
     expect(fl.pos[2]).toBeCloseTo(-0.3 + 0.6 - 0.3 - 0.01, 2);
   });
@@ -133,7 +133,7 @@ describe('NFS World: номер и внешние записи TPK', () => {
     expect(Array.from(decodeBbTexture(t).rgba!.subarray(0, 4))).toEqual([255, 0, 0, 255]);
   });
   it('номер 30×15 см в плоскости маркера: строка 1 — ширина, строка 0 — высота, сдвиг по нормали', () => {
-    // маркер REAR_LICENSE_PLATE: нормаль назад (−X), высота — Z, ширина — Y; центр (−2, 0, 0.5)
+    // REAR_LICENSE_PLATE marker: normal backward (−X), height along Z, width along Y; centre (−2, 0, 0.5)
     const m = Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, -2, 0, 0.5, 1]);
     const q = plateQuad(m, { width: 2, height: 1, rgba: new Uint8Array(8) }, 'номер');
     expect(Array.from(q.pos.subarray(0, 3)).map((v) => +v.toFixed(3))).toEqual([-2.003, 0.15, 0.575]);
@@ -143,11 +143,11 @@ describe('NFS World: номер и внешние записи TPK', () => {
 });
 
 describe('NFS World: окраска и винилы', () => {
-  /** .vyl: заголовок 0x3ce01 (1 слой), слой 0x3ce02 (цвет @64, хеш маски @204, порог @208) и TPK с маской L8 4×4. */
+  /** .vyl: header 0x3ce01 (1 layer), layer 0x3ce02 (color @64, mask hash @204, threshold @208) and a TPK with a 4×4 L8 mask. */
   function vyl(mask: number[]): Uint8Array {
     const head = new B().u32(0).u32(0).u32(1).u32(0).u32(0x2c7617).f32(1).pad(20);
     const layer = new B().pad(64).u32(0xff0000ff).pad(204 - 68).u32(0x51).u32(0x80).pad(8);
-    // TPK первым: смещения сжатых записей помощник считает от начала файла
+    // TPK first: the helper computes compressed record offsets from the start of the file
     return cat(nfsTpk(0x51, 'SDM_TEST_0', 4, 4, 'L8\0\0', Uint8Array.from(mask)), chunk(0x8003ce00, cat(chunk(0x3ce01, head.u), chunk(0x3ce02, layer.u))));
   }
   it('.vyl: слои — маска поля расстояний и цвет ARGB', () => {
@@ -158,11 +158,11 @@ describe('NFS World: окраска и винилы', () => {
     expect(v.layers[0]!.threshold).toBe(0x80);
   });
   it('кожа: цвет окраски, винил на капоте — внутри фигуры (ниже порога) цвет слоя', () => {
-    const v = parseVinyl(vyl(new Array(16).fill(0)))!; // вся маска «внутри»
+    const v = parseVinyl(vyl(new Array(16).fill(0)))!; // the whole mask is "inside"
     const img = composeSkin(64, [1, 0, 0], v, 'hood');
     const px = (u: number, w: number) => Array.from(img.rgba!.subarray(((w * 64 + u) | 0) * 4, ((w * 64 + u) | 0) * 4 + 3));
-    expect(px(2, 2)).toEqual([255, 0, 0]); // вне места винила — окраска
-    expect(px(32, 14)).toEqual([0, 0, 255]); // середина капота — слой винила
+    expect(px(2, 2)).toEqual([255, 0, 0]); // outside the vinyl area: paint
+    expect(px(32, 14)).toEqual([0, 0, 255]); // middle of the hood: the vinyl layer
     expect(isFlat(composeSkin(16, [0.5, 0.5, 0.5], null))).toBe(true);
   });
 });

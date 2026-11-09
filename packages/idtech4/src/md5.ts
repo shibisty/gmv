@@ -1,4 +1,4 @@
-// id Tech 4: Doom 3 / Quake 4 MD5 — скелет (.md5mesh) и анимации (.md5anim).
+// id Tech 4: Doom 3 / Quake 4 MD5 — skeleton (.md5mesh) and animations (.md5anim).
 import { cstr, decodeText } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';

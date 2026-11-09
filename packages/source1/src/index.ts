@@ -1,4 +1,4 @@
-// Source 1 (Valve) и Troika Source (VTMB): MDL, карты BSP, архивы VPK, текстуры VTF, материалы VMT. GoldSrc и Source 2 — пакеты @gmvjs/goldsrc и @gmvjs/source2.
+// Source 1 (Valve) and Troika Source (VTMB): MDL, BSP maps, VPK archives, VTF textures, VMT materials. GoldSrc and Source 2 are the @gmvjs/goldsrc and @gmvjs/source2 packages.
 import { baseName, hasMagic, normPath, u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { decodeVTF } from './vtf';
@@ -8,7 +8,7 @@ import type { Mesh } from '@gmvjs/core/types';
 import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
 import { EN } from './i18n';
 
-/** Файл текстуры по пути без расширения: .vtf или .tth+.ttz (VTMB, склеиваются в VTF). */
+/** Texture file by path without extension: .vtf or .tth+.ttz (VTMB, joined into a VTF). */
 function textureFile(stem: string, lib: TextureLibrary): TextureSource | null {
   const t = lib.findEntry(stem + '.vtf');
   if (t) return t[0].fileOf(t[1]);
@@ -18,7 +18,7 @@ function textureFile(stem: string, lib: TextureLibrary): TextureSource | null {
   return { name: baseName(stem) + '.vtf', path: stem + '.vtf', arrayBuffer: async () => (await import('./tth')).tthToVtf(await h[0].read(h[1]), z ? await z[0].read(z[1]) : null) };
 }
 
-/** Текст итогового .vmt (patch -> include) по списку путей; null — не найден. */
+/** Text of the resulting .vmt (patch -> include) from a list of paths; null if not found. */
 async function vmtText(paths: readonly string[], lib: TextureLibrary): Promise<string | null> {
   for (let p of paths) {
     if (/\.vtf$/.test(p)) continue;
@@ -33,10 +33,10 @@ async function vmtText(paths: readonly string[], lib: TextureLibrary): Promise<s
   return null;
 }
 
-/** Текстура по списку путей .vmt: patch -> include, $basetexture -> .vtf или .tth+.ttz (VTMB). */
+/** Texture from a list of .vmt paths: patch -> include, $basetexture -> .vtf or .tth+.ttz (VTMB). */
 async function resolveVmt(paths: readonly string[], lib: TextureLibrary): Promise<TextureSource | null> {
   for (const p of paths) {
-    if (/\.vtf$/.test(p)) { const t = textureFile(p.replace(/\.vtf$/, ''), lib); if (t) return t; continue; } // уже текстура (материал карты из pakfile)
+    if (/\.vtf$/.test(p)) { const t = textureFile(p.replace(/\.vtf$/, ''), lib); if (t) return t; continue; } // already a texture (a map material from the pakfile)
     const text = await vmtText([p], lib), base = text ? vmtInfo(text).base : '';
     if (!base) continue;
     const t = textureFile('materials/' + matStem(base), lib);
@@ -45,7 +45,7 @@ async function resolveVmt(paths: readonly string[], lib: TextureLibrary): Promis
   return null;
 }
 
-/** Карта нормалей материала: $bumpmap (у воды и Refract — $normalmap; у воды $bumpmap — анимированный du/dv). */
+/** Material normal map: $bumpmap (for water and Refract, $normalmap; water's $bumpmap is an animated du/dv). */
 async function resolveVmtMaps(paths: readonly string[], lib: TextureLibrary): Promise<EngineMaps | null> {
   const text = await vmtText(paths, lib);
   if (!text) return null;
@@ -90,7 +90,7 @@ export const source1Engine = defineEngine({
       async open(file, siblings) {
         const { openVpk, vpkPart } = await import('./vpk');
         const me = vpkPart(file.name);
-        if (me && me[1] !== 'dir') return null; // части подключаются через *_dir.vpk
+        if (me && me[1] !== 'dir') return null; // parts are attached via *_dir.vpk
         const parts = new Map<number, typeof file>();
         if (me) for (const x of siblings) { const q = vpkPart(x.name); if (q && q[0] === me[0] && q[1] !== 'dir') parts.set(parseInt(q[1], 10), x); }
         return openVpk(file, parts);
@@ -101,7 +101,7 @@ export const source1Engine = defineEngine({
       sniff: (h, name) => (u32le(h, 0) !== 0x55aa1234 && /^pack\d{3}\.vpk$/i.test(name) ? 1 : 0),
       openFromFolder: (h, name) => u32le(h, 0) !== 0x55aa1234 && /^pack\d{3}\.vpk$/i.test(name),
       async open(file) {
-        if (file.size <= 9) return null; // пустые pack100/pack102
+        if (file.size <= 9) return null; // empty pack100/pack102
         return (await import('./vpkTroika')).openTroikaVpk(file);
       },
     },

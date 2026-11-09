@@ -1,4 +1,4 @@
-// Материал HPL2 (.mat, XML): текстура в элементе <Diffuse File="..."> (формат не подтверждён — разбор «по возможности»).
+// HPL2 material (.mat, XML): the texture is in the <Diffuse File="..."> element (format not confirmed, best-effort parsing).
 export function matDiffuse(xml: string): string {
   const m = /<\s*Diffuse\b[^>]*?\bFile\s*=\s*"([^"]*)"/i.exec(xml);
   return m ? m[1]! : '';

@@ -1,4 +1,4 @@
-// Need for Speed: World (Black Box) — машины и город — подпуть `@gmvjs/eagl4/nfsw`: пресет игры и движок только с ней.
+// Need for Speed: World (Black Box) — cars and the city — subpath `@gmvjs/eagl4/nfsw`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { eagl4Engine } from '../index';
 

@@ -1,4 +1,4 @@
-// Doom 3 — MD5 (id Tech 4) — подпуть `@gmvjs/idtech4/doom3`: пресет игры и движок только с ней.
+// Doom 3 — MD5 (id Tech 4) — subpath `@gmvjs/idtech4/doom3`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { idtech4Engine } from '../index';
 

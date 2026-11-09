@@ -1,4 +1,4 @@
-// F.E.A.R. Online (2014) — подпуть `@gmvjs/lithtech/fear-online`: пресет игры и движок только с ней.
+// F.E.A.R. Online (2014) — subpath `@gmvjs/lithtech/fear-online`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { lithtechEngine } from '../index';
 

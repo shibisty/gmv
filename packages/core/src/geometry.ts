@@ -1,7 +1,7 @@
-// Общая геометрия: нормали, границы, индексы.
+// Common geometry: normals, bounds, indices.
 import type { Bounds, Mesh, SkeletonRuntime } from './types';
 
-/** Сглаженные нормали по треугольникам (взвешены площадью). */
+/** Smoothed normals from triangles (area-weighted). */
 export function computeNormals(pos: ArrayLike<number>, idx: ArrayLike<number>): Float32Array {
   const nor = new Float32Array(pos.length);
   accumulateNormals(pos, idx, nor);
@@ -26,7 +26,7 @@ export function normalize3(a: Float32Array): void {
   }
 }
 
-/** Индексный буфер минимальной ширины. */
+/** Index buffer of the smallest sufficient width. */
 export function makeIndices(vertexCount: number, list: ArrayLike<number>): Uint16Array | Uint32Array {
   return vertexCount > 65535 ? Uint32Array.from(list) : Uint16Array.from(list);
 }
@@ -35,7 +35,7 @@ export function emptyBounds(): Bounds {
   return { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
 }
 
-/** Границы по сырым позициям вершин. */
+/** Bounds from raw vertex positions. */
 export function boundsOf(meshes: ReadonlyArray<{ pos: ArrayLike<number> }>): Bounds {
   const b = emptyBounds();
   for (const m of meshes) extendBounds(b, m.pos);
@@ -50,7 +50,7 @@ export function extendBounds(b: Bounds, pos: ArrayLike<number>): void {
   }
 }
 
-/** Границы модели в bind-позе: к вершинам применяются skin-матрицы скелета. */
+/** Model bounds in the bind pose: skeleton skin matrices are applied to the vertices. */
 export function skinnedBounds(sk: SkeletonRuntime, meshes: readonly Mesh[]): Bounds {
   sk.pose(null, 0, false);
   const { min, max } = emptyBounds();
@@ -73,7 +73,7 @@ export function skinnedBounds(sk: SkeletonRuntime, meshes: readonly Mesh[]): Bou
   return { min, max };
 }
 
-/** Треугольники из полосы (strip) с чередованием обхода и пропуском вырожденных. */
+/** Triangles from a strip, alternating winding and skipping degenerate ones. */
 export function stripToTris(idx: ArrayLike<number>): number[] {
   const o: number[] = [];
   for (let k = 2; k < idx.length; k++) {

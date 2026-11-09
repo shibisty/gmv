@@ -1,8 +1,8 @@
-// Текстуры и материалы LithTech Jupiter EX (F.E.A.R. Online).
-// .tex — «TEXR», u32 1, u32 флаги, затем обычный DDS.
-// .mat — «LTMI», u32 версия (4), u32 размер блока данных, u16 число текстур, u16 число параметров, 2×u32, u16 длина + путь шейдера (.fxo),
-// блок данных (числа и пути текстур с нулём), u32, затем описания параметров подряд:
-// [u16 длина, имя, u32 смещение в блоке данных, u16 тип, u16 номер]. Текстуры — параметры с именами tDiffuseMap, tNormalMap, tSpecularMap…
+// LithTech Jupiter EX textures and materials (F.E.A.R. Online).
+// .tex = "TEXR", u32 1, u32 flags, then a regular DDS.
+// .mat = "LTMI", u32 version (4), u32 data block size, u16 texture count, u16 parameter count, 2×u32, u16 length + shader path (.fxo),
+// a data block (numbers and null-terminated texture paths), u32, then parameter descriptions in sequence:
+// [u16 length, name, u32 offset in the data block, u16 type, u16 number]. Textures are parameters named tDiffuseMap, tNormalMap, tSpecularMap…
 import { decodeDDS } from '@gmvjs/core/images/dds';
 import type { DecodedImage } from '@gmvjs/core/types';
 
@@ -15,9 +15,9 @@ export function decodeTex(buf: ArrayBuffer): DecodedImage {
 
 export interface LtMaterial {
   shader: string;
-  /** Имя параметра (tDiffuseMap…) -> путь текстуры. */
+  /** Parameter name (tDiffuseMap…) -> texture path. */
   textures: Record<string, string>;
-  /** Числовые параметры (float). */
+  /** Numeric parameters (float). */
   values: Record<string, number>;
 }
 

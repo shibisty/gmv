@@ -1,4 +1,4 @@
-// PBO (Arma, DayZ, OFP): заголовок из записей «имя\0 + 5×u32», запись-расширение «Vers» со свойствами (prefix=…), данные подряд.
+// PBO (Arma, DayZ, OFP): a header of "name\0 + 5×u32" records, a "Vers" extension record with properties (prefix=…), data in sequence.
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
@@ -10,7 +10,7 @@ const VERS = 0x56657273, CPRS = 0x43707273;
 
 export interface PboHeader { props: Record<string, string>; entries: Array<{ name: string; mime: number; orig: number; size: number }>; dataStart: number }
 
-/** Разбор заголовка; null — заголовок не уместился в буфер (нужно прочитать больше). */
+/** Header parsing; null means the header did not fit into the buffer (more must be read). */
 export function parsePboHeader(u8: Uint8Array): PboHeader | null {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), props: Record<string, string> = {}, entries: PboHeader['entries'] = [];
   let p = 0;
@@ -55,7 +55,7 @@ export async function openPbo(file: BlobFile): Promise<Archive> {
     entries.push({ path: normPath(`${prefix}/${e.name}`), off, size: e.size, orig: e.orig || e.size, packed: e.mime === CPRS && e.orig > 0 && e.orig !== e.size });
     off += e.size;
   }
-  // классы из config.bin — виртуальные файлы «config/<вид>/<класс>.armacfg» (оружие с обвесом, солдат с экипировкой…)
+  // classes from config.bin as virtual files "config/<kind>/<class>.armacfg" (a weapon with attachments, a soldier with gear…)
   const cfgEntry = entries.find((e) => e.path === `${prefix}/config.bin` || e.path === 'config.bin');
   if (cfgEntry) {
     try {
@@ -66,7 +66,7 @@ export async function openPbo(file: BlobFile): Promise<Archive> {
       if (isRap(u8))
         for (const c of listClasses(parseRap(u8)))
           entries.push({ path: normPath(`${prefix}/config/${FOLDER[c.kind]}/${c.cls}.armacfg`), off: 0, size: 0, orig: 0, packed: false, virtual: JSON.stringify({ cfg: c.cfg, cls: c.cls, kind: c.kind }), title: c.title });
-    } catch { /* повреждённый конфиг — просто без классов */ }
+    } catch { /* damaged config: just no classes */ }
   }
   return createArchive<PboEntry>({
     name: file.name, kind: 'pbo', version: 1, entries,

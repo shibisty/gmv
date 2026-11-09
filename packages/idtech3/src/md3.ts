@@ -1,4 +1,4 @@
-// id Tech 3: Quake III MD3 — покадровая анимация вершин (общий код кадров — @gmvjs/idtech2/frames).
+// id Tech 3: Quake III MD3 — per-frame vertex animation (shared frame code is @gmvjs/idtech2/frames).
 import { cstr, decodeText } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';

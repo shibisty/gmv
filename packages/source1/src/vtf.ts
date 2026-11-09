@@ -1,4 +1,4 @@
-// VTF (Source): старшее разрешение, первый кадр; форматы DXT1/3/5, BGRA/RGBA/BGR/RGB 8888/888, 565, I8, IA88, A8.
+// VTF (Source): the highest resolution, the first frame; formats DXT1/3/5, BGRA/RGBA/BGR/RGB 8888/888, 565, I8, IA88, A8.
 import { decodeDXT } from '@gmvjs/core/images/dds';
 import type { DecodedImage } from '@gmvjs/core/types';
 

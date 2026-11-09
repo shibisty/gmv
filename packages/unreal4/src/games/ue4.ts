@@ -1,4 +1,4 @@
-// Unreal Engine 4 (PUBG, ARK, Borderlands 3…) — экспорт PSK/PSA (FModel/UModel) — подпуть `@gmvjs/unreal4/ue4`: пресет игры и движок только с ней.
+// Unreal Engine 4 (PUBG, ARK, Borderlands 3…) — PSK/PSA export (FModel/UModel) — subpath `@gmvjs/unreal4/ue4`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { unreal4Engine } from '../index';
 

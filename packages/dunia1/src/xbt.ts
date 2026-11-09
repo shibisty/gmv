@@ -1,5 +1,5 @@
-// Текстуры Dunia (Far Cry 2) .xbt: «TBX\0», u32 версия 0x0b, u32 смещение DDS (размер заголовка), u32 2, 12 байт,
-// путь «…_mip0.xbt» (если старший уровень лежит отдельным файлом) — и обычный DDS (DXT1/DXT5, мипы).
+// Dunia (Far Cry 2) .xbt textures: "TBX\0", u32 version 0x0b, u32 DDS offset (header size), u32 2, 12 bytes,
+// the path "…_mip0.xbt" (if the top level lives in a separate file), then a regular DDS (DXT1/DXT5, mips).
 import { decodeDDS } from '@gmvjs/core/images/dds';
 import type { DecodedImage } from '@gmvjs/core/types';
 

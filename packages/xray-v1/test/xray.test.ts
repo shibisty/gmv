@@ -17,7 +17,7 @@ import { lzhufCompress } from '@gmvjs/test-utils/xray';
 const chunk = (b: Bin, id: number, body: Bin | Uint8Array) => { const u = body instanceof Bin ? body.toU8() : body; b.u32(id).u32(u.length).bytes(u); };
 const vfile = (buf: ArrayBuffer, name: string): VFile => ({ name, arrayBuffer: async () => buf });
 
-/** Точка p в мире после скининга вершины, привязанной к кости b. */
+/** Point p in the world after skinning a vertex bound to bone b. */
 const skinPoint = (s: XraySkeleton, b: number, p: number[]) => { const M = s.skinV[b]!; return [0, 1, 2].map((c) => p[0]! * M[c]! + p[1]! * M[4 + c]! + p[2]! * M[8 + c]! + M[12 + c]!); };
 
 describe('X-Ray: уровни (ЧН/ЗП)', () => {
@@ -25,11 +25,11 @@ describe('X-Ray: уровни (ЧН/ЗП)', () => {
     const geom = new Bin();
     chunk(geom, 1, new Bin().u16(14).u16(0));
     const vb = new Bin().u32(1);
-    // позиция float3 и UV SHORT4 (как у деревьев и MU-моделей)
+    // float3 position and SHORT4 UV (as for trees and MU models)
     vb.u16(0).u16(0).u8(2).u8(0).u8(0).u8(0).u16(0).u16(12).u8(7).u8(0).u8(5).u8(0).u16(0xff).u16(0).u8(17).u8(0).u8(0).u8(0).u32(4);
     for (const [x, z] of [[0, 0], [1, 0], [0, 1], [1, 1]]) vb.f32s(x!, 0, z!).i16(x! * 2048).i16(z! * 2048).i16(100).i16(0);
     chunk(geom, 9, vb);
-    // 3 треугольника в буфере: два — грубый уровень, первое окно (смещение 3, 2 треугольника) — подробный
+    // 3 triangles in the buffer: two are the coarse level, the first window (offset 3, 2 triangles) is the detailed one
     chunk(geom, 10, new Bin().u32(1).u32(9).u16(0).u16(1).u16(2).u16(0).u16(2).u16(1).u16(1).u16(3).u16(2));
     chunk(geom, 11, new Bin().u32(1).u32(0).u32(0).u32(0).u32(0).u32(2).u32(3).u16(2).u16(4).u32(0).u16(1).u16(3));
     const lvl = new Bin();
@@ -45,11 +45,11 @@ describe('X-Ray: уровни (ЧН/ЗП)', () => {
     const m = levelModel(lvl.toU8(), geom.toU8(), 'test');
     expect(m.meshes[0]!.indices.length).toBe(6);
     expect(Array.from(m.meshes[0]!.uv.slice(0, 4))).toEqual([0, 0, 1, 0]); // SHORT4: UV × 2048
-    expect(m.meshes[0]!.pos[0]).toBe(10); // TREEDEF2: перенос по X
+    expect(m.meshes[0]!.pos[0]).toBe(10); // TREEDEF2: translation along X
   });
 });
 
-/** .dm: квадрат 1×1 на земле. */
+/** .dm: a 1×1 square on the ground. */
 const makeDm = (tex: string) => {
   const b = new Bin().cstr('details\\blend').cstr(tex).u32(0).f32(1).f32(1).u32(4).u32(6);
   for (const [x, z, u, v] of [[-0.5, -0.5, 0, 1], [0.5, -0.5, 1, 1], [0.5, 0.5, 1, 0], [-0.5, 0.5, 0, 0]]) b.f32s(x!, 0.5, z!, u!, v!);
@@ -67,20 +67,20 @@ describe('X-Ray: трава (.dm, level.details, level.cform)', () => {
     expect(m.vertexCount).toBe(4);
   });
 
-  // карта 2×1 ячейки (offs 1, 0): ячейка 0 — x ∈ [−2, 0], плотность максимальная; ячейка 1 — пустая
+  // a map of 2×1 cells (offs 1, 0): cell 0 is x ∈ [−2, 0] with maximum density; cell 1 is empty
   const makeMap = () => {
     const f = new Bin(), objs = new Bin();
     chunk(objs, 0, makeDm('detail\\grass'));
     chunk(f, 1, objs);
     const slots = new Bin();
-    // y_base: (−1 + 200) / 0.2 = 995, y_height 30 (3 м), id0 = 0, остальные пустые
+    // y_base: (−1 + 200) / 0.2 = 995, y_height 30 (3 m), id0 = 0, the rest empty
     slots.u32(995 | (30 << 12) | (0 << 20) | (63 << 26)).u32(63 | (63 << 6)).u16(0xffff).u16(0).u16(0).u16(0);
     slots.u32(0xfff00000).u32(0xfff).u16(0).u16(0).u16(0).u16(0);
     chunk(f, 2, slots);
     chunk(f, 0, new Bin().u32(3).u32(1).u32(1).u32(0).u32(2).u32(1));
     return f.toU8();
   };
-  // земля: плоскость y = 0.5 на x ∈ [−10, 10], z ∈ [−10, 10]
+  // ground: the plane y = 0.5 over x ∈ [−10, 10], z ∈ [−10, 10]
   const makeCForm = () => {
     const c = new Bin().u32(4).u32(4).u32(2).f32s(-10, 0, -10, 10, 1, 10);
     c.f32s(-10, 0.5, -10, 10, 0.5, -10, 10, 0.5, 10, -10, 0.5, 10);
@@ -98,9 +98,9 @@ describe('X-Ray: трава (.dm, level.details, level.cform)', () => {
     expect(m.texture).toBe('detail\\grass');
     let minX = Infinity, maxX = -Infinity, minY = Infinity;
     for (let i = 0; i < m.vertexCount; i++) { minX = Math.min(minX, m.pos[i * 3]!); maxX = Math.max(maxX, m.pos[i * 3]!); minY = Math.min(minY, m.pos[i * 3 + 1]!); }
-    expect(minX).toBeGreaterThan(-3.5); // ячейка −2..0 плюс размер модели
+    expect(minX).toBeGreaterThan(-3.5); // cell −2..0 plus the model size
     expect(maxX).toBeLessThan(1.5);
-    expect(minY).toBeGreaterThanOrEqual(0.5 + 0.25 - 1e-4); // низ модели (0.5 × масштаб ≥ 0.5) над землёй
+    expect(minY).toBeGreaterThanOrEqual(0.5 + 0.25 - 1e-4); // the model bottom (0.5 × scale ≥ 0.5) is above the ground
   });
 
   it('прореживание по бюджету треугольников', () => {
@@ -147,12 +147,12 @@ describe('X-Ray: скелет и анимации', () => {
     const idle: XrayMotion = { ...legs, name: 'norm_turn_left_0' };
     expect(autoLayers(torso, [torso, idle, legs]).map((x) => x.name)).toEqual(['norm_walk_fwd_0']);
     s.pose({ ...torso, layers: [legs] }, 0, true);
-    expect(s.worldV[1]![13]).toBeCloseTo(2, 5); // таз — из анимации ног
+    expect(s.worldV[1]![13]).toBeCloseTo(2, 5); // the pelvis comes from the legs animation
     s.pose(torso, 0, true);
-    expect(s.worldV[1]![13]).toBeCloseTo(1, 5); // без слоя — bind
+    expect(s.worldV[1]![13]).toBeCloseTo(1, 5); // without a layer: bind
   });
 
-  // анимация SDK: кость «spine» поворачивается вокруг Z (канал B) с 0 до 90° за 10 кадров, позиция постоянна
+  // SDK animation: bone "spine" rotates about Z (channel B) from 0 to 90° over 10 frames, the position is constant
   const env = (keys: Array<[number, number]>, shape = 3): Envelope => ({ behavior: [1, 1], keys: keys.map(([time, value]) => ({ value, time, shape, tension: 0, continuity: 0, bias: 0, param: [0, 0, 0, 0] })) });
   const writeEnv = (b: Bin, e: Envelope) => { b.u8(e.behavior[0]).u8(e.behavior[1]).u16(e.keys.length); for (const k of e.keys) { b.f32(k.value).f32(k.time).u8(k.shape); if (k.shape !== 4) for (let i = 0; i < 7; i++) b.u16(32768); } };
   const writeSMotion = (b: Bin) => {
@@ -183,7 +183,7 @@ describe('X-Ray: скелет и анимации', () => {
     expect([m.frames, m.tracks.length, !!m.tracks[1]]).toEqual([10, 2, true]);
     s.pose(m, 0, false);
     expect(skinPoint(s, 1, [1.5, 0, 0]).map((v) => +v.toFixed(3))).toEqual([1.5, 0, 0]);
-    s.pose(m, 9 / 30, false); // кадр 9 → 81°
+    s.pose(m, 9 / 30, false); // frame 9 → 81°
     const a = (Math.PI / 2) * 0.9, p = skinPoint(s, 1, [1.5, 0, 0]);
     expect(p[0]).toBeCloseTo(0.5 + Math.cos(a), 2);
     expect(p[1]).toBeCloseTo(Math.sin(a), 2);
@@ -201,7 +201,7 @@ describe('X-Ray: скелет и анимации', () => {
 });
 
 describe('X-Ray OGF: сжатые чанки и ссылки на .omf', () => {
-  /** Перечитать OGF, сжав чанк id (LZHUF) или дописав чанк. */
+  /** Re-read an OGF with chunk id compressed (LZHUF) or an extra chunk appended. */
   const rebuild = (buf: ArrayBuffer, f: (id: number, body: Uint8Array, out: Bin) => void) => {
     const u = new Uint8Array(buf), dv = new DataView(buf), out = new Bin();
     for (let p = 0; p + 8 <= u.length;) { const id = dv.getUint32(p, true), n = dv.getUint32(p + 4, true); f(id, u.subarray(p + 8, p + 8 + n), out); p += 8 + n; }
@@ -217,7 +217,7 @@ describe('X-Ray OGF: сжатые чанки и ссылки на .omf', () => {
     const buf = rebuild(makeOgf(true), (id, body, out) => { if (id !== 14) chunk(out, id, body); });
     const withRefs = new Bin().bytes(new Uint8Array(buf));
     chunk(withRefs, 24, new Bin().u32(1).cstr('actors\\test_anim'));
-    // .omf: S_MOTIONS с той же анимацией, что во встроенной модели
+    // .omf: S_MOTIONS with the same animation as the embedded model
     const src = parseOGF(makeOgf(true));
     expect(src.motions).toHaveLength(1);
     const omf = new Bin(), motions = new Bin();

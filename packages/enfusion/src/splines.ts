@@ -1,9 +1,9 @@
-// Сплайновые сущности мира Enfusion: дороги (RoadEntity — сама по себе или ребёнок RoadGeneratorEntity, у которого
-// ширина и материал — в префабе генератора), реки (SplineShapeEntity + ребёнок RiverEntity, ширина по точкам —
-// RiverPointData), озёра (PolylineShapeEntity + LakeGeneratorEntity, плоская вода на уровне берега) и провода ЛЭП
-// (PowerlineEntity: Cables { Cable { StartPoint EndPoint } } — с провисом).
-// Точки сплайна — относительно сущности; касательные — SplinePointData { InTangent OutTangent } (Эрмит), без них —
-// Катмулл — Ром. Разобрано по файлам игры.
+// Enfusion world spline entities: roads (RoadEntity on its own or as a child of RoadGeneratorEntity, whose
+// width and material live in the generator prefab), rivers (SplineShapeEntity + a RiverEntity child, width per point from
+// RiverPointData), lakes (PolylineShapeEntity + LakeGeneratorEntity, flat water at the shore level) and power line cables
+// (PowerlineEntity: Cables { Cable { StartPoint EndPoint } }, with sag).
+// Spline points are entity-relative; tangents come from SplinePointData { InTangent OutTangent } (Hermite), without them
+// Catmull–Rom. Worked out from game files.
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { DecodedImage, Mesh } from '@gmvjs/core/types';
 import { enfTextures, loadEmat } from './emat';
@@ -14,11 +14,11 @@ export interface EbinObj { cls: string; props: Map<string, EbinVal> }
 export type EbinVal = Uint8Array | EbinObj | EbinObj[];
 export interface EbinEntity {
   cls: string; name: string; ref: number; props: Map<string, EbinVal>; parent: number;
-  /** Мировая матрица (столбцы): родитель × coords/angles/scale. */
+  /** World matrix (columns): parent × coords/angles/scale. */
   world: Float64Array;
 }
 export interface EbinInstance { ref: number; coords: [number, number, number] | null; angles: [number, number, number] | null; scale: number; world: Float64Array; entity: number }
-export interface Ebin { strings: string[]; guids: bigint[]; entities: EbinEntity[]; instances: EbinInstance[]; /** разбор остановлен на неизвестной конструкции */ error?: string }
+export interface Ebin { strings: string[]; guids: bigint[]; entities: EbinEntity[]; instances: EbinInstance[]; /** parsing stopped at an unknown construct */ error?: string }
 
 
 export const ebVec = (v: EbinVal | undefined): [number, number, number] | null => {
@@ -43,7 +43,7 @@ const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
 
 export interface SplinePoint { p: V3; tin?: V3; tout?: V3; width?: number }
 
-/** Точки сплайна в мировых координатах (касательные и ширина — если заданы в точке). */
+/** Spline points in world coordinates (tangents and width, if set at the point). */
 export function splinePoints(list: EbinObj[], world: Float64Array): SplinePoint[] {
   return list.map((o) => {
     const p = ebVec(o.props.get('Position')) ?? [0, 0, 0], pt: SplinePoint = { p: xf(world, p) };
@@ -57,7 +57,7 @@ export function splinePoints(list: EbinObj[], world: Float64Array): SplinePoint[
   });
 }
 
-/** Отсчёты сплайна примерно через step метров (Эрмит по касательным точек, иначе Катмулл — Ром). */
+/** Spline samples roughly every `step` metres (Hermite by point tangents, otherwise Catmull–Rom). */
 export function sampleSpline(pts: SplinePoint[], closed: boolean, step = 2): Array<{ p: V3; w?: number }> {
   const n = pts.length, out: Array<{ p: V3; w?: number }> = [];
   if (n < 2) return pts.map((x) => ({ p: x.p, w: x.width }));
@@ -79,11 +79,11 @@ export function sampleSpline(pts: SplinePoint[], closed: boolean, step = 2): Arr
   return out;
 }
 
-/** Накопитель геометрии по материалам. */
+/** Geometry accumulator by material. */
 class Batch {
   pos: number[] = []; uv: number[] = []; idx: number[] = [];
   constructor(public name: string, public material: string, public color: number[]) {}
-  /** Лента вдоль отсчётов шириной w (по горизонтали), приподнятая на lift; обе стороны. */
+  /** A ribbon along the samples of width w (horizontal), raised by lift; both sides. */
   ribbon(s: Array<{ p: V3; w?: number }>, width: number, lift: number, vScale: number): void {
     if (s.length < 2) return;
     const base = this.pos.length / 3;
@@ -103,7 +103,7 @@ class Batch {
       this.idx.push(a, c, b, b, c, d, a, b, c, b, d, c);
     }
   }
-  /** Провод с провисом: крестовина из двух узких лент. */
+  /** A sagging cable: a cross of two narrow ribbons. */
   cable(a: V3, b: V3, thick: number): void {
     const L = len(sub(b, a)), sag = 0.02 * L + 0.2, n = Math.max(2, Math.min(16, Math.ceil(L / 4)));
     const pts: V3[] = [];
@@ -115,7 +115,7 @@ class Batch {
       for (let k = 0; k < n; k++) { const q = base + k * 2; this.idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3, q, q + 1, q + 2, q + 1, q + 3, q + 2); }
     }
   }
-  /** Плоский многоугольник (уши) на высоте y. */
+  /** Flat polygon (ear clipping) at height y. */
   polygon(pts: V3[], y: number): void {
     const base = this.pos.length / 3, P = pts.map((p) => [p[0], p[2]] as [number, number]);
     for (const p of pts) { this.pos.push(p[0], y, p[2]); this.uv.push(p[0] / 8, p[2] / 8); }
@@ -129,7 +129,7 @@ class Batch {
   }
 }
 
-/** Триангуляция простого многоугольника отсечением ушей (берега озёр — до нескольких сотен точек). */
+/** Triangulating a simple polygon by ear clipping (lake shores have up to several hundred points). */
 export function earcut(P: Array<[number, number]>): Array<[number, number, number]> {
   const n = P.length, out: Array<[number, number, number]> = [];
   if (n < 3) return out;
@@ -147,7 +147,7 @@ export function earcut(P: Array<[number, number]>): Array<[number, number, numbe
       if (V.some((v) => v !== ia && v !== ib && v !== ic && inside(P[v]!, a, b, c))) continue;
       out.push([ia, ib, ic]); V.splice(i, 1); cut = true; break;
     }
-    if (!cut) break; // самопересечение — остаток веером
+    if (!cut) break; // self-intersection: the rest as a fan
   }
   for (let i = 1; i + 1 < V.length; i++) out.push([V[0]!, V[i]!, V[i + 1]!]);
   return out;
@@ -155,15 +155,15 @@ export function earcut(P: Array<[number, number]>): Array<[number, number, numbe
 
 export interface SplineStats { roads: number; rivers: number; lakes: number; cables: number }
 
-/** Меши дорог, рек, озёр и проводов мира. pathOf — GUID-ссылка (номер в таблице) → путь ресурса. */
+/** World road, river, lake and cable meshes. pathOf: a GUID reference (table index) → resource path. */
 export async function splineMeshes(eb: Ebin, pathOf: (ref: number) => string | undefined, ctx: LoadContext, heightAt?: (x: number, z: number) => number | null): Promise<{ meshes: Mesh[]; stats: SplineStats }> {
-  // отсчёты не ниже показанного ландшафта (он грубее настоящего — иначе дорога местами уходит под землю)
+  // samples no lower than the shown terrain (it is coarser than the real one; otherwise the road sinks underground in places)
   const drape = (s: Array<{ p: V3; w?: number }>) => { if (heightAt) for (const x of s) { const h = heightAt(x.p[0], x.p[2]); if (h !== null && h > x.p[1]) x.p = [x.p[0], h, x.p[2]]; } return s; };
   const batches = new Map<string, Batch>(), stats: SplineStats = { roads: 0, rivers: 0, lakes: 0, cables: 0 };
   const images = new Map<string, Promise<{ image?: DecodedImage; alphaTest?: boolean } | null>>();
   const batch = (key: string, name: string, material: string, color: number[]) => { let b = batches.get(key); if (!b) batches.set(key, b = new Batch(name, material, color)); return b; };
   const refOf = (e: EbinEntity | EbinObj, k: string) => { const r = ebU(e.props.get(k)); return r === null ? undefined : pathOf(r); };
-  // настройки дороги из префаба генератора: первая RoadEntity в блоке детей
+  // road settings from the generator prefab: the first RoadEntity in the children block
   const genRoad = new Map<string, Promise<EnfNode | null>>();
   const prefabRoad = (path: string) => {
     let p = genRoad.get(path);
@@ -209,7 +209,7 @@ export async function splineMeshes(eb: Ebin, pathOf: (ref: number) => string | u
       }
     }
   }
-  // текстуры дорог (как у объектов мира: до 256 px)
+  // road textures (as for world objects: up to 256 px)
   const meshes: Mesh[] = [];
   const prev = { ...enfTextures };
   enfTextures.limit = 256; enfTextures.lite = true;

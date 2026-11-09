@@ -1,4 +1,4 @@
-// Grand Theft Auto: San Andreas — подпуть `@gmvjs/renderware-v3/gtasa`: пресет игры и движок только с ней.
+// Grand Theft Auto: San Andreas — subpath `@gmvjs/renderware-v3/gtasa`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { renderwareV3Engine } from '../index';
 

@@ -1,4 +1,4 @@
-// Английские тексты движка lithtech (русские — в самих плагинах).
+// English texts of the lithtech engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

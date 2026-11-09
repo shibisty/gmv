@@ -1,5 +1,5 @@
-// Enfusion (Arma Reforger): архив PAK (дерево FILE, zlib), XOB9 (HEAD, цепочка LZ4 в LODS, секция со смещением UV и
-// нормалью 11:11:10), EDDS (COPY/LZ4 мипы, берётся наибольший), материал .emat с наследованием.
+// Enfusion (Arma Reforger): PAK archive (FILE tree, zlib), XOB9 (HEAD, an LZ4 chain in LODS, a section with a UV offset and
+// 11:11:10 normal), EDDS (COPY/LZ4 mips, the largest is taken), an .emat material with inheritance.
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { decodeEdds } from '../src/edds';
@@ -19,58 +19,58 @@ class W {
   get u() { return Uint8Array.from(this.b); }
 }
 const chunk = (tag: string, body: Uint8Array) => new W().str(tag).be32(body.length).bytes(body).u;
-/** LZ4-блок только из литералов (токен + длина) — валидный поток. */
+/** An LZ4 block of literals only (token + length): a valid stream. */
 const lz4Literal = (data: Uint8Array) => {
   const w = new W(), n = data.length;
   if (n < 15) w.u8(n << 4); else { w.u8(0xf0); let r = n - 15; while (r >= 255) { w.u8(255); r -= 255; } w.u8(r); }
   return w.bytes(data).u;
 };
-/** Цепочка Enfusion: один блок {u24 размер, флаг 0x80}. */
+/** Enfusion chain: one block {u24 size, flag 0x80}. */
 const chain = (data: Uint8Array) => { const b = lz4Literal(data); return new W().u8(b.length).u8(b.length >> 8).u8(b.length >> 16).u8(0x80).bytes(b).u; };
 
 function pak(files: Array<[string, Uint8Array, boolean?]>): Uint8Array {
   const data = new W(), recs: Array<{ name: string; off: number; cs: number; us: number; z: boolean }> = [];
   const base = 12 + 8 + 28 + 8;
   for (const [name, u, z] of files) { const s = z ? deflateSync(u) : u; recs.push({ name, off: base + data.b.length, cs: s.length, us: u.length, z: !!z }); data.bytes(s); }
-  // дерево: корень → папка «Assets» → файлы
+  // tree: root → "Assets" folder → files
   const t = new W().u8(0).u8(0).u32(1).u8(0).u8(6).str('Assets').u32(recs.length);
   for (const r of recs) t.u8(1).u8(r.name.length).str(r.name).u32(r.off).u32(r.cs).u32(r.us).u32(0).u16(0).u8(r.z ? 1 : 0).u8(r.z ? 6 : 0).u32(0);
   const body = new W().str('PAC1').bytes(chunk('HEAD', new Uint8Array(28))).bytes(chunk('DATA', data.u)).bytes(chunk('FILE', t.u)).u;
   return new W().str('FORM').be32(body.length).bytes(body).u;
 }
 
-/** XOB9: один материал, один LOD, секция-треугольник с одним набором UV. */
+/** XOB9: one material, one LOD, a triangle section with one UV set. */
 function xob(matPath: string): Uint8Array {
   const strings = ['Mat', matPath], strBytes = new TextEncoder().encode(strings.join('\0') + '\0');
   const sec = new W();
-  for (const i of [0, 1, 2, 0, 1, 2]) sec.u16(i); // индексы и «касательные» индексы
+  for (const i of [0, 1, 2, 0, 1, 2]) sec.u16(i); // indices and "tangent" indices
   for (const p of [[0, 0, 0], [1, 0, 0], [0, 2, 0]]) for (const c of p) sec.f32(c);
-  for (let i = 0; i < 3; i++) sec.u32((1023 << 21) | (1023 << 10) | 1023); // нормаль (0, 0, 1)… после нормировки
+  for (let i = 0; i < 3; i++) sec.u32((1023 << 21) | (1023 << 10) | 1023); // normal (0, 0, 1)… after normalization
   for (const [a, b] of [[-32767, -32767], [32767, -32767], [-32767, 32767]]) sec.u16(a).u16(b);
-  for (let i = 0; i < 3; i++) sec.u32(i).u32(0).u32(0); // касательные вершины
+  for (let i = 0; i < 3; i++) sec.u32(i).u32(0).u32(0); // tangent vertices
   const lodData = sec.u, packed = chain(lodData);
   const head = new W().u32(0);
   for (let i = 0; i < 10; i++) head.f32(0);
   head.u16(1).u16(0).u8(1).u8(0).u16(0).u32(0).u32(strBytes.length).bytes(strBytes);
-  head.u16(0).u16(1); // материал: имя, путь
+  head.u16(0).u16(1); // material: name, path
   const headLen = () => head.b.length + 32 + 64 + 20;
   const lodsOff = 12 + 8 + headLen() + 8; // FORM, HEAD, LODS
   head.str('LZO4').u32(1).u32(0).f32(0.5).u32(0).u32(lodsOff).u32(packed.length).u32(lodData.length);
-  head.u32(0); for (let i = 0; i < 10; i++) head.f32(0); // секция: формат, габариты, вектор
+  head.u32(0); for (let i = 0; i < 10; i++) head.f32(0); // section: format, bounds, vector
   head.u16(1).u16(3).u16(3).u16(0).u16(0).u16(0xffff).u16(0).u8(1).u8(0).u16(0).u16(0);
   head.f32(0).f32(2).f32(0).f32(1).f32(1); // UV: u 0..2, v 0..1
   const body = new W().str('XOB9').bytes(chunk('HEAD', head.u)).bytes(chunk('LODS', packed)).u;
   return new W().str('FORM').be32(body.length).bytes(body).u;
 }
 
-/** EDDS: RGBA8 (DXGI 28) 2×2, мипы 1×1 (COPY) и 2×2 (LZ4). */
+/** EDDS: RGBA8 (DXGI 28) 2×2, mips 1×1 (COPY) and 2×2 (LZ4). */
 function edds(): Uint8Array {
   const h = new W().u32(0x20534444).u32(124).u32(0).u32(2).u32(2).u32(0).u32(0).u32(2);
   while (h.b.length < 76) h.u8(0);
   h.u32(32).u32(4).u32(0x30315844); while (h.b.length < 128) h.u8(0);
   h.u32(28).u32(3).u32(0).u32(1).u32(0);
   const big = Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]), lz = chain(big);
-  const lzPayload = new W().u32(big.length).bytes(lz.subarray(0, 3)).u8(1).bytes(lz.subarray(4)).u; // флаг последнего у EDDS — ненулевой байт
+  const lzPayload = new W().u32(big.length).bytes(lz.subarray(0, 3)).u8(1).bytes(lz.subarray(4)).u; // in EDDS the last flag is any non-zero byte
   h.str('COPY').u32(4).str('LZ4 ').u32(lzPayload.length);
   return h.bytes([9, 9, 9, 255]).bytes(lzPayload).u;
 }
@@ -114,7 +114,7 @@ describe('Enfusion (Arma Reforger)', () => {
     expect(Array.from(g.uv)).toEqual([0, 0, 2, 0, 0, 1]);
     expect(Array.from(g.indices)).toEqual([0, 1, 2]);
     expect(g.image?.width).toBe(2);
-    expect(g.image?.rgba?.[3]).toBe(255); // альфа BCR — шероховатость, не прозрачность
+    expect(g.image?.rgba?.[3]).toBe(255); // BCR alpha is roughness, not transparency
     expect(m.flipZ).toBe(true);
   });
 });
@@ -134,7 +134,7 @@ describe('Enfusion: префабы, анимации, миры', () => {
   it('слот: Offset + Angles (Y·X·Z), кости XOB от родителя к ребёнку', async () => {
     const { slotMat, boneWorld } = await import('../src/prefab');
     const m = slotMat([1, 2, 3], [0, 90, 0]);
-    // поворот 90° вокруг Y переводит X в −Z
+    // a 90° rotation about Y turns X into −Z
     expect([m[0], m[2], m[12], m[13], m[14]].map((v) => Math.round(v! * 1000) / 1000 + 0)).toEqual([0, -1, 1, 2, 3]);
     const h = { strings: [], materials: [], lods: [], bones: [
       { name: 'root', t: [0, 1, 0], q: [0, 0, 0, 1], next: 0xffff, child: 1 },
@@ -148,8 +148,8 @@ describe('Enfusion: префабы, анимации, миры', () => {
     const { parseAnm } = await import('../src/anm');
     const names = new TextEncoder().encode('Hips\0'), head = new W().u16(4).u16(30).u16(1).u16(names.length).bytes(names);
     head.u16(1).u16(2).u32(0).f32(0).f32(0.001).f32(0).f32(1 / 65535).f32(1).f32(0);
-    const data = new W().u16(0).u16(100).u16(200).u16(300) // позиция: 1 ключ (кадр 0)
-      .u16(0).u16(3) // поворот: 2 ключа — кадры 0 и 3
+    const data = new W().u16(0).u16(100).u16(200).u16(300) // position: 1 key (frame 0)
+      .u16(0).u16(3) // rotation: 2 keys, frames 0 and 3
       .u16(0).u16(0).u16(0).u16(65535).u16(65535).u16(0).u16(0).u16(0);
     const set = new W().bytes(chunk('HEAD', head.u)).bytes(chunk('DATA', data.u)).u;
     const u = new W().str('FORM').be32(4 + 8 + set.length).str('ANIM').bytes(chunk('SET7', set)).u;
@@ -173,7 +173,7 @@ describe('Enfusion: префабы, анимации, миры', () => {
     const e = parseEbin(w.u);
     expect(e.guids.map((g) => g.toString(16))).toEqual(['2222222211111111', '4444444433333333']);
     expect(e.instances.map((i) => [i.ref, i.coords?.[0], i.angles?.[1] ?? 0, i.scale])).toEqual([[1, 1, 0, 1], [1, 2, 90, 1], [0, 7, 0, 2]]);
-    // RDB: «путь\0» с длиной перед ним, затем тип 6, u16, u64 GUID
+    // RDB: "path\0" preceded by its length, then type 6, u16, u64 GUID
     const path = 'Prefabs/Tree.et', r = new W().str('FORM').u32(0).u32(path.length + 1).str(path).u8(0).u32(6).u16(0).u32(0x33333333).u32(0x44444444).u32(0).u32(0);
     expect(parseRdb(r.u).get(0x4444444433333333n)).toBe(path);
   });
@@ -215,9 +215,9 @@ describe('Enfusion: префабы, анимации, миры', () => {
     w.u32(0x11111111).u32(0x22222222);
     const vec = (b: W, k: number, x: number, y: number, z: number) => b.u8(0x0d).u16(k).u8(0x08).f32(x).f32(y).f32(z);
     const body = (inner: Uint8Array) => new W().u8(0x0e).u32(4 + 3 + inner.length).u8(0).u8(0).u8(0).bytes(inner).u;
-    // ребёнок: coords (1, 0, 0), префаб 0
+    // child: coords (1, 0, 0), prefab 0
     const child = new W().u8(0x0d).u16(0).u8(0x0d).u16(1).u8(0x05).u16(0).bytes(body(vec(new W(), 2, 1, 0, 0).u)).u;
-    // родитель: coords (10, 5, 0); Labels — массив u32 (0x81); Data — список с объектом «0x43 класс строкой»
+    // parent: coords (10, 5, 0); Labels is a u32 array (0x81); Data is a list with an object "0x43 class as a string"
     const arr = new W().u8(0x0d).u16(3).u8(0x81).u32(2).u32(7).u32(9).u;
     const objBody = body(vec(new W(), 6, 0, 1, 0).u);
     const item = new W().u8(0x0d).u16(5).u8(0x43).u16(3).str('Foo').bytes(objBody).u;
@@ -255,19 +255,19 @@ describe('Enfusion: префабы, анимации, миры', () => {
     expect(s[0]!.p).toEqual([0, 0, 0]);
     expect(s[s.length - 1]!.p).toEqual([10, 0, 10]);
     expect(s.some((x) => Math.abs(x.p[0] - 10) < 1e-9 && Math.abs(x.p[2]) < 1e-9)).toBe(true);
-    // невыпуклый многоугольник «П»: 8 вершин → 6 треугольников
+    // a non-convex U-shaped polygon: 8 vertices → 6 triangles
     const P: Array<[number, number]> = [[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3]];
     expect(earcut(P)).toHaveLength(6);
   });
   it('TMAT: квадродерево материалов (листья, сырой лист 8×8, блок без хвоста)', async () => {
     const { decodeTmat } = await import('../src/world');
-    // блок 1: материалы [7, 14]; корень — узел 0: три листа «материал 1» и узел 1; узел 1: лист 0, сырой 0, лист 1, лист 1
-    // уровень узла 1 — 16×16, значит сырой лист 16×16 = 256 текселей по 1 биту (32 байта: шахматка по строкам)
+    // block 1: materials [7, 14]; the root is node 0: three "material 1" leaves and node 1; node 1: leaf 0, raw 0, leaf 1, leaf 1
+    // node 1's level is 16×16, so the raw leaf is 16×16 = 256 texels of 1 bit (32 bytes: a checkerboard by rows)
     const raw = new W(); for (let j = 0; j < 16; j++) raw.u16(j % 2 ? 0xffff : 0);
     const b1 = new W().u16(1).u16(2).u16(2).u16(7).u16(14).u16(2).u16(0)
       .u16(0x8001).u16(0x8001).u16(0x8001).u16(1).u16(0x8000).u16(0x4000).u16(0x8001).u16(0x8001)
       .u16(1).u32(256).bytes(raw.u).u;
-    // блок 2: без сырых листьев — хвоста нет
+    // block 2: no raw leaves, no tail
     const b2 = new W().u16(0).u16(0).u16(2).u16(3).u16(5).u16(1).u16(0).u16(0x8000).u16(0x8001).u16(0x8001).u16(0x8001).u;
     const bm = (b: Uint8Array) => new W().str('BMAT').be32(b.length).bytes(b).u;
     const tm = new W().bytes(bm(b1)).bytes(bm(b2)).u;
@@ -276,12 +276,12 @@ describe('Enfusion: префабы, анимации, миры', () => {
     decodeTmat(u, (bx, bz, ids) => got.push([bx, bz, ids.slice()]));
     expect(got.map(([x, z]) => [x, z])).toEqual([[1, 2], [0, 0]]);
     const a = got[0]![2];
-    expect(a[0]).toBe(14); // (0,0) — верхний левый квадрант 32×32 — лист 1
+    expect(a[0]).toBe(14); // (0,0), the top-left 32×32 quadrant, is leaf 1
     expect(a[40 + 0 * 64]).toBe(14);
-    // узел 1 — нижний правый квадрант (32..63): его (1,0) — сырой лист 16×16 в x 48..63, z 32..47
-    expect(a[32 * 64 + 48]).toBe(7); // строка 0 сырого листа — нули → материал 7
-    expect(a[33 * 64 + 48]).toBe(14); // строка 1 — единицы
-    expect(a[32 * 64 + 32]).toBe(7); // (0,0) узла 1 — лист 0
+    // node 1 is the bottom-right quadrant (32..63): its (1,0) is a 16×16 raw leaf at x 48..63, z 32..47
+    expect(a[32 * 64 + 48]).toBe(7); // row 0 of the raw leaf is zeros → material 7
+    expect(a[33 * 64 + 48]).toBe(14); // row 1 is ones
+    expect(a[32 * 64 + 32]).toBe(7); // (0,0) of node 1 is leaf 0
     expect(got[1]![2][0]).toBe(3);
     expect(got[1]![2][63]).toBe(5);
   });
@@ -295,9 +295,9 @@ describe('Enfusion: префабы, анимации, миры', () => {
     const add = { kind: 'node' as const, name: 'a', tps: 30, duration: 1, chan: new Map([[0, { pos: null, rot: null, scl: null, add: { pos: key([0.5, 0, 0]), rot: null } }]]) };
     const abs = { kind: 'node' as const, name: 'c', tps: 30, duration: 1, chan: new Map([[0, { pos: key([9, 9, 9]), rot: null, scl: null }], [1, { pos: key([0, 0.3, 0]), rot: null, scl: null }]]) };
     sk.pose({ ...base, layers: [{ motion: add }, { motion: abs, frame: 0, mask: new Set([1]) }] }, 0, true);
-    expect(Array.from(sk.worldV[0]!.slice(12, 15))).toEqual([0.5, 2, 0]); // база + смещение; абсолютный слой маской не трогает таз
+    expect(Array.from(sk.worldV[0]!.slice(12, 15))).toEqual([0.5, 2, 0]); // base + offset; an absolute layer with a mask does not touch the pelvis
     expect(Array.from(sk.worldV[1]!.slice(12, 15)).map((v) => +v.toFixed(3))).toEqual([0.5, 2.3, 0]);
-    // «дополнение»: узел 0 есть в основе — слой не трогает
+    // "complement": node 0 is in the base, the layer does not touch it
     sk.pose({ ...base, layers: [{ motion: abs, frame: 0, fill: true }] }, 0, true);
     expect(Array.from(sk.worldV[0]!.slice(12, 15))).toEqual([0, 2, 0]);
     expect(Array.from(sk.worldV[1]!.slice(12, 15)).map((v) => +v.toFixed(3))).toEqual([0, 2.3, 0]);
@@ -310,7 +310,7 @@ describe('Enfusion: префабы, анимации, миры', () => {
     const { NodeSkeleton } = await import('@gmvjs/core/skeleton');
     const { quatMat, identity } = await import('@gmvjs/core/math');
     const sk = new NodeSkeleton([{ name: 'Hips', parent: -1, local: quatMat([1, 0, 0, 0], [0, 0, 0]), offset: identity() }]);
-    // 3×3 кадра: позиция x = столбец, y = строка
+    // 3×3 frames: position x = column, y = row
     const pos: Array<[number, number[]]> = []; for (let f = 0; f < 9; f++) pos.push([f, [f % 3, Math.floor(f / 3), 0]]);
     const aim = { kind: 'node' as const, name: 'aim', tps: 30, duration: 8 / 30, chan: new Map([[0, { pos, rot: null, scl: null }]]) };
     const base = { kind: 'node' as const, name: 'b', tps: 30, duration: 1, chan: new Map() };

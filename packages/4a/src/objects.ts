@@ -1,6 +1,6 @@
-// Объекты уровня Metro 2033 из level.bin: пропсы, двери, вагоны, NPC — модели meshes/<visual>.model в позах из файла.
-// level.bin = «levl», u32 размер, QuickLZ -> бинарный конфиг (см. config.ts). Поза — матрица 4×4 по строкам (вектор-строка × M).
-// Объекты, прикреплённые к другим (parent_id ≠ 0xffff: оружие в руках, руки игрока), не показываются.
+// Metro 2033 level objects from level.bin: props, doors, wagons, NPCs — meshes/<visual>.model models in the poses from the file.
+// level.bin = "levl", u32 size, QuickLZ -> binary config (see config.ts). Pose: 4×4 matrix by rows (row vector × M).
+// Objects attached to others (parent_id ≠ 0xffff: weapons in hands, player hands) are not shown.
 import { quicklzDecompress } from './quicklz';
 import type { InstancedScene, Mesh, PlacementRange } from '@gmvjs/core/types';
 import { metroEntities, parseMetroConfig, type MetroEntity } from './config';
@@ -18,7 +18,7 @@ const SKIP = new Set(['PLAYERS_HANDS', 'PLAYERS_KNIFE', 'HANDS_FOR_DREZINA', 'PL
 
 export interface PlacedObjects { meshes: Mesh[]; info: string[]; entities: MetroEntity[]; instances: InstancedScene }
 
-/** Объекты level.bin, собранные в меши по текстурам. read — файл относительно content/meshes/. */
+/** level.bin objects, merged into meshes by texture. read: a file relative to content/meshes/. */
 export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => Promise<Uint8Array | null>): Promise<PlacedObjects> {
   const ents = metroEntities(parseMetroConfig(unpackLevelBin(bin)));
   const cache = new Map<string, MetroPart[] | null>(), missing = new Set<string>();
@@ -68,7 +68,7 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
         g.nor.push(ax / l, ay / l, az / l);
         g.uv.push(p.uv[i * 2]!, p.uv[i * 2 + 1]!);
       }
-      // зеркальная поза (отрицательный определитель) меняет обход треугольников
+      // a mirrored pose (negative determinant) flips triangle winding
       const det = M[0]! * (M[5]! * M[10]! - M[6]! * M[9]!) - M[1]! * (M[4]! * M[10]! - M[6]! * M[8]!) + M[2]! * (M[4]! * M[9]! - M[5]! * M[8]!);
       for (let i = 0; i + 2 < p.idx.length; i += 3) {
         if (det < 0) g.idx.push(base + p.idx[i]!, base + p.idx[i + 2]!, base + p.idx[i + 1]!);
@@ -78,7 +78,7 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
     }
     placed++;
   }
-  // группы без треугольников (у прототипа без экземпляров их нет) не выбрасываются: номера мешей прототипов должны совпасть
+  // groups without triangles (a prototype without instances has none) are not dropped: prototype mesh numbers must match
   const meshes = partsToMeshes([...groups.values()], false, true).map((m) => ({ ...m, name: `объекты · ${m.texture || '?'}` }));
   instances.meshes = meshes.map((_, i) => i);
   const withVisual = ents.filter((e) => e.visual).length;

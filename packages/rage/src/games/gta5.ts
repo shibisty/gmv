@@ -1,4 +1,4 @@
-// GTA V (моды: ydr/ydd/yft/ytd) — подпуть `@gmvjs/rage/gta5`: пресет игры и движок только с ней.
+// GTA V (mods: ydr/ydd/yft/ytd) — subpath `@gmvjs/rage/gta5`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { rageEngine } from '../index';
 

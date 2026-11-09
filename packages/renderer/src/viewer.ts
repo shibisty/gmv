@@ -1,4 +1,4 @@
-// Готовый просмотрщик для страницы: холст + камера с мышью + цикл анимации. Без привязки к интерфейсу расширения.
+// A ready-made viewer for a page: canvas + mouse camera + animation loop. Not tied to the extension UI.
 import type { DecodedImage, Model, Motion } from '@gmvjs/core/types';
 import { OrbitCamera, type CameraMode } from './camera';
 import { DARK_THEME, Renderer, type DrawOptions, type RendererTheme } from './renderer';
@@ -6,7 +6,7 @@ import type { NormalPacking } from '@gmvjs/core/normals';
 import { pickRay, type RayHit } from '@gmvjs/core/scene';
 import { invert } from './mat4';
 
-/** Инструмент мыши: camera — только камера; select — щелчок выбирает объект; rotate — щелчок выбирает, перетаскивание поворачивает выбранное. */
+/** Mouse tool: camera = camera only; select = a click selects an object; rotate = a click selects, dragging rotates the selection. */
 export type ViewerTool = 'camera' | 'select' | 'rotate' | 'move';
 
 export interface PlaybackState {
@@ -15,23 +15,23 @@ export interface PlaybackState {
   playing: boolean;
   speed: number;
   loop: boolean;
-  /** Инвертировать знак кватернионов (X-Ray). */
+  /** Invert the quaternion sign (X-Ray). */
   invert: boolean;
 }
 
 export interface ModelViewerOptions {
-  /** Подписать холст на мышь/колесо (по умолчанию да). */
+  /** Subscribe the canvas to mouse/wheel (yes by default). */
   controls?: boolean;
   theme?: RendererTheme;
-  /** Вызывается каждый кадр анимации (для ползунка времени). */
+  /** Called on every animation frame (for the time slider). */
   onFrame?(state: Readonly<PlaybackState>): void;
-  /** Анимация закончилась (без зацикливания). */
+  /** The animation finished (no looping). */
   onEnded?(): void;
-  /** Прицел изменён перетаскиванием с Alt (слой-сетка поз). */
+  /** Aim changed by dragging with Alt (pose grid layer). */
   onAim?(grid: { x: number; y: number; cols: number; rows: number }): void;
-  /** Щелчок по холсту в режимах select/rotate: попадание (или null — мимо). */
+  /** A click on the canvas in select/rotate modes: the hit (or null for a miss). */
   onPick?(hit: RayHit | null, e: PointerEvent): void;
-  /** Перетаскивание левой кнопкой в режимах rotate/move: true — обработано (камера не двигается). */
+  /** Left-button drag in rotate/move modes: true means handled (the camera does not move). */
   onToolDrag?(dx: number, dy: number, e: PointerEvent): boolean;
 }
 
@@ -47,7 +47,7 @@ export class ModelViewer {
   private animKey = '';
   private animMotion: Motion | null = null;
   private readonly cleanup: Array<() => void> = [];
-  /** Нажатые клавиши (для полёта). */
+  /** Pressed keys (for flying). */
   private readonly keys = new Set<string>();
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly opts: ModelViewerOptions = {}) {
@@ -76,15 +76,15 @@ export class ModelViewer {
   setNormalMap(meshIndex: number, image: DecodedImage | null, packing: NormalPacking = 'rgb'): void { this.renderer.setNormalMap(meshIndex, image, packing); }
   setZUp(v: boolean): void { this.renderer.setZUp(v); this.fit(); }
   /**
-   * Свободная камера: WASD — вперёд/влево/назад/вправо, E/Пробел — вверх, Q/C — вниз, Shift — быстрее, Alt — медленнее;
-   * мышь — поворот головы, колесо — скорость. Включается из текущего положения глаза.
+   * Free camera: WASD = forward/left/back/right, E/Space = up, Q/C = down, Shift = faster, Alt = slower;
+   * mouse turns the head, the wheel sets the speed. Starts from the current eye position.
    */
   setCameraMode(mode: CameraMode): void {
     this.camera.setMode(mode, this.renderer.bounds.radius);
     this.keys.clear();
   }
   get cameraMode(): CameraMode { return this.camera.mode; }
-  /** Луч из точки холста (координаты клиента) в координатах модели. */
+  /** Ray from a canvas point (client coordinates) in model coordinates. */
   rayAt(clientX: number, clientY: number): { origin: number[]; dir: number[] } | null {
     const pvm = this.renderer.lastPVM, inv = pvm && invert(pvm);
     if (!inv) return null;
@@ -96,7 +96,7 @@ export class ModelViewer {
     const a = un(-1), b = un(1), d = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
     return { origin: a, dir: d.map((v) => v / l) };
   }
-  /** Треугольник модели под точкой холста (видимые меши, без скрытых экземпляров, с учётом среза). */
+  /** Model triangle under a canvas point (visible meshes, without hidden instances, honoring the cut). */
   pickAt(clientX: number, clientY: number): RayHit | null {
     const model = this.model, ray = this.rayAt(clientX, clientY);
     if (!model || !ray) return null;
@@ -107,18 +107,18 @@ export class ModelViewer {
       clip: clipY === undefined ? undefined : (_x, y, z) => (zUp ? z : y) > clipY,
     });
   }
-  /** Навести камеру на рамку (в координатах модели); режим камеры сохраняется. */
+  /** Aim the camera at a box (in model coordinates); the camera mode is kept. */
   focusBox(min: ArrayLike<number>, max: ArrayLike<number>): void {
     const c = this.renderer.toView((min[0]! + max[0]!) / 2, (min[1]! + max[1]!) / 2, (min[2]! + max[2]!) / 2);
     const r = Math.max(0.25, Math.hypot(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!) / 2), cam = this.camera;
     if (cam.mode === 'orbit') { cam.target = c; cam.dist = r * 2.6; return; }
-    // полёт: глаз на расстоянии от объекта, взгляд на него
+    // fly: the eye at a distance from the object, looking at it
     const e = cam.eye(), b = [e[0]! - cam.target[0]!, e[1]! - cam.target[1]!, e[2]! - cam.target[2]!], l = Math.hypot(b[0]!, b[1]!, b[2]!) || 1, k = r * 2.6 - cam.dist;
     cam.target = [c[0]! + (b[0]! / l) * k, c[1]! + (b[1]! / l) * k, c[2]! + (b[2]! / l) * k];
   }
-  /** Диапазон высот модели (для ползунка среза). */
+  /** Model height range (for the cut slider). */
   heightRange(): [number, number] { return this.renderer.heightRange(); }
-  /** Показать модель целиком; в режиме полёта глаз ставится туда же, режим сохраняется. */
+  /** Show the whole model; in fly mode the eye is placed there too, the mode is kept. */
   fit(): void {
     const mode = this.camera.mode;
     this.camera.mode = 'orbit';
@@ -126,13 +126,13 @@ export class ModelViewer {
     if (mode === 'fly') this.camera.setMode('fly', this.renderer.bounds.radius);
   }
 
-  /** Сетка прицела текущей анимации (первый слой с grid) или null. */
+  /** Aim grid of the current animation (the first layer with a grid) or null. */
   aimGrid(): { cols: number; rows: number; x: number; y: number } | null {
     const m = this.state.motion;
     return m && m.kind === 'node' ? m.blend ?? m.layers?.find((l) => l.grid)?.grid ?? null : null;
   }
 
-  /** Выбрать анимацию (null — bind-поза) и начать проигрывание. */
+  /** Select an animation (null = bind pose) and start playback. */
   setMotion(motion: Motion | null): void {
     this.state.motion = motion;
     this.state.time = 0;
@@ -154,7 +154,7 @@ export class ModelViewer {
   }
   stop(): void { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
 
-  /** Один шаг: продвинуть время, обновить позу, нарисовать. */
+  /** One step: advance time, update the pose, draw. */
   frame(now: number): void {
     const s = this.state, dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
@@ -187,7 +187,7 @@ export class ModelViewer {
     };
     on('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; start = { x: e.clientX, y: e.clientY, moved: false }; cv.setPointerCapture(e.pointerId); });
     on('pointerup', (e) => {
-      // щелчок без сдвига в режимах выбора — выбор объекта
+      // a click without movement in selection modes selects an object
       if (start && !start.moved && e.button === 0 && this.tool !== 'camera') this.opts.onPick?.(this.pickAt(e.clientX, e.clientY), e);
       drag = null; start = null;
     });
@@ -198,7 +198,7 @@ export class ModelViewer {
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) start.moved = true;
       if (!start?.moved) return;
       const left = (e.buttons & 1) !== 0 && !e.shiftKey;
-      // Alt + перетаскивание — прицел (слой-сетка поз): вправо/влево — поворот корпуса, вверх/вниз — наклон
+      // Alt + drag = aim (pose grid layer): right/left turns the torso, up/down pitches
       const g = left && e.altKey ? this.aimGrid() : null;
       if (g) {
         g.x = Math.max(0, Math.min(g.cols - 1, g.x - dx * 0.008));
@@ -211,7 +211,7 @@ export class ModelViewer {
     });
     on('wheel', (e) => { e.preventDefault(); this.camera.zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
-    // клавиатура для полёта: по коду клавиши (работает в любой раскладке); не мешаем вводу в поля
+    // keyboard for flying: by key code (works with any layout); does not interfere with typing in fields
     const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' && !['checkbox', 'range', 'button'].includes((t as HTMLInputElement).type) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
     const down = (e: KeyboardEvent) => {
       if (this.camera.mode !== 'fly' || typing(e)) return;

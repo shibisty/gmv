@@ -1,27 +1,27 @@
-// Запись исходного объекта X-Ray SDK (.object, версия 0x10, сглаживание рёбрами как в SDK 0.7 ЗП).
-// Вход — треугольники в координатах X-Ray (левосторонние, Y вверх, внешняя нормаль = (b − a) × (c − a)).
+// Writing an X-Ray SDK source object (.object, version 0x10, edge smoothing as in SDK 0.7 CoP).
+// Input: triangles in X-Ray coordinates (left-handed, Y up, outward normal = (b − a) × (c − a)).
 import { EMESH, EOBJ } from './object';
 
 export interface ObjectSurfaceIn {
   name: string;
-  /** Текстура без расширения относительно gamedata/textures, например «wall\\wall_stucco_05». */
+  /** Texture without extension relative to gamedata/textures, for example "wall\\wall_stucco_05". */
   texture: string;
-  /** Шейдер движка (eshader), по умолчанию «default». */
+  /** Engine shader (eshader), "default" by default. */
   eshader?: string;
-  /** Шейдер компилятора (cshader), по умолчанию «default». */
+  /** Compiler shader (cshader), "default" by default. */
   cshader?: string;
-  /** Игровой материал, по умолчанию «default». */
+  /** Game material, "default" by default. */
   gamemtl?: string;
   twoSided?: boolean;
 }
 export interface ObjectMeshIn {
   name: string;
   pos: ArrayLike<number>;
-  /** Нормали вершин: по их разрывам находятся жёсткие рёбра. Нет — жёсткие рёбра по углу. */
+  /** Vertex normals: hard edges are found from their discontinuities. Without them, hard edges by angle. */
   nor?: ArrayLike<number> | null;
   uv: ArrayLike<number>;
   indices: ArrayLike<number>;
-  /** Номер поверхности для каждого треугольника или одна на весь меш. */
+  /** Surface number for every triangle, or one for the whole mesh. */
   surface: number | ArrayLike<number>;
 }
 export interface ObjectIn { meshes: ObjectMeshIn[]; surfaces: ObjectSurfaceIn[]; owner?: string; dynamic?: boolean; hardAngleDeg?: number }
@@ -44,7 +44,7 @@ class W {
   f(v: number) { this.need(4); this.dv.setFloat32(this.pos, v, true); this.pos += 4; return this; }
   sz(s: string) { const e = encode1251(s); this.need(e.length + 1); this.buf.set(e, this.pos); this.pos += e.length; return this.b(0); }
   bytes(u: Uint8Array) { this.need(u.length); this.buf.set(u, this.pos); this.pos += u.length; return this; }
-  /** Чанк: id, затем размер, заполняемый после тела. */
+  /** Chunk: id, then a size filled in after the body. */
   chunk(id: number, body: (w: W) => void) {
     this.d(id);
     const at = this.pos;
@@ -56,7 +56,7 @@ class W {
   done() { return this.buf.slice(0, this.pos); }
 }
 
-/** Строки SDK — в кодировке Windows-1251 (имена текстур и материалов бывают русскими). */
+/** SDK strings are in Windows-1251 (texture and material names may be in Russian). */
 function encode1251(s: string): Uint8Array {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) {
@@ -74,8 +74,8 @@ interface Built {
 
 function build(m: ObjectMeshIn, hardCos: number): Built {
   const P = m.pos, I = m.indices, nt = Math.floor(I.length / 3);
-  // сварка вершин: одна точка .object на позицию и нормаль. Углы с разными нормалями остаются разными точками,
-  // поэтому SDK не сгладит то, что в исходнике было жёстким (и не потянет сглаживание через шов в соседний «веер»)
+  // vertex welding: one .object point per position and normal. Corners with different normals stay different points,
+  // so the SDK does not smooth what was hard in the source (and does not drag smoothing across a seam into the neighbouring "fan")
   const pointOf = new Map<string, number>(), vpoint = new Int32Array(P.length / 3), points: number[] = [], N0 = m.nor;
   const q = (x: number) => Math.round(x * 1000);
   for (let v = 0; v < P.length / 3; v++) {
@@ -89,7 +89,7 @@ function build(m: ObjectMeshIn, hardCos: number): Built {
   const ref = (vm: number, idx: number) => { const k = `${vm}|${idx}`; let r = vmrefOf.get(k); if (r === undefined) { r = vmrefs.length; vmrefOf.set(k, r); vmrefs.push([vm, idx]); } return r; };
   const sfaces = new Map<number, number[]>();
   const surf = (t: number) => (typeof m.surface === 'number' ? m.surface : m.surface[t] ?? 0);
-  // базовая UV точки — из первого угла; отличающиеся углы — в «поли»-карту (разрывы UV)
+  // a point's base UV comes from its first corner; differing corners go to the "poly" map (UV seams)
   for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k]!, p = vpoint[v]!; if (Number.isNaN(base[p * 2])) { base[p * 2] = m.uv[v * 2]!; base[p * 2 + 1] = m.uv[v * 2 + 1]!; } }
   for (let t = 0; t < nt; t++) {
     for (let k = 0; k < 3; k++) {
@@ -102,7 +102,7 @@ function build(m: ObjectMeshIn, hardCos: number): Built {
     const s = surf(t);
     (sfaces.get(s) ?? sfaces.set(s, []).get(s)!).push(t);
   }
-  // жёсткие рёбра (бит k — ребро k→k+1): нормали вершин по разные стороны ребра различаются, или угол граней больше порога
+  // hard edges (bit k = edge k→k+1): vertex normals differ on the two sides of the edge, or the face angle exceeds the threshold
   const fn = (t: number) => {
     const a = vpoint[I[t * 3]!]! * 3, b = vpoint[I[t * 3 + 1]!]! * 3, c = vpoint[I[t * 3 + 2]!]! * 3;
     const ux = points[b]! - points[a]!, uy = points[b + 1]! - points[a + 1]!, uz = points[b + 2]! - points[a + 2]!, vx = points[c]! - points[a]!, vy = points[c + 1]! - points[a + 1]!, vz = points[c + 2]! - points[a + 2]!;
@@ -119,11 +119,11 @@ function build(m: ObjectMeshIn, hardCos: number): Built {
   const vnor = (t: number, k: number) => { const v = I[t * 3 + k]!; return [N![v * 3]!, N![v * 3 + 1]!, N![v * 3 + 2]!]; };
   const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
   for (const list of edgeFaces.values()) {
-    if (list.length !== 2) { for (const [t, k] of list) sg[t]! |= 1 << k; continue; } // край или неманифолд — жёстко
+    if (list.length !== 2) { for (const [t, k] of list) sg[t]! |= 1 << k; continue; } // a border or non-manifold edge: hard
     const [[t1, k1], [t2, k2]] = list as [[number, number], [number, number]];
     let hard: boolean;
     if (N) {
-      // концы ребра: в грани t1 — углы k1 и k1+1, в t2 те же точки
+      // edge ends: corners k1 and k1+1 in face t1, the same points in t2
       const p1 = vpoint[I[t1 * 3 + k1]!]!, cornerIn = (t: number, p: number) => [0, 1, 2].find((k) => vpoint[I[t * 3 + k]!] === p)!;
       const q1 = vpoint[I[t1 * 3 + ((k1 + 1) % 3)]!]!;
       hard = dot(vnor(t1, k1), vnor(t2, cornerIn(t2, p1))) < 0.999 || dot(vnor(t1, (k1 + 1) % 3), vnor(t2, cornerIn(t2, q1))) < 0.999;
@@ -135,7 +135,7 @@ function build(m: ObjectMeshIn, hardCos: number): Built {
   return { points, faces, sg, vmrefs, base, poly, sfaces, bbox: [lo, hi] };
 }
 
-/** Записать .object. Возвращает байты файла. */
+/** Write a .object. Returns the file bytes. */
 export function writeObject(o: ObjectIn): Uint8Array {
   const hardCos = Math.cos(((o.hardAngleDeg ?? 60) * Math.PI) / 180), now = Math.floor(Date.now() / 1000), w = new W();
   const sname = (i: number) => o.surfaces[i]?.name ?? `surface_${i}`;
@@ -150,7 +150,7 @@ export function writeObject(o: ObjectIn): Uint8Array {
         w.chunk(EMESH.VERSION, (w) => w.w(0x11));
         w.chunk(EMESH.NAME, (w) => w.sz(m.name || `mesh_${mi}`));
         w.chunk(EMESH.BBOX, (w) => { for (const v of [...b.bbox[0], ...b.bbox[1]]) w.f(np ? v : 0); });
-        w.chunk(EMESH.FLAGS, (w) => w.b(1)); // виден
+        w.chunk(EMESH.FLAGS, (w) => w.b(1)); // visible
         w.chunk(EMESH.OPTIONS, (w) => w.d(0).d(0));
         w.chunk(EMESH.VERTS, (w) => { w.d(np); for (const v of b.points) w.f(v); });
         w.chunk(EMESH.FACES, (w) => { w.d(nt); for (const v of b.faces) w.d(v); });

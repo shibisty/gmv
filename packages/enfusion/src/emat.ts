@@ -1,7 +1,7 @@
-// Материалы Enfusion (.emat, текст): «Класс { Ключ значение … }», ссылки на текстуры — «{GUID}путь.edds».
-// MatPBRBasic и родственные: BCRMap (цвет + шероховатость в альфе), NMOMap (нормаль XY, металл, AO), OpacityMap.
-// MatPBRMulti (техника, здания): до 4 слоёв (Color_N — цвет в линейном пространстве, BCR_N — тайловая текстура), маска слоёв
-// MaskMap (R/G/B — слои 2–4 поверх 1) и GlobalMCRMap в «глобальной» развёртке (UVSrcGlobalMaps) — запекаем в одну текстуру.
+// Enfusion materials (.emat, text): "Class { Key value … }", texture references are "{GUID}path.edds".
+// MatPBRBasic and relatives: BCRMap (color + roughness in alpha), NMOMap (normal XY, metal, AO), OpacityMap.
+// MatPBRMulti (vehicles, buildings): up to 4 layers (Color_N = color in linear space, BCR_N = tiling texture), a layer mask
+// MaskMap (R/G/B = layers 2–4 over 1) and GlobalMCRMap in the "global" unwrap (UVSrcGlobalMaps): baked into one texture.
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { DecodedImage, SurfaceInfo } from '@gmvjs/core/types';
 import { decodeEdds, eddsBytesNeeded } from './edds';
@@ -12,7 +12,7 @@ export interface EnfMaterial {
   alphaTest?: boolean; hidden?: boolean; uvSet: 0 | 1;
 }
 
-/** Разбор текста: класс и ключи верхнего уровня (вложенные блоки — с префиксом «Ключ.»). */
+/** Text parsing: class and top-level keys (nested blocks prefixed with "Key."). */
 export function parseEmat(text: string): { cls: string; parent?: string; props: Map<string, string> } {
   const props = new Map<string, string>(), lines = text.split(/\r?\n/);
   const head = /^\s*(\w+)\s*(?::\s*"([^"]+)")?/.exec(text), cls = head?.[1] ?? '', parent = head?.[2];
@@ -48,7 +48,7 @@ const cacheOf = (ctx: LoadContext): Cache => {
   return cache;
 };
 
-/** Режим «мир»: текстуры не больше texLimit, без карт нормалей (тысячи префабов уровня). */
+/** "World" mode: textures no larger than texLimit, no normal maps (thousands of level prefabs). */
 export const enfTextures = { limit: 1024, lite: false };
 
 export function loadTexture(ref: string | undefined, ctx: LoadContext, maxSide = enfTextures.limit): Promise<DecodedImage | null> {
@@ -58,12 +58,12 @@ export function loadTexture(ref: string | undefined, ctx: LoadContext, maxSide =
   let p = c.tex.get(k);
   if (!p) {
     p = (async () => {
-      // мипы — от меньшего к большему: для уменьшенной текстуры хватает начала файла
+      // mips go from smallest to largest: the start of the file is enough for a downscaled texture
       const u = await readPakPrefix(ctx.archives, ref, 512, (h) => eddsBytesNeeded(h, maxSide), () => ctx.readPath(enfusionPath(ref)));
       if (!u) return null;
       return { ...decodeEdds(u.slice().buffer, maxSide), name: enfusionPath(ref) };
     })().catch(() => null);
-    // кэш ограничен: при просмотре многих моделей подряд память не копится
+    // the cache is bounded: memory does not pile up while viewing many models in a row
     if (c.tex.size > 96) { c.tex.clear(); c.mats.clear(); }
     c.tex.set(k, p);
   }
@@ -78,7 +78,7 @@ export function loadEmat(ref: string, ctx: LoadContext): Promise<EnfMaterial | n
 }
 
 async function buildMaterial(ref: string, ctx: LoadContext): Promise<EnfMaterial | null> {
-  // наследование: «Класс : "{GUID}родитель.emat" { … }» — ключи родителя, поверх них свои
+  // inheritance: "Class : "{GUID}parent.emat" { … }": the parent's keys, own ones on top
   let cls = '';
   const props = new Map<string, string>(), chain: Map<string, string>[] = [];
   for (let r: string | undefined = ref, depth = 0; r && depth < 8; depth++) {
@@ -96,7 +96,7 @@ async function buildMaterial(ref: string, ctx: LoadContext): Promise<EnfMaterial
   if (nmo) mat.normal = nmoToNormal(nmo);
   if (cls === 'MatPBRMulti') {
     mat.uvSet = /2/.test(props.get('UVSrcGlobalMaps') ?? '') ? 1 : 0;
-    // один слой без маски и глобальных карт (одежда, части персонажей): BCR_1 — обычная текстура в развёртке 1
+    // one layer without a mask or global maps (clothing, character parts): BCR_1 is a regular texture in unwrap 1
     if (!props.get('MaskMap') && !props.get('GlobalMCRMap') && !props.get('GlobalMCMap') && props.get('BCR_1')) {
       mat.uvSet = 0;
       const img = await loadTexture(props.get('BCR_1'), ctx);
@@ -114,7 +114,7 @@ async function buildMaterial(ref: string, ctx: LoadContext): Promise<EnfMaterial
     const baked = await bakeMulti(props, ctx, nmo);
     if (baked) {
       mat.image = baked.image; mat.texturePath = baked.path;
-      // запечённая поверхность: R — AO (GlobalNMO), G — шероховатость, B — металличность слоёв по маске
+      // baked surface: R = AO (GlobalNMO), G = roughness, B = metalness of the layers by mask
       const ref = `#enf:${baked.path}:surface`, img = baked.surface;
       mat.surface = { roughness: { map: ref, channel: 1, image: img }, metallic: { map: ref, channel: 2, image: img }, ao: { map: ref, channel: 0, image: img }, source: 'Enfusion PBRMulti (слои по маске)' };
     } else mat.color = col(props.get('Color_1')) ?? undefined;
@@ -127,18 +127,18 @@ async function buildMaterial(ref: string, ctx: LoadContext): Promise<EnfMaterial
     const opacity = await loadTexture(props.get('OpacityMap'), ctx);
     const rgba = img.rgba!.slice();
     const glass = /Glass/.test(cls);
-    // альфа BCR — шероховатость, не прозрачность
+    // BCR alpha is roughness, not transparency
     if (opacity && opacity.width === img.width && opacity.height === img.height) for (let i = 3; i < rgba.length; i += 4) rgba[i] = opacity.rgba![i - 3]!;
     else if (!/Particle|MatCommon/.test(cls)) for (let i = 3; i < rgba.length; i += 4) rgba[i] = glass ? 90 : 255;
     mat.image = { width: img.width, height: img.height, rgba, name: mat.texturePath };
     if (opacity && TRANSPARENT.test(cls) && !glass) mat.alphaTest = true;
-    // у _BCR в альфе шероховатость; _BC/_BCA (и Albedo частиц) её не несут
+    // _BCR carries roughness in alpha; _BC/_BCA (and particle Albedo) do not
     mat.surface = pbr(/_bcr\.edds$/i.test(base!) ? img : null, 3, nmo, 'Enfusion BCR + NMO');
   } else mat.color = col(props.get('Color')) ?? (/Glass/.test(cls) ? [0.6, 0.7, 0.75] : undefined);
   return mat;
 }
 
-/** PBR Enfusion (схема metal/rough): шероховатость — альфа BCR (или MCR), металличность — B, AO — A карты NMO. */
+/** Enfusion PBR (metal/rough scheme): roughness = BCR (or MCR) alpha, metalness = B, AO = A of the NMO map. */
 function pbr(rough: DecodedImage | null, roughCh: 0 | 1 | 2 | 3, nmo: DecodedImage | null, source: string): SurfaceInfo | undefined {
   if (!rough && !nmo) return undefined;
   const s: SurfaceInfo = { source };
@@ -148,7 +148,7 @@ function pbr(rough: DecodedImage | null, roughCh: 0 | 1 | 2 | 3, nmo: DecodedIma
   return s;
 }
 
-/** NMO (X, Y, металл, AO) → карта нормалей RGB (Z восстановлен). */
+/** NMO (X, Y, metal, AO) → RGB normal map (Z reconstructed). */
 function nmoToNormal(img: DecodedImage): DecodedImage {
   const s = img.rgba!, out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i += 4) {
@@ -158,7 +158,7 @@ function nmoToNormal(img: DecodedImage): DecodedImage {
   return { width: img.width, height: img.height, rgba: out, name: img.name };
 }
 
-/** Слои MatPBRMulti → одна текстура в глобальной развёртке: цвет слоя (Color_N × средний тон BCR_N), смешанный по маске, × MCR. */
+/** MatPBRMulti layers → one texture in the global unwrap: layer color (Color_N × average BCR_N tone) blended by the mask, × MCR. */
 async function bakeMulti(props: Map<string, string>, ctx: LoadContext, nmo: DecodedImage | null): Promise<{ image: DecodedImage; surface: DecodedImage; path: string } | null> {
   const layers: Array<{ c: number[]; r: number; m: number } | null> = [];
   for (let k = 1; k <= 4; k++) {
@@ -167,9 +167,9 @@ async function bakeMulti(props: Map<string, string>, ctx: LoadContext, nmo: Deco
     if (!c && !bcr) { layers.push(null); continue; }
     let tone = [0.5, 0.5, 0.5], rough = 0.6;
     if (bcr?.rgba) { const a = [0, 0, 0, 0]; const n = bcr.width * bcr.height; for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) a[j]! += bcr.rgba[i * 4 + j]!; tone = a.slice(0, 3).map((v) => v / n / 255); rough = a[3]! / n / 255; }
-    // Color_N — множитель к тайловой текстуре (в линейном пространстве около 0,05–0,2): нормируем к тону 0,5
+    // Color_N multiplies the tiling texture (around 0.05–0.2 in linear space): normalized to a 0.5 tone
     const cc = c ? c.map((v, j) => Math.min(1, (v * tone[j]!) / 0.5)) : tone;
-    // Roughness_N / Metalness_N — множитель к альфе BCR_N и металличность слоя
+    // Roughness_N / Metalness_N: multiplier for the BCR_N alpha and the layer's metalness
     const rk = Number(props.get(`Roughness_${k}`) ?? 1), mk = Number(props.get(`Metalness_${k}`) ?? 0);
     layers.push({ c: cc, r: Math.min(1, Math.max(0.02, rough * (Number.isFinite(rk) ? rk : 1))), m: Math.min(1, Math.max(0, Number.isFinite(mk) ? mk : 0)) });
   }
@@ -193,11 +193,11 @@ async function bakeMulti(props: Map<string, string>, ctx: LoadContext, nmo: Deco
       const m = sample(mask, x, y, k - 1);
       if (m > 0) { c = c.map((v, j) => v + (l.c[j]! - v) * m); r += (l.r - r) * m; mt += (l.m - mt) * m; }
     }
-    // GlobalMCRMap: RGB — общий цвет-множитель (0,5 — нейтрально), A — шероховатость
+    // GlobalMCRMap: RGB = overall color multiplier (0.5 = neutral), A = roughness
     const o = (y * w + x) * 4;
     for (let j = 0; j < 3; j++) { const f = mcr ? Math.min(1.6, sample(mcr, x, y, j) * 2) : 1; out[o + j] = Math.min(255, c[j]! * f * 255); }
     out[o + 3] = 255;
-    // шероховатость слоёв × альфа MCR (0,5 — нейтрально); AO — альфа общей NMO
+    // layer roughness × MCR alpha (0.5 = neutral); AO = alpha of the shared NMO
     const mr = mcr ? sample(mcr, x, y, 3) : 0.5;
     surf[o] = nmo ? Math.round(Math.max(0, sample(nmo, x, y, 3)) * 255) : 255;
     surf[o + 1] = Math.round(Math.min(1, r * Math.min(2, mr * 2)) * 255);

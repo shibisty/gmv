@@ -1,14 +1,14 @@
-// Уровни LithTech Jupiter EX (F.E.A.R. Online): Game/worlds/…/<карта>.wld + .wldclnt + .wldmsh, префабы .inst. Разобрано по файлам игры.
+// LithTech Jupiter EX levels (F.E.A.R. Online): Game/worlds/…/<map>.wld + .wldclnt + .wldmsh, .inst prefabs. Worked out from game files.
 //
-// .wldclnt «WLDC» v126: 10×u32 (с 0x08): [0x08] объектов WorldModel, [0x0c] групп и [0x10] записей статической геометрии,
-//   [0x14] экземпляров префабов, [0x20] областей; с 0x30 области: u32 1, u32 число материалов, u16 + путь .wldmsh,
-//   u32 0, материалы u16 + путь .mat (номер материала секции .wldmsh — номер в этом списке);
-//   затем экземпляры префабов: f32×3 мин., f32×3 макс., f32×3 позиция, кватернион x,y,z,w, 3×u32, u16 + путь .inst.
-// .wldmsh — тот же «MESH», что у моделей, в координатах мира; у нескольких секций общий участок вершин
-//   (первое поле секции — первая вершина участка; индексы — от начала участка).
-// .inst «PRFB» v1: u32 1, u32 хеш, u32, u32 секций, u32 объявлений вершин, u32, u32, u32 элементов, u32 размер данных,
-//   u32 материалов, u32 байт вершин, u32 байт индексов; с 0x34 — вершины и индексы u16; сразу за ними (без выравнивания) — объявления вершин
-//   и секции как в «MESH», материалы — строки с нулём (выравнивание 4 от начала списка).
+// .wldclnt "WLDC" v126: 10×u32 (from 0x08): [0x08] WorldModel objects, [0x0c] groups and [0x10] static geometry records,
+//   [0x14] prefab instances, [0x20] regions; from 0x30 the regions: u32 1, u32 material count, u16 + .wldmsh path,
+//   u32 0, materials as u16 + .mat path (a .wldmsh section's material number is the index in this list);
+//   then prefab instances: f32×3 min, f32×3 max, f32×3 position, quaternion x,y,z,w, 3×u32, u16 + .inst path.
+// .wldmsh is the same "MESH" as for models, in world coordinates; several sections share a vertex range
+//   (a section's first field is the range's first vertex; indices are relative to the range start).
+// .inst "PRFB" v1: u32 1, u32 hash, u32, u32 sections, u32 vertex declarations, u32, u32, u32 elements, u32 data size,
+//   u32 materials, u32 vertex bytes, u32 index bytes; from 0x34 vertices and u16 indices; right after them (no alignment) vertex declarations
+//   and sections as in "MESH", materials as null-terminated strings (aligned to 4 from the list start).
 import { boundsOf } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import { compose } from '@gmvjs/core/math';
@@ -65,7 +65,7 @@ export function parsePrefab(u: Uint8Array): LtPrefab {
   const h = (k: number) => dv.getUint32(4 + k * 4, true);
   const dataSize = h(8), nMats = h(9), vb = h(10), ib = h(11);
   const vAt = 0x34, iAt = vAt + vb;
-  // хвост — сразу за индексами (размер данных в заголовке выровнен на 4)
+  // the tail follows the indices directly (the data size in the header is aligned to 4)
   let t = iAt + ib;
   if (vb + ib > dataSize || t + 8 > u.length) throw new Error('.inst: данные выходят за конец файла');
   const decls: LtMeshData['decls'] = [];
@@ -88,12 +88,12 @@ export function parsePrefab(u: Uint8Array): LtPrefab {
     const w = (m: number) => dv.getUint32(t + m * 4, true);
     sections.push({ vcount: w(1), istart: w(2), vstart: w(3), tris: w(4), material: w(5), palCount: w(6), palOff: w(7), decl: w(8) });
   }
-  // строки материалов выровнены на 4 от начала списка
+  // material strings are aligned to 4 from the list start
   const mats: string[] = [], s0 = t;
   for (let k = 0; k < nMats && t < u.length; k++) {
     let s = '';
     while (t < u.length && u[t]) s += String.fromCharCode(u[t++]!);
-    if (/[^\x20-\x7e]/.test(s)) break; // число в заголовке бывает больше, чем строк
+    if (/[^\x20-\x7e]/.test(s)) break; // the count in the header may exceed the number of strings
     t = s0 + ((t - s0 + 4) & ~3);
     mats.push(s);
   }
@@ -102,7 +102,7 @@ export function parsePrefab(u: Uint8Array): LtPrefab {
 
 interface Group { mat: string; pos: number[]; nor: number[]; uv: number[]; idx: number[] }
 
-/** Секции с UV (без теней), сгруппированные по пути материала. */
+/** Sections with UVs (without shadows), grouped by material path. */
 function sectionParts(mesh: LtMeshData, mats: readonly string[]): Array<{ mat: string; m: Mesh; k: number }> {
   const out: Array<{ mat: string; m: Mesh; k: number }> = [];
   for (let k = 0; k < mesh.sections.length; k++) {
@@ -122,9 +122,9 @@ const boxOf = (p: Float32Array) => {
 };
 
 /**
- * Секции статической геометрии: в .wldclnt у каждой — запись [f32×6 рамка в координатах мира, u32, u32 номер секции области]
- * (таблицы групп разобраны не до конца, поэтому записи ищутся по совпадению рамки с рамкой секции). Остальные секции —
- * объекты WorldModel (двери, окна, вентиляторы…) в своих координатах.
+ * Static geometry sections: in .wldclnt each has a record [f32×6 box in world coordinates, u32, u32 region section number]
+ * (the group tables are not fully decoded, so records are found by matching the box with the section's box). The other sections are
+ * WorldModel objects (doors, windows, fans…) in their own coordinates.
  */
 export function findStaticSections(u: Uint8Array, boxes: ReadonlyArray<ReadonlyMap<number, number[]>>): Set<string> {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), out = new Set<string>();
@@ -161,7 +161,7 @@ export async function loadLithtechWorld(main: VFile, ctx: LoadContext): Promise<
   if (!clu) throw new Error('Не найден .wldclnt уровня — откройте папку игры (Game/worlds/…) целиком');
   const cl = parseWldClient(clu);
   const info = ['LithTech Jupiter EX (F.E.A.R. Online): уровень', `Областей: ${cl.regions.length}, экземпляров префабов: ${cl.instances.length}`];
-  // геометрия областей
+  // region geometry
   const world = new Map<string, Group>(), movable = new Map<string, Group>();
   let tris = 0, movTris = 0;
   const missingMesh: string[] = [], regionParts: Array<Array<{ mat: string; m: Mesh; k: number }>> = [];
@@ -170,7 +170,7 @@ export async function loadLithtechWorld(main: VFile, ctx: LoadContext): Promise<
     if (!mu) { missingMesh.push(r.mesh); regionParts.push([]); continue; }
     regionParts.push(sectionParts(parseMesh(mu), r.mats));
   }
-  // статическая геометрия против подвижных объектов: если записи нашлись хотя бы для половины секций
+  // static geometry versus movable objects: if records were found for at least half of the sections
   const boxes = regionParts.map((list) => new Map(list.map((p) => [p.k, boxOf(p.m.pos)] as const)));
   const found = findStaticSections(clu, boxes), total = regionParts.reduce((n, l) => n + l.length, 0);
   const split = found.size >= total / 2;
@@ -184,7 +184,7 @@ export async function loadLithtechWorld(main: VFile, ctx: LoadContext): Promise<
   };
   regionParts.forEach((list, r) => {
     for (const { mat, m, k } of list) {
-      // без записи и у начала координат — объект в своих координатах; без записи, но на своём месте (поезд, небо) — остаётся
+      // no record and near the origin: an object in its own coordinates; no record but in its place (train, sky): it stays
       const b = boxes[r]!.get(k)!, local = Math.hypot((b[0]! + b[3]!) / 2, (b[1]! + b[4]!) / 2, (b[2]! + b[5]!) / 2) < 1500;
       if (split && local && !found.has(`${r}:${k}`)) { add(movable, mat, m); movTris += m.indices.length / 3; } else { add(world, mat, m); tris += m.indices.length / 3; }
     }
@@ -193,7 +193,7 @@ export async function loadLithtechWorld(main: VFile, ctx: LoadContext): Promise<
   info.push(`Геометрия уровня: ${tris} треугольников, ${world.size} материалов`);
   if (movTris) info.push(`Подвижные объекты (двери, окна, вентиляторы…): ${movTris} треугольников — в своих координатах, без позиции на карте; скрыты, включаются в слоях`);
   const meshes = [...toMeshes(world.values(), ''), ...toMeshes(movable.values(), 'WorldModel · ').map((m) => ({ ...m, defaultHidden: true }))];
-  // префабы
+  // prefabs
   const instances: InstancedScene = { meshes: [], protos: [], placements: [] };
   const groups = new Map<string, Group>(), protoOf = new Map<string, number>(), protoParts = new Map<number, Array<{ mat: string; m: Mesh }>>();
   const missingInst = new Set<string>();

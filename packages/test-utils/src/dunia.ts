@@ -1,10 +1,10 @@
-// Синтетические файлы Dunia (Far Cry 2): .fat/.dat, LZO1X (повторы), контейнер HSEM (.xbg/.xbm), .xbt.
+// Synthetic Dunia files (Far Cry 2): .fat/.dat, LZO1X (repeats), the HSEM container (.xbg/.xbm), .xbt.
 import { crc32 } from '@gmvjs/core/writers/zip';
 import { Bin } from './bin';
 
 export const fc2Hash = (p: string) => crc32(new TextEncoder().encode(p.replace(/\//g, '\\').toLowerCase()));
 
-/** LZO1X: prefix + chunk литералами, затем chunk повторяется ссылкой назад (M3) до total байт; маркер конца. */
+/** LZO1X: prefix + chunk as literals, then chunk repeated by a back reference (M3) up to total bytes; the end marker. */
 export function lzoRepeat(prefix: string, chunk: string, total: number): { packed: Uint8Array; plain: Uint8Array } {
   const lit = prefix + chunk;
   if (lit.length < 4 || lit.length > 238) throw new Error('lzoRepeat: литералов 4..238');
@@ -26,7 +26,7 @@ export function lzoRepeat(prefix: string, chunk: string, total: number): { packe
 
 export interface FatFile { path: string; data: Uint8Array; packed?: Uint8Array }
 
-/** .fat + .dat: записи без сжатия (или с готовым LZO в packed). */
+/** .fat + .dat: uncompressed records (or with ready LZO in packed). */
 export function makeFat(files: FatFile[]): { fat: Uint8Array; dat: Uint8Array } {
   const dat = new Bin(), fat = new Bin().ascii('2TAF').u32(5).u32(0x301).u32(files.length);
   for (const f of files) {
@@ -56,7 +56,7 @@ export function makeHsem(chunks: ChunkSpec[]): Uint8Array {
 
 const str = (b: Bin, s: string) => b.u32(s.length).cstr(s);
 
-/** Материал .xbm: имя, шейдер, текстуры по слотам. */
+/** .xbm material: name, shader, textures by slot. */
 export function makeXbm(name: string, shader: string, textures: Record<string, string>): Uint8Array {
   const b = new Bin().u32(0).u8(0);
   str(b, name); str(b, shader);
@@ -67,9 +67,9 @@ export function makeXbm(name: string, shader: string, textures: Record<string, s
 }
 
 /**
- * Модель .xbg: квадрат 1×1 в плоскости XY (Z вверх), один LOD, одна часть «BOX_LOD0» с узлом 0, материал 0.
- * Вершины s16 с множителем 1/1024; треугольники записаны по часовой (как в игре).
- * skinned: узлы «Root» и «Bone» (ребёнок), вершины 40 байт целиком на «Bone», O2BM — единичные матрицы.
+ * .xbg model: a 1×1 square in the XY plane (Z up), one LOD, one "BOX_LOD0" part with node 0, material 0.
+ * s16 vertices with a 1/1024 multiplier; triangles written clockwise (as in the game).
+ * skinned: "Root" and "Bone" (child) nodes, 40-byte vertices fully on "Bone", O2BM is identity matrices.
  */
 export function makeXbg(material: string, opts: { skinned?: boolean } = {}): Uint8Array {
   const sk = !!opts.skinned, fmt = sk ? 0xbda : 0xbca, stride = sk ? 40 : 32;
@@ -94,7 +94,7 @@ export function makeXbg(material: string, opts: { skinned?: boolean } = {}): Uin
 }
 
 function buildWithLods(rm: Bin, nd: Bin, sid: Bin, skn: Bin, cl: Bin, lods: Bin, vb: Bin, extra: ChunkSpec[] = []): Uint8Array {
-  // LODS выравнивает вершины и индексы по 16 от начала файла: собираем файл, зная, где начнутся данные LODS
+  // LODS aligns vertices and indices to 16 from the file start: build the file knowing where the LODS data begins
   const first: ChunkSpec[] = [
     { tag: 'RMTL', data: rm.toU8() }, { tag: 'NODE', data: nd.toU8() }, ...extra, { tag: 'SKID', data: sid.toU8() },
     { tag: 'SKND', data: skn.toU8(), kids: [{ tag: 'CLUS', data: cl.toU8() }] },
@@ -105,24 +105,24 @@ function buildWithLods(rm: Bin, nd: Bin, sid: Bin, skn: Bin, cl: Bin, lods: Bin,
   const pad = (n: number) => { while ((lodsAt + d.length) % n) d.u8(0); };
   pad(16); d.bytes(vb.toU8());
   d.u32(6); pad(16);
-  for (const i of [0, 2, 1, 0, 3, 2]) d.u16(i); // по часовой: (0,2,1) и (0,3,2)
+  for (const i of [0, 2, 1, 0, 3, 2]) d.u16(i); // clockwise: (0,2,1) and (0,3,2)
   const pc = new Bin().f32(0).f32(1 / 1024), uc = new Bin().f32(0).f32(1 / 1024);
   return makeHsem([...first, { tag: 'LODS', data: d.toU8() }, { tag: 'PCMP', data: pc.toU8() }, { tag: 'UCMP', data: uc.toU8() }]);
 }
 
-/** .xbt: заголовок TBX + DDS. */
+/** .xbt: a TBX header + DDS. */
 export function makeXbt(dds: ArrayBuffer): Uint8Array {
   return new Bin().ascii('TBX').u8(0).u32(0x0b).u32(0x20).u32(2).zeros(16).bytes(new Uint8Array(dds)).toU8();
 }
 
 const QK = 4.315969e-5, QH = 0.7071068;
-/** Кватернион [w,x,y,z] -> 6 байт .mab (наибольшая компонента опускается). */
+/** Quaternion [w,x,y,z] -> 6 .mab bytes (the largest component is dropped). */
 export function packQuat(q: number[]): [number, number, number] {
   let [w, x, y, z] = q as [number, number, number, number];
   const xyzw = [x, y, z, w], big = xyzw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xyzw[bi]!) ? i : bi), 0);
   if (xyzw[big]! < 0) { w = -w; x = -x; y = -y; z = -z; }
   const enc = (f: number) => Math.round((f + QH) / QK) & 0x7fff;
-  // опущена: x — (0,0) y,z,w; y — (1,0) x,z,w; z — (0,1) x,y,w; w — (1,1) x,y,z
+  // dropped: x = (0,0) y,z,w; y = (1,0) x,z,w; z = (0,1) x,y,w; w = (1,1) x,y,z
   const [f1, f2, f3, A, B] = big === 0 ? [y, z, w, 0, 0] : big === 1 ? [x, z, w, 1, 0] : big === 2 ? [x, y, w, 0, 1] : [x, y, z, 1, 1];
   return [enc(f1) | (A << 15), enc(f2) | (B << 15), enc(f3)];
 }
@@ -131,11 +131,11 @@ export interface MabSpec {
   keys: number; duration: number;
   constRot?: Array<[number, number[]]>; rotKeys?: Array<[number, Array<number[] | null>]>;
   constPos?: Array<[number, number[]]>; posKeys?: Array<[number, number[][]]>;
-  /** движение корня по ключам */
+  /** keyed root motion */
   rootPos?: number[][]; rootRot?: number[][];
 }
 
-/** .mab Far Cry 2 (версия 2): маски, разделы постоянных и ключевых поворотов/смещений; null в ключах — ключ пропущен. */
+/** Far Cry 2 .mab (version 2): masks, constant and keyed rotation/translation sections; null in keys = a missing key. */
 export function makeMab(s: MabSpec): Uint8Array {
   const b = new Bin().u8(0x4c).u8(0).u8(2).u8(0).u32(0).zeros(8);
   const mask = (bones: number[]) => { const w = [0, 0, 0, 0, 0]; for (const x of bones) w[x >> 5] |= 1 << (x & 31); for (const v of w) b.u32(v >>> 0); };
@@ -170,7 +170,7 @@ export function makeMab(s: MabSpec): Uint8Array {
   return b.toU8();
 }
 
-/** Скелет .skeleton: кости [имя, родитель, кватернион wxyz, позиция]; у корня за именем — флаг 0x01 (как в игре). */
+/** .skeleton: bones [name, parent, quaternion wxyz, position]; the root has a 0x01 flag after its name (as in the game). */
 export function makeSkeleton(bones: Array<{ name: string; parent: number; rot: number[]; pos: number[] }>): Uint8Array {
   const H = 0x3ade68b1, b = new Bin().ascii('LKS').u8(0).u32(0x12).u32(H).u32(7).u16(bones.length).u16(0);
   bones.forEach((x, i) => {
@@ -180,7 +180,7 @@ export function makeSkeleton(bones: Array<{ name: string; parent: number; rot: n
   return b.toU8();
 }
 
-/** Объект .fcb для makeFcb: тип (имя класса или хеш), значения (имя/хеш -> байты), дети. */
+/** .fcb object for makeFcb: type (class name or hash), values (name/hash -> bytes), children. */
 export interface FcbSpec { type: string | number; values?: Array<[string | number, Uint8Array]>; kids?: FcbSpec[] }
 const fcbH = (n: string | number) => (typeof n === 'number' ? n >>> 0 : crc32(new TextEncoder().encode(n)) >>> 0);
 const cnt = (b: Bin, n: number) => (n < 0xfe ? b.u8(n) : b.u8(0xff).u32(n));
@@ -190,7 +190,7 @@ export const fv = {
   vec3: (x: number, y: number, z: number) => new Bin().f32s(x, y, z).toU8(),
   str: (s: string) => new Bin().cstr(s).toU8(),
 };
-/** .fcb («nbCF», версия 2) без ссылок. */
+/** .fcb ("nbCF", version 2) without references. */
 export function makeFcb(root: FcbSpec): Uint8Array {
   const b = new Bin().ascii('nbCF').u16(2).u16(0).u32(0).u32(0);
   const obj = (o: FcbSpec) => {
@@ -203,7 +203,7 @@ export function makeFcb(root: FcbSpec): Uint8Array {
 }
 
 export interface RmlSpec { name: string; attrs?: Record<string, string>; kids?: RmlSpec[] }
-/** Двоичный XML Dunia: дерево, затем таблица строк. */
+/** Dunia binary XML: the tree, then the string table. */
 export function makeRml(root: RmlSpec): Uint8Array {
   const strs = new Map<string, number>(); let st = '';
   const sid = (s: string) => { let i = strs.get(s); if (i === undefined) { i = st.length; strs.set(s, i); st += s + '\0'; } return i; };
@@ -220,7 +220,7 @@ export function makeRml(root: RmlSpec): Uint8Array {
   return out.bytes(body.toU8()).ascii(st).toU8();
 }
 
-/** Ландшафт сектора (23536 байт): высота h(x, y), 4 слота слоёв, маска вершин mask(x, y). */
+/** Sector terrain (23536 bytes): height h(x, y), 4 layer slots, vertex mask mask(x, y). */
 export function makeTerrain(id: number, h: (x: number, y: number) => number, slots: number[], mask: (x: number, y: number) => number, water = 0): Uint8Array {
   const b = new Bin().u32(0xe9001052).u32(7).u32(23536 - 20).u32(23536 - 40).u32(0).u32(id).u32(0).f32(0).f32(100);
   for (const s of slots) b.u8(s);
@@ -231,7 +231,7 @@ export function makeTerrain(id: number, h: (x: number, y: number) => number, slo
   return b.toU8();
 }
 
-/** RealTree (.rtr): ствол из 3 узлов, ветвь из 2 (масштаб 0.5), одна карточка листвы; материалы коры и листвы. */
+/** RealTree (.rtr): a trunk of 3 nodes, a branch of 2 (scale 0.5), one foliage card; bark and foliage materials. */
 export function makeRealTree(barkMlm: string, leafMlm: string): Uint8Array {
   const BASE = 0x0dad0000, DL = 0x900, b = new Bin();
   b.u32(0).u32(0).u32(136).u32(0).u32(0).u32(DL).ascii('graphics\\Vegetation\\Test\\Realtrees\\RT_Test.rta');

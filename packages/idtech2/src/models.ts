@@ -1,4 +1,4 @@
-// id Tech 2: Quake MDL и Quake II MD2 — покадровая анимация вершин.
+// id Tech 2: Quake MDL and Quake II MD2 — per-frame vertex animation.
 import { cstr, decodeText } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';

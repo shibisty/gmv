@@ -1,4 +1,4 @@
-// BC7 (BPTC): распаковка блоков 4×4 в RGBA8. Режимы 0–7 по спецификации Direct3D 11.
+// BC7 (BPTC): decoding 4×4 blocks to RGBA8. Modes 0–7 per the Direct3D 11 specification.
 
 const PART2 = [
   0xcccc, 0x8888, 0xeeee, 0xecc8, 0xc880, 0xfeec, 0xfec8, 0xec80, 0xc800, 0xffec, 0xfe80, 0xe800, 0xffe8, 0xff00, 0xfff0, 0xf000,
@@ -6,7 +6,7 @@ const PART2 = [
   0xaaaa, 0xf0f0, 0x5a5a, 0x33cc, 0x3c3c, 0x55aa, 0x9696, 0xa55a, 0x73ce, 0x13c8, 0x324c, 0x3bdc, 0x6996, 0xc33c, 0x9966, 0x0660,
   0x0272, 0x04e4, 0x4e40, 0x2720, 0xc936, 0x936c, 0x39c6, 0x639c, 0x9336, 0x9cc6, 0x817e, 0xe718, 0xccf0, 0x0fcc, 0x7744, 0xee22,
 ];
-// 3 подмножества: индекс подмножества для каждого пикселя (2 бита), 64 разбиения
+// 3 subsets: subset index for every pixel (2 bits), 64 partitions
 const PART3 = [
   0xaa685050, 0x6a5a5040, 0x5a5a4200, 0x5450a0a8, 0xa5a50000, 0xa0a05050, 0x5555a0a0, 0x5a5a5050, 0xaa550000, 0xaa555500, 0xaaaa5500, 0x90909090, 0x94949494, 0xa4a4a4a4, 0xa9a59450, 0x2a0a4250,
   0xa5945040, 0x0a425054, 0xa5a5a500, 0x55a0a0a0, 0xa8a85454, 0x6a6a4040, 0xa4a45000, 0x1a1a0500, 0x0050a4a4, 0xaaa59090, 0x14696914, 0x69691400, 0xa08585a0, 0xaa821414, 0x50a4a450, 0x6a5a0200,
@@ -21,7 +21,7 @@ const WT = [W2, W2, W3, W4] as const;
 const weights = (bits: number) => (bits === 2 ? W2 : bits === 3 ? W3 : W4);
 void WT;
 
-// параметры режимов: подмножества, биты разбиения, вращения, выбора индекса, цвета, альфы, P-биты (ep/shared), индексов, индексов2
+// mode parameters: subsets, partition bits, rotation, index selection, color, alpha, P-bits (ep/shared), index bits, secondary index bits
 const MODES = [
   { ns: 3, pb: 4, rb: 0, isb: 0, cb: 4, ab: 0, epb: 1, spb: 0, ib: 3, ib2: 0 },
   { ns: 2, pb: 6, rb: 0, isb: 0, cb: 6, ab: 0, epb: 0, spb: 1, ib: 3, ib2: 0 },
@@ -36,7 +36,7 @@ const MODES = [
 const EP = new Int32Array(24), IDX = new Uint8Array(16), IDX2 = new Uint8Array(16), WD = new Uint32Array(4);
 
 function decodeBlock(src: Uint8Array, off: number, out: Uint8Array /* 64 */): void {
-  // 128 бит блока — четыре слова; чтение по n бит младшими первыми
+  // a block's 128 bits as four words; reading n bits, least significant first
   for (let k = 0; k < 4; k++) WD[k] = (src[off + k * 4]! | (src[off + k * 4 + 1]! << 8) | (src[off + k * 4 + 2]! << 16) | (src[off + k * 4 + 3]! << 24)) >>> 0;
   let bit = 0;
   const get = (n: number): number => {
@@ -56,10 +56,10 @@ function decodeBlock(src: Uint8Array, off: number, out: Uint8Array /* 64 */): vo
   for (let e = 0; e < ne; e++) ep[e * 4 + 3] = 255;
   for (let c = 0; c < 3; c++) for (let e = 0; e < ne; e++) ep[e * 4 + c] = get(m.cb);
   if (m.ab) for (let e = 0; e < ne; e++) ep[e * 4 + 3] = get(m.ab);
-  // P-биты
+  // P-bits
   if (m.epb) { for (let e = 0; e < ne; e++) { const p = get(1); for (let c = 0; c < 4; c++) if (c < 3 || m.ab) ep[e * 4 + c] = (ep[e * 4 + c]! << 1) | p; } }
   else if (m.spb) { for (let s = 0; s < ns; s++) { const p = get(1); for (let e = s * 2; e <= s * 2 + 1; e++) for (let c = 0; c < 3; c++) ep[e * 4 + c] = (ep[e * 4 + c]! << 1) | p; } }
-  // расширение до 8 бит
+  // expansion to 8 bits
   const cbits = m.cb + (m.epb || m.spb ? 1 : 0), abits = m.ab ? m.ab + (m.epb ? 1 : 0) : 0;
   for (let e = 0; e < ne; e++) {
     for (let c = 0; c < 3; c++) ep[e * 4 + c] = (ep[e * 4 + c]! << (8 - cbits)) | (ep[e * 4 + c]! >> (2 * cbits - 8));
@@ -83,7 +83,7 @@ function decodeBlock(src: Uint8Array, off: number, out: Uint8Array /* 64 */): vo
   }
 }
 
-/** Распаковать BC7 (w×h) начиная с off. */
+/** Decode BC7 (w×h) starting at off. */
 export function decodeBC7(src: Uint8Array, off: number, w: number, h: number): Uint8Array {
   const out = new Uint8Array(w * h * 4), blk = new Uint8Array(64), bw = (w + 3) >> 2, bh = (h + 3) >> 2;
   for (let by = 0; by < bh; by++)

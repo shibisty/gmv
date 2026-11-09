@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/vostok",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "gmv: Vostok Engine (Survarium)",
   "keywords": [
     "gmv",
@@ -43,7 +43,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.1"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

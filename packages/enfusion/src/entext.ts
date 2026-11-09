@@ -1,19 +1,19 @@
-// Текстовый формат конфигов Enfusion (.et префабы, .conf, .emat): блоки «Заголовок … [: "{GUID}родитель"] { … }»,
-// свойства «Ключ значение…» по строке, элементы массивов — строки без ключа. Наследование: свойства родителя, поверх —
-// свои; дочерние блоки сливаются по одинаковому заголовку (класс + имя/GUID), новые добавляются.
+// Enfusion text config format (.et prefabs, .conf, .emat): blocks "Header … [: "{GUID}parent"] { … }",
+// properties "Key value…" one per line, array elements are lines without a key. Inheritance: the parent's properties, own ones on
+// top; child blocks merge by identical header (class + name/GUID), new ones are added.
 
 export interface EnfNode {
-  /** Токены заголовка до «:» (например ['RegisteringComponentSlotInfo', 'Door_L01'] или ['MeshObject', '{51DA…}']). */
+  /** Header tokens up to ":" (for example ['RegisteringComponentSlotInfo', 'Door_L01'] or ['MeshObject', '{51DA…}']). */
   header: string[];
   parent?: string;
   props: Map<string, string[]>;
   items: string[];
   children: EnfNode[];
-  /** «Ключ + { … }» — элементы дописываются к унаследованным, а не заменяют их. */
+  /** "Key + { … }": elements are appended to the inherited ones instead of replacing them. */
   append?: boolean;
 }
 
-type Tok = { t: string; q: boolean } | null; // null — перевод строки
+type Tok = { t: string; q: boolean } | null; // null = line break
 
 function tokenize(src: string): Tok[] {
   const out: Tok[] = [];
@@ -65,7 +65,7 @@ export function parseEnfText(src: string): EnfNode {
       }
       if (!line.length) continue;
       if (line[0]!.q) {
-        // «"Sort Priority" 1» — ключ в кавычках со значением; «"a" "b"» — элементы массива
+        // ""Sort Priority" 1": a quoted key with a value; ""a" "b"": array elements
         if (line.length > 1 && !line[1]!.q) node.props.set(line[0]!.t, line.slice(1).map((k) => k.t));
         else node.items.push(...line.map((k) => k.t));
         continue;
@@ -80,7 +80,7 @@ export function parseEnfText(src: string): EnfNode {
 
 const keyOf = (n: EnfNode) => n.header.join(' ');
 
-/** Наложить потомка на родителя (копия родителя, поверх — свойства и блоки потомка). */
+/** Overlay a child onto a parent (a copy of the parent with the child's properties and blocks on top). */
 export function mergeEnf(base: EnfNode, over: EnfNode): EnfNode {
   const out: EnfNode = { header: over.header.length ? over.header : base.header, parent: over.parent ?? base.parent, props: new Map(base.props), items: over.append ? [...base.items, ...over.items] : over.items.length ? over.items : base.items, children: [] };
   if (over.append && base.append) out.append = true;

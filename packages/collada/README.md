@@ -1,8 +1,10 @@
-# @gmvjs/collada — быстрый разбор Collada (.dae)
+# @gmvjs/collada — fast Collada (.dae) parsing
 
-Лёгкий разборщик `.dae` без WASM: геометрия (`triangles`, `polylist`), UV, нормали, материалы и узлы сцены. Нужен там, где assimp избыточен: flexbody машин BeamNG собираются из сотен `.dae`, и каждый должен разбираться быстро и синхронно.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-## Установка
+A lightweight `.dae` parser without WASM: geometry (`triangles`, `polylist`), UVs, normals, materials and scene nodes. Needed where assimp is overkill: BeamNG vehicle flexbodies are built from hundreds of `.dae` files, and each must be parsed quickly and synchronously.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/collada
@@ -14,16 +16,20 @@ import { parseCollada } from '@gmvjs/collada';
 const scene = parseCollada(text);
 ```
 
-Экспорт: `parseCollada`, типы `ColladaScene`, `ColladaMesh`, `ColladaOptions`.
+Exports: `parseCollada`, types `ColladaScene`, `ColladaMesh`, `ColladaOptions`.
 
-Это не плагин движка: форматов и пресетов здесь нет. Открыть `.dae` в просмотрщике можно через `@gmvjs/assimp` (полный Collada со скелетами и анимациями).
+This is not an engine plugin: there are no formats or presets here. To open a `.dae` in the viewer, use `@gmvjs/assimp` (full Collada with skeletons and animations).
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — типы и геометрия
+- `@gmvjs/core` — types and geometry
 
-Кто использует: `@gmvjs/torque3d`.
+Used by: `@gmvjs/torque3d`.
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

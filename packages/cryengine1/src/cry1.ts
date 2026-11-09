@@ -1,9 +1,9 @@
-// CryEngine 1 (Far Cry): контейнер «CryTek» версии 0x744 — .cgf (модели, персонажи), .cga (анимированные объекты), .caf (анимации).
-// Заголовок: «CryTek\0\0», u32 тип файла (0xFFFF0000 — геометрия, 0xFFFF0001 — анимация), u32 версия 0x744, u32 смещение таблицы.
-// Таблица: u32 число, записи {u32 тип, u32 версия, u32 смещение, u32 id}; размер чанка — до следующего чанка (или таблицы).
-// Чанки (тип 0xCCCC00xx): 00 меш 0x744, 03 кости 0x290, 05 имена костей 0x745, 0B узел 0x823, 0C материал 0x746,
-// 0D контроллер (0x826 — ключи узлов .cga, 0x827 — ключи костей .caf), 0E тайминг 0x918, 12 bind-позы костей.
-// Единицы файлов — сантиметры (как в 3ds Max), ось Z вверх; при чтении переводятся в метры.
+// CryEngine 1 (Far Cry): the "CryTek" container version 0x744 — .cgf (models, characters), .cga (animated objects), .caf (animations).
+// Header: "CryTek\0\0", u32 file type (0xFFFF0000 = geometry, 0xFFFF0001 = animation), u32 version 0x744, u32 table offset.
+// Table: u32 count, records {u32 type, u32 version, u32 offset, u32 id}; a chunk's size runs to the next chunk (or the table).
+// Chunks (type 0xCCCC00xx): 00 mesh 0x744, 03 bones 0x290, 05 bone names 0x745, 0B node 0x823, 0C material 0x746,
+// 0D controller (0x826 = .cga node keys, 0x827 = .caf bone keys), 0E timing 0x918, 12 bone bind poses.
+// File units are centimetres (as in 3ds Max), Z up; converted to metres on read.
 import { crc32 } from '@gmvjs/core/writers/zip';
 import { boundsOf, sumTris } from '@gmvjs/core/geometry';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
@@ -12,7 +12,7 @@ import type { Mesh, Model, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 export const CRYTEK_MAGIC = 'CryTek';
 const CT = { MESH: 0xcccc0000, BONEANIM: 0xcccc0003, BONENAMES: 0xcccc0005, NODE: 0xcccc000b, MTL: 0xcccc000c, CTRL: 0xcccc000d, TIMING: 0xcccc000e, BONEINIT: 0xcccc0012 } as const;
-/** Метры из сантиметров файла. */
+/** Metres from the file's centimetres. */
 export const CRY1_SCALE = 0.01;
 
 export interface Cry1Chunk { type: number; ver: number; off: number; id: number; size: number }
@@ -36,12 +36,12 @@ export function parseCry1(buf: ArrayBuffer | Uint8Array): Cry1File {
 
 const cstr = (u8: Uint8Array, o: number, max: number) => { let e = o; while (e < o + max && e < u8.length && u8[e]) e++; return new TextDecoder('latin1').decode(u8.subarray(o, e)); };
 
-// ---------- материалы ----------
+// ---------- materials ----------
 export interface Cry1Mtl { name: string; shader: string; diffuse: string; bump: string; children: number[] }
-/** Материал 0x746: имя «материал(шаблон шейдера)/тип поверхности», карты по 236 байт с 176 (окружение, диффузная, блик, прозрачность, рельеф…). */
+/** Material 0x746: name "material(shader template)/surface type", 236-byte maps from offset 176 (environment, diffuse, specular, opacity, bump…). */
 export function readMtl(f: Cry1File, c: Cry1Chunk): Cry1Mtl {
   const full = cstr(f.u8, c.off + 16, 64), sh = /\(([^)]*)\)/.exec(full);
-  // 0x746: слоты текстур по 236 байт с +176 (1 — diffuse, 4 — bump); старые 0x745: по 108 байт с +112 (1 — diffuse, 3 — opacity, 4 — bump)
+  // 0x746: 236-byte texture slots from +176 (1 = diffuse, 4 = bump); older 0x745: 108 bytes from +112 (1 = diffuse, 3 = opacity, 4 = bump)
   const old = c.ver === 0x745, base = old ? 112 : 176, stride = old ? 108 : 236, len = old ? 64 : 128;
   const tex = (slot: number) => (c.size >= base + (slot + 1) * stride ? cstr(f.u8, c.off + base + slot * stride, len).replace(/^\xff+/, '') : '');
   const nChildren = !old && c.size > 2552 ? (c.size - 2552) >> 2 : 0, children: number[] = [];
@@ -49,9 +49,9 @@ export function readMtl(f: Cry1File, c: Cry1Chunk): Cry1Mtl {
   return { name: full.replace(/\(.*$/, ''), shader: sh?.[1] ?? '', diffuse: nChildren ? '' : tex(1), bump: nChildren ? '' : tex(4), children };
 }
 
-// ---------- узлы ----------
+// ---------- nodes ----------
 export interface Cry1Node { id: number; name: string; object: number; parent: number; mtl: number; tm: number[]; pos: number[]; rot: number[]; scl: number[]; ctrl: [number, number, number] }
-/** Узел 0x823: имя[64], объект, родитель, детей, материал, флаги, матрица 4×4 (строки, перенос в последней), позиция, поворот (x,y,z,w), масштаб, контроллеры. */
+/** Node 0x823: name[64], object, parent, children, material, flags, 4×4 matrix (rows, translation in the last), position, rotation (x,y,z,w), scale, controllers. */
 export function readNode(f: Cry1File, c: Cry1Chunk): Cry1Node {
   const d = f.dv, o = c.off, i32 = (k: number) => d.getInt32(o + k, true), f32 = (k: number) => d.getFloat32(o + k, true);
   return {
@@ -61,13 +61,13 @@ export function readNode(f: Cry1File, c: Cry1Chunk): Cry1Node {
   };
 }
 
-// ---------- меш ----------
+// ---------- mesh ----------
 export interface Cry1Mesh {
   id: number; nv: number; pos: Float32Array; nor: Float32Array;
   faces: Int32Array; mat: Int32Array; uvs: Float32Array | null; tfaces: Int32Array | null;
   links: Array<Array<[bone: number, offset: number[], weight: number]>> | null;
 }
-/** Меш 0x744: флаги (кости, цвета), вершин, UV, граней; вершины {p, n}, грани {v0,v1,v2, материал, сглаживание}, UV, UV-грани, связи с костями. */
+/** Mesh 0x744: flags (bones, colors), vertex, UV and face counts; vertices {p, n}, faces {v0,v1,v2, material, smoothing}, UVs, UV faces, bone links. */
 export function readMesh(f: Cry1File, c: Cry1Chunk): Cry1Mesh {
   const d = f.dv, o = c.off, end = c.off + c.size;
   const hasBones = f.u8[o + 16]!, nv = d.getInt32(o + 20, true), nt = d.getInt32(o + 24, true), nf = d.getInt32(o + 28, true);
@@ -84,7 +84,7 @@ export function readMesh(f: Cry1File, c: Cry1Chunk): Cry1Mesh {
     tfaces = new Int32Array(nf * 3);
     for (let i = 0; i < nf * 3; i++, p += 4) tfaces[i] = d.getInt32(p, true);
   }
-  // связи с костями; у части статики флаг костей стоит, а связей нет (после UV сразу цвета вершин или конец) — тогда без них
+  // bone links; some static meshes have the bones flag set but no links (vertex colors or the end follow the UVs right away): then go without them
   let links: Cry1Mesh['links'] = null;
   if (hasBones && p + nv * 4 <= end) {
     const ls: NonNullable<Cry1Mesh['links']> = [];
@@ -101,9 +101,9 @@ export function readMesh(f: Cry1File, c: Cry1Chunk): Cry1Mesh {
   return { id: c.id, nv, pos, nor, faces, mat, uvs, tfaces, links };
 }
 
-// ---------- кости ----------
+// ---------- bones ----------
 export interface Cry1Bone { name: string; parent: number; ctrl: number; bind: number[] }
-/** Скелет: BoneAnim 0x290 (u32 число, записи по 152 байта: id, родитель, детей, id контроллера = CRC-32 имени), имена (0x745), bind-позы (0x12: u32 меш, u32 число, матрицы 4×3 по строкам, мировые). */
+/** Skeleton: BoneAnim 0x290 (u32 count, 152-byte records: id, parent, children, controller id = CRC-32 of the name), names (0x745), bind poses (0x12: u32 mesh, u32 count, 4×3 row matrices, world space). */
 export function readBones(f: Cry1File): Cry1Bone[] | null {
   const ba = f.chunks.find((c) => c.type === CT.BONEANIM), bn = f.chunks.find((c) => c.type === CT.BONENAMES), bi = f.chunks.find((c) => c.type === CT.BONEINIT);
   if (!ba || !bn) return null;
@@ -121,31 +121,31 @@ export function readBones(f: Cry1File): Cry1Bone[] | null {
   return bones;
 }
 
-/** Матрица 4×3 по строкам (вектор-строка) → column-major 4×4, перенос в метрах. */
+/** 4×3 row matrix (row vector) → column-major 4×4, translation in metres. */
 function rows43(m: ArrayLike<number>, scale = CRY1_SCALE): Float64Array {
   const o = new Float64Array(16);
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[c * 4 + r] = m[r * 3 + c]!; // строка r (ось) → столбец r
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[c * 4 + r] = m[r * 3 + c]!; // row r (axis) → column r
   o[12] = m[9]! * scale; o[13] = m[10]! * scale; o[14] = m[11]! * scale; o[15] = 1;
   return o;
 }
-/** Обратная аффинная матрица (column-major; узлы бывают с масштабом). */
+/** Inverse affine matrix (column-major; nodes may be scaled). */
 function affineInv(m: ArrayLike<number>): Float64Array {
   const a = m[0]!, b = m[4]!, c = m[8]!, d = m[1]!, e = m[5]!, f = m[9]!, g = m[2]!, h = m[6]!, i = m[10]!;
   const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C || 1;
   const r = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
   const o = new Float64Array(16);
-  // r — строки обратной 3×3: r[row*3+col]
+  // r holds the rows of the inverse 3×3: r[row*3+col]
   for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) o[col * 4 + row] = r[row * 3 + col]!;
   for (let row = 0; row < 3; row++) o[12 + row] = -(o[row]! * m[12]! + o[4 + row]! * m[13]! + o[8 + row]! * m[14]!);
   o[15] = 1;
   return o;
 }
 
-/** Матрица узла 4×4 по строкам → column-major, перенос в метрах. */
+/** Node 4×4 row matrix → column-major, translation in metres. */
 function rows44(m: ArrayLike<number>): Float64Array { return rows43([m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!, m[8]!, m[9]!, m[10]!, m[12]!, m[13]!, m[14]!]); }
 
-// ---------- анимации ----------
-/** Тайминг 0x918: секунд на тик, тиков на кадр, диапазон кадров. */
+// ---------- animations ----------
+/** Timing 0x918: seconds per tick, ticks per frame, frame range. */
 export function readTiming(f: Cry1File): { secsPerTick: number; ticksPerFrame: number; start: number; end: number } {
   const c = f.chunks.find((x) => x.type === CT.TIMING);
   if (!c) return { secsPerTick: 1 / 4800, ticksPerFrame: 160, start: 0, end: 0 };
@@ -153,12 +153,12 @@ export function readTiming(f: Cry1File): { secsPerTick: number; ticksPerFrame: n
   return { secsPerTick: d.getFloat32(c.off + 16, true) || 1 / 4800, ticksPerFrame: d.getInt32(c.off + 20, true) || 160, start: d.getInt32(c.off + 56, true), end: d.getInt32(c.off + 60, true) };
 }
 
-/** Кватернион [w,x,y,z] из логарифма (вектор поворота: ось · половина угла). */
+/** Quaternion [w,x,y,z] from a logarithm (rotation vector: axis · half angle). */
 const expQuat = (v: number[]): number[] => { const a = Math.hypot(v[0]!, v[1]!, v[2]!); if (a < 1e-12) return [1, 0, 0, 0]; const s = Math.sin(a) / a; return [Math.cos(a), v[0]! * s, v[1]! * s, v[2]! * s]; };
 
 /**
- * Анимация .caf: контроллеры 0x827 {u32 ключей, u32 id = CRC-32 имени кости} и ключи {i32 время (тики), позиция, логарифм поворота}.
- * Поворот ключа в принятой у нас записи — сопряжённый (проверено по позе покоя персонажа: голова и таз совпадают с bind).
+ * .caf animation: controllers 0x827 {u32 keys, u32 id = CRC-32 of the bone name} and keys {i32 time (ticks), position, rotation logarithm}.
+ * In our notation a key's rotation is the conjugate (checked against the character's rest pose: head and pelvis match the bind pose).
  */
 export function readCaf(f: Cry1File, bones: readonly Cry1Bone[], name: string): NodeMotion {
   const t = readTiming(f), byCtrl = new Map(bones.map((b, i) => [b.ctrl, i])), chan = new Map<number, NodeChannel>();
@@ -182,9 +182,9 @@ export function readCaf(f: Cry1File, bones: readonly Cry1Bone[], name: string): 
 }
 
 /**
- * Анимация узлов .cga (контроллеры 0x826: тип, ключей, флаги, id): TCB3 (9) — {время, вектор, t, c, b, ein, eout},
- * TCBQ (10) — {время, ось·угол (x, y, z, угол), …}: поворот каждого ключа — относительно предыдущего (как TCB-ключи 3ds Max),
- * линейные 3 (3) — {время, вектор}, LinQ (4) — {время, кватернион}. Интерполяция — линейная/сферическая.
+ * .cga node animation (controllers 0x826: type, keys, flags, id): TCB3 (9) = {time, vector, t, c, b, ein, eout},
+ * TCBQ (10) = {time, axis·angle (x, y, z, angle), …}: each key's rotation is relative to the previous one (like 3ds Max TCB keys),
+ * linear 3 (3) = {time, vector}, LinQ (4) = {time, quaternion}. Interpolation is linear/spherical.
  */
 function readNodeController(f: Cry1File, id: number, kind: 'pos' | 'rot' | 'scl', secsPerTick: number): Array<[number, number[]]> | null {
   const c = f.byId.get(id);
@@ -212,29 +212,29 @@ const qmul = (a: number[], b: number[]): number[] => [
   a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]! + a[3]! * b[0]!,
 ];
 
-// ---------- модель ----------
-/** Шаблоны шейдеров Far Cry, где альфа текстуры — прозрачность (листва, наклейки, стекло, вспышки); в «…GlossAlpha» альфа — блеск, не прозрачность. */
+// ---------- model ----------
+/** Far Cry shader templates where texture alpha is transparency (foliage, decals, glass, flashes); in "…GlossAlpha" alpha is gloss, not transparency. */
 const CUTOUT = /plants|leaf|leaves|grass|fence|alphatest|alphablend|alphaadd|decal|glass|muzzle|flare|hologram/i;
-export interface Cry1Options { /** Шаблоны шейдеров, которые не рисуются (NoDraw — служебная геометрия). */ hidden?: RegExp }
+export interface Cry1Options { /** Shader templates that are not drawn (NoDraw: helper geometry). */ hidden?: RegExp }
 
-/** Модель .cgf/.cga: меши узлов (матрица узла), материалы по граням; персонаж — скелет и скининг по связям вершин с костями. */
+/** .cgf/.cga model: node meshes (node matrix), materials per face; characters get a skeleton and skinning from vertex-bone links. */
 export function cry1Model(buf: ArrayBuffer, name = ''): Model {
   const f = parseCry1(buf);
   if (f.fileType === 0xffff0001) throw new Error('Это анимация CryEngine 1 (.caf) — откройте модель персонажа, анимации подключаются из её .cal');
   const nodes = f.chunks.filter((c) => c.type === CT.NODE).map((c) => readNode(f, c));
   const mtls = new Map<number, Cry1Mtl>();
-  for (const c of f.chunks) if (c.type === CT.MTL) try { mtls.set(c.id, readMtl(f, c)); } catch { /* битый материал */ }
+  for (const c of f.chunks) if (c.type === CT.MTL) try { mtls.set(c.id, readMtl(f, c)); } catch { /* broken material */ }
   const bones = readBones(f), t = readTiming(f);
   const nodeIndex = new Map(nodes.map((n, i) => [n.id, i]));
-  // мировые матрицы узлов (матрица узла — относительно родителя)
+  // node world matrices (a node matrix is relative to its parent)
   const world: Float64Array[] = [];
   const worldOf = (i: number, depth = 0): Float64Array => {
     if (world[i]) return world[i]!;
     const n = nodes[i]!, L = rows44(n.tm), pi = nodeIndex.get(n.parent);
     return (world[i] = pi !== undefined && depth < 64 ? mulCol(worldOf(pi, depth + 1), L) : L);
   };
-  // анимированные узлы .cga — скелет из узлов (каждый меш привязан к своему узлу)
-  // контроллеры узлов; анимированной модель считается, только если ключи действительно меняются (у части статики — по одному ключу)
+  // animated .cga nodes: a skeleton made of nodes (each mesh is bound to its own node)
+  // node controllers; the model counts as animated only if keys really change (some static meshes have a single key)
   const ctrls = nodes.map((n) => (['pos', 'rot', 'scl'] as const).map((k, j) => readNodeController(f, n.ctrl[j]!, k, t.secsPerTick)));
   const moves = (k: Array<[number, number[]]> | null) => !!k && k.length > 1 && k.some(([, v]) => v.some((x, j) => Math.abs(x - k[0]![1][j]!) > 1e-4));
   const animated = !bones && ctrls.some((c) => c.some(moves));
@@ -247,7 +247,7 @@ export function cry1Model(buf: ArrayBuffer, name = ''): Model {
     });
   } else if (animated) nodes.forEach((n, i) => { const W = worldOf(i), pi = nodeIndex.get(n.parent); skelNodes.push({ name: n.name, parent: pi ?? -1, local: pi !== undefined ? mulCol(affineInv(worldOf(pi)), W) : W, offset: affineInv(W) }); });
 
-  // меши: по узлу, грани разложены по материалам; вершины разворачиваются по углам граней (UV — по своей сетке)
+  // meshes: one per node, faces split by material; vertices are unrolled per face corner (UVs follow their own mesh)
   const groups = new Map<string, { mtl: Cry1Mtl | null; P: number[]; N: number[]; U: number[]; B: number[]; W: number[]; I: number[] }>();
   let nMesh = 0;
   nodes.forEach((n, ni) => {
@@ -256,7 +256,7 @@ export function cry1Model(buf: ArrayBuffer, name = ''): Model {
     const m = readMesh(f, mc);
     nMesh++;
     const M = worldOf(ni), nodeMtl = mtls.get(n.mtl) ?? null;
-    // вершины в метрах: у персонажа — из связей с костями (как считает движок), иначе — матрицей узла
+    // vertices in metres: for characters from the bone links (as the engine computes them), otherwise with the node matrix
     const P = new Float32Array(m.nv * 3), N = new Float32Array(m.nv * 3), bw: Array<Array<[number, number]>> = [];
     for (let v = 0; v < m.nv; v++) {
       const x = m.pos[v * 3]!, y = m.pos[v * 3 + 1]!, z = m.pos[v * 3 + 2]!;
@@ -306,7 +306,7 @@ export function cry1Model(buf: ArrayBuffer, name = ''): Model {
   const hidden = /^(nodraw|nouvmap|tbd)$/i;
   const meshes: Mesh[] = [...groups.values()].filter((g) => g.I.length).map((g, i) => {
     const n = g.P.length / 3, sh = g.mtl?.shader ?? '', tex = (g.mtl?.diffuse ?? '').replace(/\\/g, '/');
-    // одинаковые вершины (позиция, нормаль, UV, кости) склеиваются
+    // identical vertices (position, normal, UV, bones) are merged
     const key = new Map<string, number>(), P: number[] = [], N: number[] = [], U: number[] = [], B: number[] = [], W: number[] = [], I: number[] = [];
     for (let v = 0; v < n; v++) {
       const k = `${g.P[v * 3]},${g.P[v * 3 + 1]},${g.P[v * 3 + 2]},${g.N[v * 3]!.toFixed(4)},${g.N[v * 3 + 1]!.toFixed(4)},${g.N[v * 3 + 2]!.toFixed(4)},${g.U[v * 2]},${g.U[v * 2 + 1]}`;
@@ -349,10 +349,10 @@ export function cry1Model(buf: ArrayBuffer, name = ''): Model {
   return { meshes, skeleton, motions, bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: 0, info, meta: { cry1Bones: bones ?? undefined } };
 }
 
-/** CRC-32 имени кости — id контроллера в .caf. */
+/** CRC-32 of a bone name: the controller id in .caf. */
 export const cry1CtrlId = (name: string): number => crc32(new TextEncoder().encode(name)) >>> 0;
 
-/** Список анимаций .cal: строки «имя = путь.caf» (путь — от Objects/Characters/Animations), «//» — комментарии. */
+/** .cal animation list: lines "name = path.caf" (path relative to Objects/Characters/Animations), "//" starts a comment. */
 export function parseCal(text: string): Array<{ name: string; path: string }> {
   const out: Array<{ name: string; path: string }> = [];
   for (const line of text.split(/\r?\n/)) {

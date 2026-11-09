@@ -1,4 +1,4 @@
-// «Папка игры»: loose-файлы выбранной папки как виртуальный архив (поиск по суффиксу пути, без чтения содержимого).
+// "Game folder": loose files of the selected folder as a virtual archive (lookup by path suffix, without reading contents).
 import { stripExt } from '../binary';
 import type { Archive, ArchiveEntry, BlobFile } from '../types';
 import { createArchive, TEXTURE_RE } from './common';
@@ -7,7 +7,7 @@ interface FolderEntry extends ArchiveEntry { src: BlobFile }
 
 const relPath = (f: BlobFile): string => (f.webkitRelativePath || f.name).replace(/\\/g, '/');
 
-/** Индекс папки: пути, полные и по суффиксам (собирается кусками — см. openFolderAsync). */
+/** Folder index: paths, full and by suffix (built in chunks, see openFolderAsync). */
 class FolderIndex {
   entries: FolderEntry[] = []; full = new Map<string, FolderEntry>(); byBase = new Map<string, FolderEntry>(); bySuffix = new Map<string, FolderEntry>(); root = '';
   add(f: BlobFile): void {
@@ -34,7 +34,7 @@ class FolderIndex {
       blobOf: (e) => e.src,
       displayName: (e) => e.src.name,
       keepFirstTextureKey: true,
-      // ключи по всем суффиксам пути: a/b/c, b/c, c — без привязки к корню папки
+      // keys for every path suffix: a/b/c, b/c, c — not tied to the folder root
       textureKeys: (e) => {
         const parts = stripExt(e.path).split('/');
         return TEXTURE_RE.test(e.path) ? parts.map((_, i) => parts.slice(i).join('/')) : [];
@@ -49,7 +49,7 @@ export function openFolder(files: readonly BlobFile[]): Archive {
   return ix.archive();
 }
 
-/** То же, но кусками по chunk файлов с передачей управления браузеру (большие папки игр — сотни тысяч файлов). */
+/** The same, but in chunks of `chunk` files, yielding to the browser (large game folders have hundreds of thousands of files). */
 export async function openFolderAsync(files: readonly BlobFile[], onProgress?: (done: number, total: number) => void, chunk = 5000): Promise<Archive> {
   const ix = new FolderIndex();
   for (let i = 0; i < files.length; i += chunk) {

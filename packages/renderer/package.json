@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/renderer",
-  "version": "0.1.0",
-  "description": "gmv: WebGL2-рендерер и просмотрщик",
+  "version": "0.1.1",
+  "description": "gmv: WebGL2 renderer and viewer",
   "keywords": [
     "gmv",
     "webgl2",
@@ -40,7 +40,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.1"
   },
   "publishConfig": {
     "access": "public"

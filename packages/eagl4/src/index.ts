@@ -1,9 +1,9 @@
-// EAGL 4 (Electronic Arts, Black Box): Need for Speed World — машины (GEOMETRY.bin + TEXTURES.BIN) и город (TRACKS/*.BUN).
+// EAGL 4 (Electronic Arts, Black Box): Need for Speed World — cars (GEOMETRY.bin + TEXTURES.BIN) and the city (TRACKS/*.BUN).
 import { u32le } from '@gmvjs/core/binary';
 import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-/** Город (L5RA.BUN) и номерные секции потоковой загрузки (STREAML5RA_5407.BUN); файлы с хешем в имени — библиотеки. */
+/** The city (L5RA.BUN) and numbered streaming sections (STREAML5RA_5407.BUN); files with a hash in the name are libraries. */
 const TRACK_RE = /(^|\/)tracks\/(stream[a-z]\d[a-z]{2}_\d+|[a-z]\d[a-z]{2})\.bun$/i, TRACK_NAME_RE = /^(stream[a-z]\d[a-z]{2}_\d+|[a-z]\d[a-z]{2})\.bun$/i;
 
 export const eagl4Engine = defineEngine({
@@ -14,7 +14,7 @@ export const eagl4Engine = defineEngine({
     {
       id: 'nfsw-car', title: 'NFS World: машина (CARS/<машина>/GEOMETRY.bin)', engine: 'eagl4', extensions: ['bin'], status: 'beta',
       pathPattern: /(^|\/)geometry\.bin$/,
-      // чанк 0x80134000 (геометрия Black Box) в начале файла
+      // chunk 0x80134000 (Black Box geometry) at the start of the file
       sniff: (h) => (u32le(h, 0) === 0x80134000 ? 1 : 0),
       load: async (main, ctx) => (await import('./nfsgeom')).loadNfsCar(main, ctx),
     },

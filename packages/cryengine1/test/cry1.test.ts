@@ -1,5 +1,5 @@
-// CryEngine 1 (Far Cry, «CryTek» 0x744): синтетические файлы — узел с матрицей, меш в сантиметрах, материалы 0x746/0x745,
-// флаг костей без связей (статика), анимация узла .cga, список анимаций .cal.
+// CryEngine 1 (Far Cry, "CryTek" 0x744): synthetic files — a node with a matrix, a mesh in centimetres, materials 0x746/0x745,
+// the bones flag without links (static), a .cga node animation, a .cal animation list.
 import { describe, expect, it } from 'vitest';
 import { cry1Model, isCryTek, parseCal, parseCry1 } from '../src/cry1';
 
@@ -23,12 +23,12 @@ describe('CryEngine 1 (Far Cry)', () => {
   });
 
   it('старый материал 0x745, листва — вырезание по альфе; флаг костей без связей не мешает', () => {
-    // после UV — цвета вершин (3 байта на вершину), а не связи с костями
+    // after the UVs come vertex colors (3 bytes per vertex), not bone links
     const buf = cryFile([mtl('s_jb(TemplPlants1)/mat_leaves', 'bush.dds', 0x745), node('bush', 3, 1, ident()), mesh(tri.pos, tri.faces, tri.uvs, new Uint8Array(9).fill(200), 1)]);
     const m = cry1Model(buf, 'bush.cgf');
     expect(m.meshes[0]!.texture).toBe('bush.dds');
     expect(m.meshes[0]!.alphaTest).toBe(true);
-    // «GlossAlpha» — альфа как блеск, не прозрачность
+    // "GlossAlpha": alpha is gloss, not transparency
     const g = cry1Model(cryFile([mtl('s(TemplBumpSpec_HP_GlossAlpha)', 'a.dds'), node('n', 3, 1, ident()), mesh(tri.pos, tri.faces, tri.uvs)]), 'g.cgf');
     expect(g.meshes[0]!.alphaTest).toBeUndefined();
   });
@@ -82,7 +82,7 @@ describe('Far Cry: уровни (.cry)', async () => {
     expect(ed.objects.map((o) => [o.type, o.model, o.hidden])).toEqual([['Brush', 'Objects\\rock.cgf', false], ['Entity', 'Objects\\characters\\harlan.cgf', true], ['PrototypeEntity', 'Objects\\can.cgf', false]]);
     expect(ed.vegetation.get(3)?.file).toBe('Objects\\palm.cgf');
     expect(ed.libraries).toEqual(['Physicalized_Objects']);
-    // поворот на 90° вокруг Z, масштаб 2, перенос
+    // rotation by 90° about Z, scale 2, translation
     const M = objectMatrix([10, 20, 30], [0, 0, 90], [2, 2, 2]).map((v) => Math.round(v * 1000) / 1000 + 0);
     expect(M).toEqual([0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 10, 20, 30, 1]);
   });
@@ -91,7 +91,7 @@ describe('Far Cry: уровни (.cry)', async () => {
     [[100, 200, 17.5, 1.5, 3], [4, 8, 0, 1, 7]].forEach(([x, y, z, s, i], k) => { dv.setFloat32(k * 19, x!, true); dv.setFloat32(k * 19 + 4, y!, true); dv.setFloat32(k * 19 + 8, z!, true); dv.setFloat32(k * 19 + 12, s!, true); b[k * 19 + 16] = i!; });
     expect(parseVegetation(b)).toEqual([{ x: 100, y: 200, z: 17.5, s: 1.5, i: 3 }, { x: 4, y: 8, z: 0, s: 1, i: 7 }]);
     const N = 4, h = new Uint16Array(N * N);
-    h[1 * N + 2] = 256 * 10; // x = 1, y = 2 → 10 м
+    h[1 * N + 2] = 256 * 10; // x = 1, y = 2 → 10 m
     const t = terrainMesh(h, N, 2, 1, null);
     const v = 1 * (N + 1) + 2;
     expect([t.pos[v * 3], t.pos[v * 3 + 1], t.pos[v * 3 + 2]]).toEqual([2, 4, 10]);

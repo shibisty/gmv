@@ -1,18 +1,20 @@
-# @gmvjs/iw — IW Engine (Call of Duty), через экспорт Cast
+# @gmvjs/iw — IW Engine (Call of Duty), via Cast export
 
-IW Engine (Call of Duty): пока мост — модели и анимации, выгруженные Greyhound / Wraith / Mako / Legion в формат Cast.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+IW Engine (Call of Duty): a bridge for now; models and animations exported by Greyhound / Wraith / Mako / Legion to the Cast format.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/iw
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { iwEngine } from '@gmvjs/iw';
 const session = new ViewerSession(createRegistry([iwEngine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,26 +32,30 @@ import cod from '@gmvjs/iw/cod';
 const session = new ViewerSession(createRegistry([cod.engine]), cod.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Особенности |
+| Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/iw/cod` | `cod` | Call of Duty (CoD4 и новее, Black Ops, MW, Warzone…) — экспорт Cast | 🔌 мост (через экспорт) | — |
+| `@gmvjs/iw/cod` | `cod` | Call of Duty (CoD4 and later, Black Ops, MW, Warzone…) — Cast export | 🔌 bridge (via export) | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `cast` | Cast | `.cast` + анимации `.cast` | 🔌 мост (через экспорт) |
+| `cast` | Cast | `.cast` + `.cast` animations | 🔌 bridge (via export) |
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 
-## Не сделано
+## Not done yet
 
-- Нативные fastfile, старый `xmodel` (CoD1/CoD2, `.iwd`)
+- Native fastfiles, the old `xmodel` (CoD1/CoD2, `.iwd`)
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

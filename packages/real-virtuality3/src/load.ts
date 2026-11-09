@@ -1,5 +1,5 @@
-// Загрузка Arma: отдельный P3D (+ текстуры из конфига, если класс найден) и «класс конфига»:
-// оружие с обвесом из LinkedItems, форма/бронежилет/шлем с камуфляжем, солдат с экипировкой из linkedItems.
+// Arma loading: a single P3D (+ textures from the config, if the class is found) and a "config class":
+// a weapon with attachments from LinkedItems, a uniform/vest/helmet with camouflage, a soldier with gear from linkedItems.
 import { decodeText } from '@gmvjs/core/binary';
 import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
@@ -14,7 +14,7 @@ async function readModel(ctx: LoadContext, path: string): Promise<OdolModel | nu
   return u8 ? parseOdol(u8) : null;
 }
 
-/** Применить текстуры скрытых выделений к мешам. */
+/** Apply hidden selection textures to meshes. */
 function applyHidden(meshes: Mesh[], tex: Map<string, string>): number {
   let n = 0;
   for (const m of meshes) {
@@ -30,7 +30,7 @@ function applyHidden(meshes: Mesh[], tex: Map<string, string>): number {
   return n;
 }
 
-/** Классы, ссылающиеся на модель (CfgVehicles.model, CfgWeapons.model, ItemInfo.uniformModel). */
+/** Classes referencing the model (CfgVehicles.model, CfgWeapons.model, ItemInfo.uniformModel). */
 function classesForModel(root: RapClass, path: string): RapClass[] {
   const out: RapClass[] = [];
   for (const cfg of ['cfgvehicles', 'cfgweapons'])
@@ -57,7 +57,7 @@ export async function loadP3d(main: VFile, ctx: LoadContext): Promise<Model> {
 
 interface Part { title: string; path: string; tex: Map<string, string>; matrix?: Float32Array; from?: string }
 
-/** Детали класса: основная модель + надетое снаряжение / обвес. */
+/** Class parts: the main model + worn gear / attachments. */
 function partsOf(root: RapClass, cfgName: string, clsName: string, info: string[]): Part[] {
   const cfgs = { v: root.classes.get('cfgvehicles'), w: root.classes.get('cfgweapons') };
   const C = (cfgName === 'cfgvehicles' ? cfgs.v : cfgs.w)?.classes.get(clsName.toLowerCase());
@@ -76,7 +76,7 @@ function partsOf(root: RapClass, cfgName: string, clsName: string, info: string[
   };
   if (cfgName === 'cfgvehicles') {
     parts.push({ title: C.name, path: modelPath(str(get(C, 'model', root))), tex: hiddenTextures(C, root), from: C.name });
-    // снаряжение: жилет, шлем, ПНВ, очки
+    // gear: vest, helmet, NVG, glasses
     for (const it of strs(get(C, 'linkeditems', root))) {
       const w = cfgs.w?.classes.get(it.toLowerCase());
       if (!w) { if (!/^item(map|compass|watch|radio|gps)$/i.test(it)) info.push(`Нет класса снаряжения ${it} (из игры?)`); continue; }
@@ -85,7 +85,7 @@ function partsOf(root: RapClass, cfgName: string, clsName: string, info: string[
     return parts;
   }
   if (wearable(C, '')) return parts;
-  // оружие / предмет
+  // weapon / item
   parts.push({ title: C.name, path: modelPath(str(get(C, 'model', root))), tex: hiddenTextures(C, root), from: C.name });
   const linked = sub(C, 'linkeditems', root), slots = sub(C, 'weaponslotsinfo', root);
   const proxyOf = (slot: string) => (slots && slot ? str(get(sub(slots, slot, root) ?? slots, 'linkproxy', root)) : '');
@@ -96,9 +96,9 @@ function partsOf(root: RapClass, cfgName: string, clsName: string, info: string[
     used.add(slot.toLowerCase());
     parts.push({ title: `${slot}: ${w.name}${how}`, path: modelPath(str(get(w, 'model', root))), tex: hiddenTextures(w, root), from: w.name, proxy: proxyOf(slot) } as Part & { proxy?: string });
   };
-  // обвес «из коробки» (LinkedItems)
+  // stock attachments (LinkedItems)
   if (linked) for (const li of linked.classes.values()) attach(str(get(li, 'slot', root)), str(get(li, 'item', root)), '');
-  // остальные слоты: первый совместимый предмет из открытых модов (compatibleItems — массив или класс «item = 1»)
+  // other slots: the first compatible item from the open mods (compatibleItems is an array or an "item = 1" class)
   if (slots) {
     const free: string[] = [];
     for (const sl of slots.classes.values()) {

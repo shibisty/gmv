@@ -1,18 +1,20 @@
 # @gmvjs/dunia1 — Dunia Engine 1 (Far Cry 2)
 
-Dunia Engine 1 (Far Cry 2; Dunia 2 — Far Cry 3 и новее — пока не поддержан): архивы `.fat/.dat` (FAT2 v5, LZO), модели `.xbg`, текстуры `.xbt`, анимации `.mab` с корневым движением, наборы персонажей, уровни `.fc2level`.
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Dunia Engine 1 (Far Cry 2; Dunia 2, Far Cry 3 and later, is not supported yet): `.fat/.dat` archives (FAT2 v5, LZO), `.xbg` models, `.xbt` textures, `.mab` animations with root motion, character outfits, `.fc2level` levels.
 
-## Установка
+An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
+
+## Installation
 
 ```sh
 npm i @gmvjs/core @gmvjs/dunia1 @gmvjs/codecs
 ```
 
-## Подключение
+## Usage
 
-Весь движок (все игры):
+The whole engine (all games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -21,7 +23,7 @@ import { dunia1Engine } from '@gmvjs/dunia1';
 const session = new ViewerSession(createRegistry([dunia1Engine]));
 ```
 
-Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
+One game: a package subpath (the game preset and an engine limited to that game):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
@@ -30,38 +32,42 @@ import farcry2 from '@gmvjs/dunia1/farcry2';
 const session = new ViewerSession(createRegistry([farcry2.engine]), farcry2.preset.id);
 ```
 
-## Игры (подпути)
+## Games (subpaths)
 
-| Импорт | Пресет | Игра | Статус | Только для этой игры |
+| Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
-| `@gmvjs/dunia1/farcry2` | `farcry2` | Far Cry 2 (2008) | 🟡 бета | — |
+| `@gmvjs/dunia1/farcry2` | `farcry2` | Far Cry 2 (2008) | 🟡 beta | — |
 
-## Форматы
+## Formats
 
-| id | Что | Файлы | Статус |
+| id | What | Files | Status |
 |---|---|---|---|
-| `dunia-xbg` | Far Cry 2: модель .xbg | `.xbg` + анимации `.mab` | 🟡 бета |
-| `dunia-level` | Far Cry 2: уровень (worlds/<мир>/maps/*.fc2level — карта 1×1 км с объектами; <мир>.fc2level — весь мир) | `.fc2level` | 🟡 бета |
+| `dunia-xbg` | Far Cry 2: .xbg model | `.xbg` + `.mab` animations | 🟡 beta |
+| `dunia-level` | Far Cry 2: level (worlds/<world>/maps/*.fc2level is a 1×1 km map with objects; <world>.fc2level is the whole world) | `.fc2level` | 🟡 beta |
 
-## Архивы
+## Archives
 
-- `dunia-fat` — Far Cry 2: архивы .fat + .dat (`.fat`)
+- `dunia-fat` — Far Cry 2: .fat + .dat archives (`.fat`)
 
-## Текстуры
+## Textures
 
 - `xbt` — `.xbt`
 
-## Зависимости
+## Dependencies
 
-- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 - `@gmvjs/codecs` — LZO
 
-## Не сделано
+## Not done yet
 
-- Лицевая анимация
+- Facial animation
 - Havok
-- Точные деревья RealTree, небо, смешивание слоёв рельефа
+- Exact RealTree trees, sky, terrain layer blending
 
-## Лицензия
+## License
 
 MIT
+
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
+
+If this project helps you, consider supporting its development on Patreon ❤️

@@ -1,4 +1,4 @@
-// BSA (TES4-формат): Oblivion v103, Fallout 3 / New Vegas / Skyrim LE v104, Skyrim SE v105.
+// BSA (TES4 format): Oblivion v103, Fallout 3 / New Vegas / Skyrim LE v104, Skyrim SE v105.
 import { ascii, normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { inflateZlib } from '@gmvjs/core/codecs/zlib';
@@ -23,7 +23,7 @@ export async function openBsa(file: BlobFile): Promise<Archive> {
   const files: Array<{ dir: string; size: number; off: number }> = [];
   for (let i = 0; i < folderCount; i++) {
     const len = u8[p]!;
-    const dir = ascii(u8, p + 1, p + len); // len включает завершающий 0
+    const dir = ascii(u8, p + 1, p + len); // len includes the terminating 0
     p += 1 + len;
     for (let j = 0; j < counts[i]!; j++) { files.push({ dir, size: dv.getUint32(p + 8, true), off: dv.getUint32(p + 12, true) }); p += 16; }
   }

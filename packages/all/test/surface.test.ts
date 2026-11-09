@@ -45,7 +45,7 @@ describe('PBR-поверхность', () => {
     const a = s.addFolder([
       file(makeMd2(), 'tris.md2', 'm/tris.md2'),
       file(makeDdsArgb(4, 4, 0xffc83228), 'skin_d.dds', 'm/skin_d.dds'),
-      file(makeDdsArgb(4, 4, 0xffff40c0), 'skin_orm.dds', 'm/skin_orm.dds'), // R 255 AO, G 64 шероховатость, B 192 металл
+      file(makeDdsArgb(4, 4, 0xffff40c0), 'skin_orm.dds', 'm/skin_orm.dds'), // R 255 AO, G 64 roughness, B 192 metal
     ]);
     await s.loadModel([a.fileOf(a.entries.find((e) => e.path.endsWith('.md2'))!)]);
     const t = await s.resolveTexture(0);

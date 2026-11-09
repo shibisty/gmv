@@ -1,4 +1,4 @@
-// SnowRunner / Expeditions — подпуть `@gmvjs/spintires/snowrunner`: пресет игры и движок только с ней.
+// SnowRunner / Expeditions — subpath `@gmvjs/spintires/snowrunner`: the game preset and an engine limited to it.
 import { pickGames } from '@gmvjs/core/plugin';
 import { spintiresEngine } from '../index';
 

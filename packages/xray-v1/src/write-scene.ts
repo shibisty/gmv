@@ -1,34 +1,34 @@
-// Запись сцены уровня X-Ray SDK 0.7 (ЗП): <уровень>.level и <уровень>/scene_object.part (ini, CRLF, Windows-1251).
-// Остальные части (свет, секторы, порталы, спавн, AI-сетка) добавляются в LevelEditor.
+// Writing an X-Ray SDK 0.7 level scene (CoP): <level>.level and <level>/scene_object.part (ini, CRLF, Windows-1251).
+// The other parts (lights, sectors, portals, spawn, AI grid) are added in LevelEditor.
 
 export interface SceneObjectOut {
-  /** Имя экземпляра в сцене. */
+  /** Instance name in the scene. */
   name: string;
-  /** Путь объекта в rawdata/objects без расширения, например «gmv\\metro\\tunnel_01». */
+  /** Object path in rawdata/objects without extension, for example "gmv\\metro\\tunnel_01". */
   reference: string;
   position: number[];
-  /** Углы, как в part-файле (см. sceneRotation), либо матрица поворота 3×3 (строки-векторы). */
+  /** Angles as in the part file (see sceneRotation), or a 3×3 rotation matrix (row vectors). */
   rotation?: number[];
   matrix?: number[];
   scale?: number[];
 }
 export interface SceneOut { name: string; objects: SceneObjectOut[]; owner?: string; camera?: { pos: number[]; hpb: number[] } }
 
-/** Углы part-файла по матрице поворота (обратное к sceneRotation). */
+/** Part-file angles from a rotation matrix (the inverse of sceneRotation). */
 export function sceneEuler(R: ArrayLike<number>): number[] {
   // sceneRotation = transpose(setHPB(y, x, z)) -> m = transpose(R)
   const m = [R[0]!, R[3]!, R[6]!, R[1]!, R[4]!, R[7]!, R[2]!, R[5]!, R[8]!];
   const p = Math.asin(Math.max(-1, Math.min(1, m[5]!)));
   let h: number, b: number;
   if (Math.abs(m[5]!) < 0.99999) { h = Math.atan2(-m[2]!, m[8]!); b = Math.atan2(-m[3]!, m[4]!); }
-  else { h = 0; b = Math.atan2(m[1]!, m[0]!); } // вырожденный случай (тангаж ±90°)
+  else { h = 0; b = Math.atan2(m[1]!, m[0]!); } // degenerate case (pitch ±90°)
   return [p, h, b];
 }
 
 const f6 = (v: number) => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
 const vec = (a: number[]) => a.map(f6).join(', ');
 
-/** ini в стиле SDK: секции по алфавиту, ключи по алфавиту, «ключ = значение» с выравниванием, пустая строка из пробела. */
+/** SDK-style ini: sections and keys sorted alphabetically, "key = value" aligned, an empty line made of a space. */
 export function writeIni(sections: Record<string, Record<string, string>>): string {
   let s = '';
   for (const name of Object.keys(sections).sort()) {
@@ -48,7 +48,7 @@ function encode1251(s: string): Uint8Array {
 
 const rnd64 = () => { let v = 0n; for (let i = 0; i < 8; i++) v = (v << 8n) | BigInt(Math.floor(Math.random() * 256)); return v.toString(); };
 
-/** Файлы сцены: путь (относительно rawdata/levels) -> байты. */
+/** Scene files: path (relative to rawdata/levels) -> bytes. */
 export function writeScene(sc: SceneOut): Map<string, Uint8Array> {
   const g0 = rnd64(), g1 = rnd64(), now = Math.floor(Date.now() / 1000);
   const objects: Record<string, Record<string, string>> = {};
@@ -66,7 +66,7 @@ export function writeScene(sc: SceneOut): Map<string, Uint8Array> {
     modif: { name: '', time: '0' },
     ...objects,
   });
-  // камера: над центром сцены
+  // camera: above the scene centre
   let cam = sc.camera;
   if (!cam) {
     const c = [0, 0, 0];

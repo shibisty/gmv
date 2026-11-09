@@ -1,5 +1,5 @@
-// EA JDLZ (Need for Speed: Underground…World): LZ77 с двумя потоками флагов. Заголовок 16 байт:
-// «JDLZ», 0x02 0x10 0 0, u32 размер распакованных, u32 размер сжатых.
+// EA JDLZ (Need for Speed: Underground…World): LZ77 with two flag streams. 16-byte header:
+// "JDLZ", 0x02 0x10 0 0, u32 unpacked size, u32 compressed size.
 
 export function jdlz(src: Uint8Array): Uint8Array {
   if (src[0] !== 0x4a || src[1] !== 0x44 || src[2] !== 0x4c || src[3] !== 0x5a) throw new Error('JDLZ: нет сигнатуры');

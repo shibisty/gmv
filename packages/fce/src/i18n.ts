@@ -1,4 +1,4 @@
-// Английские тексты движка fce (русские — в самих плагинах).
+// English texts of the fce engine (Russian ones live in the plugins themselves).
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {

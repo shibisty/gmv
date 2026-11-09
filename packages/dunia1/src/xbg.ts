@@ -1,25 +1,25 @@
-// Модели Dunia (Far Cry 2): .xbg (геометрия) и .xbm (материал) — один контейнер «HSEM» (MESH):
-//   u32 «MESH», u16 версия 0x2a, u16, u32 хеш, …, u32 [0x1c] число корневых чанков; чанк — u32 тег (байты наоборот),
-//   u32 1, u32 полный размер, u32 размер своих данных, u32 число детей; дети идут перед своими данными.
-// Чанки .xbg:
-//   RMTL — материалы: u32 n, u32 0, n × (u32 длина, путь .xbm, 0);
-//   NODE — узлы: u32 n, u32 0, n × (i32 первый ребёнок, i32 следующий, i32 родитель, кватернион xyzw, позиция, масштаб,
-//          i32, f32, f32, u32 длина, имя, 0, u32 хеш);
-//   SKID — части: u32 n, n × (u32 хеш, u16 LOD, u16 узел);  SKND — части: u32 n, n × (f32 дистанция, сфера f32×4,
-//          рамка f32×6, u32 LOD, u32, u32 длина, имя «…_LOD0», 0), детский CLUS — по части: u32 k, k × кластер
-//          (u16 материал, u16 треугольников ×2, u16 индексов, u16 шаг, u16 вершин, u16 формат, u16×48 — узлы для костей вершин);
-//   LODS — геометрия: u32 число LOD, на LOD: f32 дистанция, u32 буферов, буферы (u32 формат, u32 шаг, u32 вершин,
-//          u32 смещение в данных вершин LOD), u32 число примитивов, примитивы по 7×u32 (буфер, часть, кластер в части,
-//          первый индекс, последняя вершина в буфере, смещение первой вершины в байтах, 0), u32 байт вершин +
-//          выравнивание до 16 (по файлу), вершины всех буферов, u32 индексов + выравнивание, u16 индексы (от начала буфера);
-//   PCMP / UCMP — распаковка позиций / UV: f32 сдвиг, f32 множитель (значение = s16 · множитель + сдвиг).
-// Вершина 16 байт (0x008a, трава): позиция, UV, цвет — нормали считаются по треугольникам.
-// Вершина 32 байта (формат 0x0bca): позиция s16×3 + s16 (1), UV s16×2, UV2 s16×2, нормаль u8×4 (BGRA), цвет u8×4,
-//   касательная, бинормаль. 40 байт (0x0bda, скин): позиция, UV, UV2, веса u8×4, кости u8×4 (номер в таблице кластера),
-//   нормаль, цвет, касательная, бинормаль. Треугольники — по часовой (D3D): при чтении меняем порядок.
-// Материал .xbm: тот же контейнер, чанк DMTL: 5 байт, u32+имя, u32+шейдер, u32 n, n × (u32+путь .xbt, u32+слот), числа.
-//   Слоты цвета по шейдерам: Generic/Weapon/Vehicle/Hair/Leaf — DiffuseTexture1, Skin — SkinTexture, Cloth — FabricTexture.
-// Система координат — Z вверх, метры.
+// Dunia models (Far Cry 2): .xbg (geometry) and .xbm (material) share the "HSEM" (MESH) container:
+//   u32 "MESH", u16 version 0x2a, u16, u32 hash, …, u32 [0x1c] root chunk count; a chunk is u32 tag (bytes reversed),
+//   u32 1, u32 full size, u32 own data size, u32 child count; children come before their data.
+// .xbg chunks:
+//   RMTL = materials: u32 n, u32 0, n × (u32 length, .xbm path, 0);
+//   NODE = nodes: u32 n, u32 0, n × (i32 first child, i32 next, i32 parent, quaternion xyzw, position, scale,
+//          i32, f32, f32, u32 length, name, 0, u32 hash);
+//   SKID = parts: u32 n, n × (u32 hash, u16 LOD, u16 node);  SKND = parts: u32 n, n × (f32 distance, sphere f32×4,
+//          box f32×6, u32 LOD, u32, u32 length, name "…_LOD0", 0), a child CLUS per part: u32 k, k × cluster
+//          (u16 material, u16 triangles ×2, u16 indices, u16 stride, u16 vertices, u16 format, u16×48 = nodes for vertex bones);
+//   LODS = geometry: u32 LOD count, per LOD: f32 distance, u32 buffers, buffers (u32 format, u32 stride, u32 vertices,
+//          u32 offset in the LOD vertex data), u32 primitive count, primitives of 7×u32 (buffer, part, cluster in the part,
+//          first index, last vertex in the buffer, byte offset of the first vertex, 0), u32 vertex bytes +
+//          alignment to 16 (in the file), vertices of all buffers, u32 indices + alignment, u16 indices (from the buffer start);
+//   PCMP / UCMP = position / UV decompression: f32 offset, f32 multiplier (value = s16 · multiplier + offset).
+// 16-byte vertex (0x008a, grass): position, UV, color; normals are computed from triangles.
+// 32-byte vertex (format 0x0bca): position s16×3 + s16 (1), UV s16×2, UV2 s16×2, normal u8×4 (BGRA), color u8×4,
+//   tangent, binormal. 40 bytes (0x0bda, skinned): position, UV, UV2, weights u8×4, bones u8×4 (cluster table index),
+//   normal, color, tangent, binormal. Triangles are clockwise (D3D): the order is swapped on read.
+// .xbm material: the same container, DMTL chunk: 5 bytes, u32+name, u32+shader, u32 n, n × (u32+.xbt path, u32+slot), numbers.
+//   Color slots by shader: Generic/Weapon/Vehicle/Hair/Leaf use DiffuseTexture1, Skin uses SkinTexture, Cloth uses FabricTexture.
+// Coordinate system: Z up, metres.
 import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
 import type { LoadContext } from '@gmvjs/core/plugin';
@@ -65,13 +65,13 @@ class R {
 export interface XbgNode { name: string; parent: number; rot: number[]; pos: number[]; scale: number[] }
 export interface XbgCluster { mat: number; tris: number; palette: number[] }
 export interface XbgPrim { buffer: number; part: number; cluster: number; firstIndex: number; lastVertex: number; firstVertex: number }
-/** Вершинный буфер LOD: формат, шаг, число вершин, смещение в общих данных вершин LOD. */
+/** LOD vertex buffer: format, stride, vertex count, offset in the LOD's shared vertex data. */
 export interface XbgBuffer { format: number; stride: number; vcount: number; base: number }
 export interface XbgLod { dist: number; buffers: XbgBuffer[]; prims: XbgPrim[]; vAt: number; iAt: number; icount: number }
 export interface Xbg {
   materials: string[]; nodes: XbgNode[]; parts: Array<{ name: string; lod: number; node: number }>; clusters: XbgCluster[][];
   lods: XbgLod[]; pcmp: [number, number]; ucmp: [number, number]; u: Uint8Array;
-  /** Кости анимации (O2BM): обратные bind-матрицы (column-major) по порядку костей. */
+  /** Animation bones (O2BM): inverse bind matrices (column-major) in bone order. */
   o2bm: Float64Array[];
 }
 
@@ -156,14 +156,14 @@ export function parseXbm(u: Uint8Array): XbmMaterial {
 }
 
 /**
- * «Киты» персонажей (merc_kit, мультиплеерные классы, female_civilian_kit): все сменные части лежат в одной модели.
- * По умолчанию видна одна часть на слот (голова и глаза к ней, тело её расы, волосы, верх, низ, обувь; «без шапки»,
- * «без очков», «без снаряжения», если такие есть), «DUMMY…» скрыты. Возвращает имена частей, которые скрыть.
+ * Character "kits" (merc_kit, multiplayer classes, female_civilian_kit): all swappable parts live in one model.
+ * By default one part per slot is visible (a head with its eyes, a body of its race, hair, top, bottom, shoes; "no hat",
+ * "no glasses", "no gear" where available), "DUMMY…" are hidden. Returns the names of the parts to hide.
  */
 export function kitHiddenParts(names: readonly string[]): Set<string> {
   const parts = [...new Set(names)], hidden = new Set<string>();
   const heads = parts.filter((n) => /HEAD/.test(n) && !/EYES|ROOT/.test(n));
-  if (heads.length < 2 && !parts.some((n) => /DUMMY/.test(n))) return hidden; // не кит
+  if (heads.length < 2 && !parts.some((n) => /DUMMY/.test(n))) return hidden; // not a kit
   const key = (n: string) => n.replace(/^P_[A-Z]+_/, '').replace(/_LOD\d+$/, '').replace(/_/g, '');
   const head = heads.find((n) => /CAUCASIANHEAD01/.test(n)) ?? heads[0];
   const race = head && /NUBIAN/.test(head) ? 'NUBIAN' : 'CAUCASIAN';
@@ -178,11 +178,11 @@ export function kitHiddenParts(names: readonly string[]): Set<string> {
   if (head) for (const n of parts.filter((x) => /EYES/.test(x))) if (key(n).replace(/^EYES/, '') !== key(head)) hidden.add(n);
   const rest = parts.filter((n) => !hidden.has(n) && !heads.includes(n) && !/EYES/.test(n));
   const slot = (re: RegExp, not?: RegExp) => rest.filter((n) => re.test(n) && !(not && not.test(n)));
-  const top = slot(/_UB_|DRESS/); // TOP_BODY — тело с руками, не одежда
+  const top = slot(/_UB_|DRESS/); // TOP_BODY is the body with arms, not clothing
   choose(top);
   const topKept = top.find((n) => !hidden.has(n)) ?? '';
   const armsStyle = /BEATER/.test(topKept) ? 'BEATER' : /VEST/.test(topKept) ? 'LONGVEST' : 'SHIRT';
-  // тело: своей расы; руки — под верх
+  // body of its own race; arms under the top
   for (const re of [/_ARMS$/, /BCHEST/, /_LEGS$/]) {
     const list = slot(re);
     choose(list, re.source === '_ARMS$' ? [new RegExp(`${race}_${armsStyle}_ARMS`), new RegExp(race)] : [new RegExp(race)]);
@@ -197,19 +197,19 @@ export function kitHiddenParts(names: readonly string[]): Set<string> {
   return hidden;
 }
 
-/** Раскладка вершины по шагу: смещение нормали (−1 — нет, считается по треугольникам), веса/кости с 16. */
+/** Vertex layout by stride: normal offset (−1 = none, computed from triangles), weights/bones from 16. */
 const LAYOUT: Record<number, { normal: number; skin: boolean }> = { 16: { normal: -1, skin: false }, 32: { normal: 16, skin: false }, 40: { normal: 24, skin: true } };
 
-/** Шейдеры листвы, травы и волос — вырезание по альфе. */
+/** Foliage, grass and hair shaders: alpha cutout. */
 const ALPHA_SHADERS = new Set(['Leaf', 'BigLeaf', 'Grass', 'Hair', 'Decal']);
 
 const slotOf = (t: Record<string, string>, ...keys: string[]) => { for (const k of keys) if (t[k]) return t[k]; return undefined; };
 
 /**
- * Кости анимации -> узлы. Кость i списка O2BM — узел, чья мировая поза совпадает с позой кости с точностью до общего
- * преобразования T (у животных T = 1; у людей кости O2BM — от таза в начале координат, повернуты на 90° вокруг Z).
- * T ищется перебором узла для кости 0. В списке нет «…Nub», корня и частей, поэтому номера не совпадают с NODE.
- * Возвращает узлы (−1 — не найден) и T (кадр анимации -> мир модели).
+ * Animation bones -> nodes. Bone i of the O2BM list is the node whose world pose matches the bone pose up to a common
+ * transform T (for animals T = 1; for humans O2BM bones are relative to the pelvis at the origin, rotated 90° about Z).
+ * T is found by trying nodes for bone 0. The list lacks "…Nub", the root and parts, so numbers differ from NODE.
+ * Returns the nodes (−1 = not found) and T (animation frame -> model world).
  */
 export function o2bmNodes(x: Xbg): { nodes: number[]; frame: Float64Array } {
   const N = xbgSkeletonNodes(x.nodes).map((s) => rigidInv(s.offset!));
@@ -228,7 +228,7 @@ export function o2bmNodes(x: Xbg): { nodes: number[]; frame: Float64Array } {
     }
     return out;
   };
-  // быстрый путь: кадры совпадают
+  // fast path: the frames match
   let best: { n: number; nodes: number[]; frame: Float64Array } = { n: -1, nodes: [], frame: id };
   const direct = match(id, O.length);
   best = { n: direct.filter((j) => j >= 0).length, nodes: direct, frame: id };
@@ -245,8 +245,8 @@ export function o2bmNodes(x: Xbg): { nodes: number[]; frame: Float64Array } {
 }
 
 /**
- * Иерархия как в скелете анимаций: вспомогательные кости (колени, локти) в модели висят на тазу, а в .skeleton — на
- * бедре/плече; без переподвешивания они не следуют за конечностью. Bind-поза сохраняется. parentOf — имя родителя по имени кости.
+ * Hierarchy as in the animation skeleton: helper bones (knees, elbows) hang from the pelvis in the model but from the
+ * thigh/upper arm in .skeleton; without re-parenting they do not follow the limb. The bind pose is preserved. parentOf: parent name by bone name.
  */
 export function reparentNodes(sn: SkeletonNode[], parentOf: ReadonlyMap<string, string>): SkeletonNode[] {
   const byName = new Map(sn.map((n, i) => [n.name.toLowerCase(), i]));
@@ -261,8 +261,8 @@ export function reparentNodes(sn: SkeletonNode[], parentOf: ReadonlyMap<string, 
 }
 
 /**
- * Узлы скелета: позы узлов — в пространстве родителя. frame — кадр вершин скиновых мешей: у людей вершины записаны
- * в кадре костей O2BM (таз в начале координат), а узлы — в кадре модели; offset = (мировая bind-поза узла)⁻¹ · frame.
+ * Skeleton nodes: node poses are in parent space. frame: the vertex frame of skinned meshes; for humans vertices are written
+ * in the O2BM bone frame (pelvis at the origin) while nodes are in the model frame; offset = (node world bind pose)⁻¹ · frame.
  */
 export function xbgSkeletonNodes(nodes: XbgNode[], frame?: ArrayLike<number>): SkeletonNode[] {
   const local = nodes.map((n) => { const m = new Float64Array(16); compose(n.pos, n.rot, n.scale, m); return m; });
@@ -272,8 +272,8 @@ export function xbgSkeletonNodes(nodes: XbgNode[], frame?: ArrayLike<number>): S
 }
 
 /**
- * Скелет анимаций модели: «<имя модели>_ref.skeleton» рядом, затем вверх по папкам — «hips_ref.skeleton»,
- * «pelvis_ref.skeleton», «_common\\pelvis_ref.skeleton»; для людей вне graphics\\characters (actors) — общий скелет людей.
+ * The model's animation skeleton: "<model name>_ref.skeleton" next to it, then up the folders "hips_ref.skeleton",
+ * "pelvis_ref.skeleton", "_common\\pelvis_ref.skeleton"; for humans outside graphics\\characters (actors), the shared human skeleton.
  */
 export function skeletonCandidates(modelPath: string, human = false): string[] {
   const parts = modelPath.replace(/\//g, '\\').toLowerCase().split('\\'), stem = parts[parts.length - 1]!.replace(/\.xbg$/, '');
@@ -286,7 +286,7 @@ export function skeletonCandidates(modelPath: string, human = false): string[] {
   return out;
 }
 
-/** Меши ближнего LOD модели .xbg (с материалами .xbm из архива); matCache — общий кэш материалов (для уровней). */
+/** Near-LOD meshes of an .xbg model (with .xbm materials from the archive); matCache is a shared material cache (for levels). */
 export async function xbgMeshes(u: Uint8Array, arc: Archive | null, matCache?: Map<string, Promise<XbmMaterial | null>>, lodIndex = 0, parsed?: Xbg) {
   const x = parsed ?? parseXbg(u), lod = x.lods[Math.min(lodIndex, x.lods.length - 1)];
   if (!lod) throw new Error('XBG: нет LOD');
@@ -346,7 +346,7 @@ export async function xbgMeshes(u: Uint8Array, arc: Archive | null, matCache?: M
       mesh.shader = mat.shader;
       if (ALPHA_SHADERS.has(mat.shader)) mesh.alphaTest = true;
     }
-    // по умолчанию — целая машина днём: повреждённые состояния (…STATE02), ночные фары (…_N_…) и световые конусы скрыты
+    // by default the whole car by day: damage states (…STATE02), night headlights (…_N_…) and light cones are hidden
     if (/STATE0*[2-9]$/i.test(partName) || /_N_/i.test(partName) || /LIGHT(HALO|CONE|BEAM)/i.test(mat?.name ?? '')) mesh.defaultHidden = true;
     meshes.push(mesh);
   });
@@ -354,7 +354,7 @@ export async function xbgMeshes(u: Uint8Array, arc: Archive | null, matCache?: M
   return { x, lod, meshes, skinned, missing: x.materials.filter((_, i) => !mats[i]) };
 }
 
-/** Скиновые меши в bind-позе как статика (для уровней): вершины через матрицы скина узлов модели. */
+/** Skinned meshes in the bind pose as static geometry (for levels): vertices via the model nodes' skin matrices. */
 export function bakeBindPose(x: Xbg, meshes: Mesh[]): Mesh[] {
   if (!x.nodes.length) return meshes;
   const sk = new NodeSkeleton(xbgSkeletonNodes(x.nodes, x.o2bm.length ? o2bmNodes(x).frame : undefined));
@@ -394,12 +394,12 @@ export async function loadXbg(main: VFile, ctx: LoadContext): Promise<Model> {
   if (skinned && x.nodes.length) {
     frame = x.o2bm.length ? o2bmNodes(x).frame : null;
     let sn = xbgSkeletonNodes(x.nodes, frame ?? undefined);
-    // скелет анимаций: иерархия вспомогательных костей и номера костей в .mab
+    // animation skeleton: helper bone hierarchy and bone numbers in .mab
     const mp = main.path ?? main.name;
     for (const c of arc ? skeletonCandidates(mp, x.nodes.some((n) => n.name === 'Pelvis')) : []) {
       const e = arc!.lookup(c);
       if (!e || !e.size) continue;
-      try { skel = { path: c, bones: parseSkeleton(await arc!.read(e)) }; break; } catch { /* не скелет */ }
+      try { skel = { path: c, bones: parseSkeleton(await arc!.read(e)) }; break; } catch { /* not a skeleton */ }
     }
     if (skel) {
       const bones = skel.bones;
@@ -420,11 +420,11 @@ export async function loadXbg(main: VFile, ctx: LoadContext): Promise<Model> {
   return model;
 }
 
-/** Анимации .mab к модели: кости по именам из .skeleton, таз — из кадра анимации (Z вверх, земля) в пространство родителя-узла. */
+/** .mab animations for the model: bones by name from .skeleton, the pelvis mapped from the animation frame (Z up, ground) into the parent node's space. */
 function attachMabMotions(model: Model, sk: NodeSkeleton, x: Xbg, skel: { path: string; bones: DuniaSkelBone[] }): void {
   const byName = new Map(x.nodes.map((n, i) => [n.name.toLowerCase(), i]));
   const bones = skel.bones.map((b) => byName.get(b.name.toLowerCase()) ?? -1);
-  // мировые bind-позы узлов (по иерархии скелета)
+  // node world bind poses (by the skeleton hierarchy)
   const world: Float64Array[] = [];
   sk.nodes.forEach((n, i) => { world[i] = n.parent >= 0 ? mulCol(world[n.parent]!, n.local) : Float64Array.from(n.local); });
   const fix = new Map<number, Float64Array>();
@@ -434,7 +434,7 @@ function attachMabMotions(model: Model, sk: NodeSkeleton, x: Xbg, skel: { path: 
     if (b.parent >= 0 || n < 0) return;
     const p = sk.nodes[n]!.parent;
     if (p >= 0) fix.set(i, rigidInv(world[p]!));
-    // поза корня в кадре анимации — из модели (у людей кость таза в .skeleton стоит в начале координат)
+    // root pose in the animation frame comes from the model (for humans the pelvis bone in .skeleton sits at the origin)
     if (!root) root = { bone: i, rot: matQuat(world[n]!), pos: [world[n]![12]!, world[n]![13]!, world[n]![14]!] };
   });
   model.meta = { ...model.meta, duniaSkeleton: skel.path };
@@ -444,7 +444,7 @@ function attachMabMotions(model: Model, sk: NodeSkeleton, x: Xbg, skel: { path: 
   };
 }
 
-/** Анимации для модели (данные — при выборе): все .mab в папке скелета и глубже. */
+/** Animations for the model (data on selection): every .mab in the skeleton folder and below. */
 export function listMabMotions(model: Model, archive: Archive): NodeMotion[] {
   const sp = model.meta?.duniaSkeleton as string | undefined;
   if (!sp || !model.loadMotions) return [];

@@ -1,4 +1,4 @@
-// Камера: «орбита» вокруг точки (по умолчанию) или «полёт» — свободная камера от первого лица (WASD + мышь) для уровней.
+// Camera: an "orbit" around a point (default) or "fly", a free first-person camera (WASD + mouse) for levels.
 import { lookAt } from './mat4';
 
 export type CameraMode = 'orbit' | 'fly';
@@ -9,21 +9,21 @@ export class OrbitCamera {
   dist = 3;
   target: number[] = [0, 1, 0];
   mode: CameraMode = 'orbit';
-  /** Скорость полёта, единиц сцены в секунду. */
+  /** Fly speed, scene units per second. */
   speed = 5;
 
   constructor() { this.reset(); }
   reset(): void { this.yaw = Math.PI; this.pitch = 0.15; this.dist = 3; this.target = [0, 1, 0]; }
-  /** Направление от цели к глазу (единичное). */
+  /** Direction from the target to the eye (unit). */
   private back(): number[] { const cp = Math.cos(this.pitch); return [cp * Math.sin(this.yaw), Math.sin(this.pitch), cp * Math.cos(this.yaw)]; }
   eye(): number[] { const b = this.back(); return [this.target[0]! + this.dist * b[0]!, this.target[1]! + this.dist * b[1]!, this.target[2]! + this.dist * b[2]!]; }
   view(): Float32Array { return lookAt(this.eye(), this.target, [0, 1, 0]); }
-  /** Орбита: поворот вокруг цели. Полёт: поворот головы на месте (глаз неподвижен). */
+  /** Orbit: rotate around the target. Fly: turn the head in place (the eye does not move). */
   rotate(dx: number, dy: number): void {
     if (this.mode === 'fly') {
       const e = this.eye();
       this.yaw -= dx * 0.005;
-      this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dy * 0.005)); // мышь вниз — взгляд вниз
+      this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dy * 0.005)); // mouse down: look down
       const b = this.back();
       this.target = [e[0]! - this.dist * b[0]!, e[1]! - this.dist * b[1]!, e[2]! - this.dist * b[2]!];
       return;
@@ -31,7 +31,7 @@ export class OrbitCamera {
     this.yaw -= dx * 0.01;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy * 0.01));
   }
-  /** Орбита: приближение. Полёт: колесо меняет скорость. */
+  /** Orbit: zoom. Fly: the wheel changes the speed. */
   zoom(f: number): void {
     if (this.mode === 'fly') { this.speed = Math.max(0.05, Math.min(1e4, this.speed / f)); return; }
     this.dist = Math.max(0.01, this.dist * f);
@@ -48,8 +48,8 @@ export class OrbitCamera {
     for (let i = 0; i < 3; i++) this.target[i] += (-r[i]! * dx + u[i]! * dy) * k;
   }
   /**
-   * Полёт: сдвиг на (вперёд, вправо, вверх) × скорость × dt. «Вперёд» — куда смотрит камера (с наклоном),
-   * «вправо» — по горизонтали, «вверх» — по мировой оси Y.
+   * Fly: move by (forward, right, up) × speed × dt. "Forward" is where the camera looks (with pitch),
+   * "right" is horizontal, "up" is along the world Y axis.
    */
   move(fwd: number, right: number, up: number, dt: number): void {
     const b = this.back(), k = this.speed * dt;
@@ -57,7 +57,7 @@ export class OrbitCamera {
     for (let i = 0; i < 3; i++) this.target[i] += (f[i]! * fwd + r[i]! * right) * k;
     this.target[1] += up * k;
   }
-  /** Переключить режим, не сдвигая глаз: в полёте цель — в полуметре перед глазом. */
+  /** Switch mode without moving the eye: in fly mode the target is half a metre in front of the eye. */
   setMode(mode: CameraMode, sceneRadius = 10): void {
     if (mode === this.mode) return;
     const e = this.eye();

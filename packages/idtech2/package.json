@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/idtech2",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "gmv: id Tech 2 (Quake, Quake II)",
   "keywords": [
     "gmv",
@@ -57,7 +57,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.1"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

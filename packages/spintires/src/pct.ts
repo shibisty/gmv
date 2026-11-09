@@ -1,6 +1,6 @@
-// SnowRunner .pct (prebuild/textures/pct): блоки «u16 тег, u32 абсолютный конец»:
-// 0xF0 «TCIP», 0x102 размеры (w, h, глубина, грани), 0xF2 формат, 0xF9 число мипов, 0x107 таблица (смещение, размер) мипов,
-// 0xFF данные (мипы от крупного к мелкому). Форматы 0x33/0x34 — BC7 (1 байт на пиксель), 0.5 байта на пиксель — BC1.
+// SnowRunner .pct (prebuild/textures/pct): blocks of "u16 tag, u32 absolute end":
+// 0xF0 "TCIP", 0x102 dimensions (w, h, depth, faces), 0xF2 format, 0xF9 mip count, 0x107 mip table (offset, size),
+// 0xFF data (mips from large to small). Formats 0x33/0x34 are BC7 (1 byte per pixel), 0.5 bytes per pixel is BC1.
 import { decodeBC7 } from '@gmvjs/core/images/bc7';
 import { decodeDXT } from '@gmvjs/core/images/dds';
 import type { DecodedImage } from '@gmvjs/core/types';

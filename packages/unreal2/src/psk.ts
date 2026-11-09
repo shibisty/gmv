@@ -1,6 +1,6 @@
-// Unreal Engine 1–5 через экспорт ActorX: PSK (скелетная модель), PSKX (статическая), PSA (анимации).
-// ANIMINFO = 168 байт: name[64], group[64], totalBones@128, rate@152, firstRawFrame@160, numRawFrames@164.
-// Так сохраняют модели UModel (UEViewer) и FModel. Нативные пакеты (.upk/.pak/.uasset) здесь не читаются.
+// Unreal Engine 1–5 via ActorX export: PSK (skeletal model), PSKX (static), PSA (animations).
+// ANIMINFO = 168 bytes: name[64], group[64], totalBones@128, rate@152, firstRawFrame@160, numRawFrames@164.
+// This is how UModel (UEViewer) and FModel save models. Native packages (.upk/.pak/.uasset) are not read here.
 import { cstr } from '@gmvjs/core/binary';
 import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
 import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
@@ -19,7 +19,7 @@ export function readPskChunks(buf: ArrayBuffer): Record<string, Chunk> {
   }
   return out;
 }
-// UE — левосторонняя система (Z вверх): отражаем Y, получаем правостороннюю Z-вверх
+// UE is left-handed (Z up): mirror Y to get right-handed Z-up
 const mirrorQ = ([w, x, y, z]: number[]) => [w!, -x!, y!, -z!];
 const conj = ([w, x, y, z]: number[]) => [w!, -x!, -y!, -z!];
 
@@ -28,12 +28,12 @@ function readBones(buf: ArrayBuffer, c: Chunk): PskBone[] {
   const dv = new DataView(buf), u8 = new Uint8Array(buf), out: PskBone[] = [];
   for (let i = 0; i < c.count; i++) {
     const o = c.start + i * c.size, f = (k: number) => dv.getFloat32(o + 76 + k * 4, true);
-    out.push({ name: cstr(u8, o, 64), parent: dv.getInt32(o + 72, true), q: [f(3), f(0), f(1), f(2)], p: [f(4), f(5), f(6)] }); // файл: x,y,z,w -> [w,x,y,z]
+    out.push({ name: cstr(u8, o, 64), parent: dv.getInt32(o + 72, true), q: [f(3), f(0), f(1), f(2)], p: [f(4), f(5), f(6)] }); // file: x,y,z,w -> [w,x,y,z]
   }
   out.forEach((b, i) => { if (b.parent === i || b.parent < 0) b.parent = -1; });
   return out;
 }
-// Вариант трактовки кватернионов: 0 как есть, 1 root сопряжён (так пишет ActorX), 2 сопряжены не-root, 3 все
+// quaternion interpretation variants: 0 as is, 1 root conjugated (as ActorX writes), 2 non-root conjugated, 3 all
 const useConj = (variant: number, isRoot: boolean) => variant === 3 || (variant === 1 && isRoot) || (variant === 2 && !isRoot);
 const fixQ = (q: number[], variant: number, isRoot: boolean) => mirrorQ(useConj(variant, isRoot) ? conj(q) : q);
 
@@ -74,7 +74,7 @@ export function parsePsk(buf: ArrayBuffer) {
   const mats: string[] = [];
   if (M) for (let i = 0; i < M.count; i++) mats.push(cstr(u8, M.start + i * M.size, 64));
   const bones = ch.REFSKELT ? readBones(buf, ch.REFSKELT) : [];
-  const weights: Array<Array<[number, number]>> = []; // на точку: [[bone, w], ...]
+  const weights: Array<Array<[number, number]>> = []; // per point: [[bone, w], ...]
   if (ch.RAWWEIGHTS && bones.length) {
     const R = ch.RAWWEIGHTS;
     for (let i = 0; i < P.count; i++) weights[i] = [];
@@ -93,7 +93,7 @@ export function loadPsk(buf: ArrayBuffer): Model {
       l.forEach(([b, w], k) => { bone[i * 4 + k] = Math.min(b, d.bones.length - 1); weight[i * 4 + k] = w / sum; });
       if (!l.length) weight[i * 4] = 1;
     }
-    // выбираем трактовку кватернионов: вершины должны лежать рядом с «главной» костью
+    // pick the quaternion interpretation: vertices must lie near their "main" bone
     let best = Infinity;
     const step = Math.max(1, Math.floor(nw / 1500));
     for (const v of [1, 0, 2, 3]) {

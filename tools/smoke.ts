@@ -1,7 +1,7 @@
-// Проверка gmv на реальных файлах игр (Node, без браузера).
-//   npm run smoke -- <папка или архив> [ещё…] [--limit 30] [--out smoke-report.md]
-// Для каждой папки: индексирует файлы как «Папку игры», открывает архивы, находит модели всех известных форматов,
-// загружает их тем же кодом, что и расширение, и ищет текстуры. Итог — таблица по форматам и список ошибок с диагностикой.
+// Checking gmv on real game files (Node, without a browser).
+//   npm run smoke -- <folder or archive> [more…] [--limit 30] [--out smoke-report.md]
+// For each folder: indexes files as a "Game folder", opens archives, finds models of every known format,
+// loads them with the same code as the extension and looks for textures. The result is a table by format and a list of errors with diagnostics.
 import { openAsBlob, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, relative, resolve } from 'node:path';
@@ -10,9 +10,9 @@ import { allEngines } from '../packages/all/src/index';
 import { configureAssimp, type AssimpJs } from '../packages/assimp/src/index';
 
 const require = createRequire(import.meta.url);
-try { configureAssimp({ factory: () => (require('assimpjs') as () => Promise<AssimpJs>)() }); } catch { /* без assimp */ }
+try { configureAssimp({ factory: () => (require('assimpjs') as () => Promise<AssimpJs>)() }); } catch { /* without assimp */ }
 
-// ошибки загрузчиков попадают в отчёт; трассировки в консоли только мешают
+// loader errors go into the report; console stack traces only get in the way
 console.error = () => {};
 console.warn = () => {};
 
@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const opt = (name: string, def: string) => { const i = args.indexOf(name); if (i < 0) return def; const v = args[i + 1] ?? def; args.splice(i, 2); return v; };
 const LIMIT = parseInt(opt('--limit', '30'), 10);
 const OUT = opt('--out', 'smoke-report.md');
-const BUDGET = parseInt(opt('--budget', '0'), 10) * 1000; // мс; 0 — без ограничения
+const BUDGET = parseInt(opt('--budget', '0'), 10) * 1000; // ms; 0 = no limit
 const ONLY = opt('--only', '').split(',').filter(Boolean);
 const START = Date.now();
 const overBudget = () => BUDGET > 0 && Date.now() - START > BUDGET;
@@ -30,7 +30,7 @@ if (!args.length) { console.error('Использование: npm run smoke -- 
 interface Row { format: string; file: string; ok: boolean; info: string; tex: string; ms: number }
 const rows: Row[] = [], failures: string[] = [], archiveLog: string[] = [];
 
-/** Файл с диска как браузерный File (ленивое чтение, без загрузки в память). */
+/** A file from disk as a browser File (lazy reading, not loaded into memory). */
 async function diskFile(path: string, rel: string): Promise<BlobFile> {
   const blob = await openAsBlob(path);
   const f = new File([blob], basename(path));
@@ -66,7 +66,7 @@ async function checkModel(s: ViewerSession, file: VFile, label: string): Promise
   for (let i = 0; i < model.meshes.length; i++) {
     const r = await s.resolveTexture(i);
     if (model.meshes[i]!.texture || model.meshes[i]!.image) need++;
-    // PNG/JPG в Node не декодируются (нет createImageBitmap) — сам файл найден, это считается успехом
+    // PNG/JPG are not decoded in Node (no createImageBitmap); the file itself was found, which counts as success
     if (r.ok || /нет декодера/.test(r.label)) found++;
     else if (model.meshes[i]!.texture && miss.length < 3) miss.push(model.meshes[i]!.texture);
   }
@@ -74,7 +74,7 @@ async function checkModel(s: ViewerSession, file: VFile, label: string): Promise
   rows.push({ format: fmt, file: label, ok: true, info: `мешей ${model.meshes.length}, вершин ${verts}, костей ${model.skeleton?.n ?? 0}, анимаций ${s.motions.length}`, tex: (need ? `${found}/${need}` : '—') + (miss.length ? ` нет: ${miss.join(', ')}` : ''), ms });
 }
 
-/** Все аргументы — одна сессия (как если бы их открыли вместе): например, Meshes.bsa + Textures.bsa. */
+/** All arguments form one session (as if opened together): for example Meshes.bsa + Textures.bsa. */
 async function checkRoots(roots: string[]): Promise<void> {
   const reg = createRegistry(allEngines), s = new ViewerSession(reg);
   const files: BlobFile[] = [];
@@ -95,7 +95,7 @@ async function checkRoots(roots: string[]): Promise<void> {
     const added = s.archives.slice(before);
     for (const x of added) archiveLog.push(`- ${x.name} (${x.kind} v${x.version}): записей ${x.entries.length}`);
   }
-  // модели: все записи всех архивов и папки по расширениям форматов; на расширение — до LIMIT штук, равномерно по списку
+  // models: every entry of every archive and folder by format extension; up to LIMIT per extension, evenly across the list
   const modelExts = new Set(reg.formats.flatMap((f) => f.extensions));
   const byExt = new Map<string, Array<[Archive, ArchiveEntry]>>();
   for (const a of [...s.archives])
@@ -123,7 +123,7 @@ async function checkRoots(roots: string[]): Promise<void> {
 
 await checkRoots(args);
 
-// ---------- отчёт ----------
+// ---------- report ----------
 const byFmt = new Map<string, { ok: number; fail: number; texOk: number; texNeed: number }>();
 for (const r of rows) {
   const b = byFmt.get(r.format) ?? { ok: 0, fail: 0, texOk: 0, texNeed: 0 };

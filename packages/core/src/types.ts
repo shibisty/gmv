@@ -1,4 +1,4 @@
-// Публичные типы ядра gmv. Ядро не зависит от DOM: работает в странице, в Worker и в Node (тесты).
+// Public types of the gmv core. The core does not depend on the DOM: it runs in a page, in a Worker and in Node (tests).
 
 export type Vec3 = [number, number, number];
 export type Quat = [number, number, number, number]; // [w, x, y, z]
@@ -8,7 +8,7 @@ export interface Bounds {
   max: number[];
 }
 
-/** Декодированная текстура: либо RGBA-пиксели, либо ImageBitmap (PNG/JPG через браузер). */
+/** Decoded texture: either RGBA pixels or an ImageBitmap (PNG/JPG via the browser). */
 export interface DecodedImage {
   width: number;
   height: number;
@@ -17,18 +17,18 @@ export interface DecodedImage {
   name?: string;
 }
 
-/** Источник байтов, который можно открыть как архив (File в браузере, Blob с именем в Node). */
+/** A byte source that can be opened as an archive (File in the browser, a named Blob in Node). */
 export type BlobFile = Blob & { readonly name: string; readonly webkitRelativePath?: string };
 
-/** «Файл-подобный» объект: обычный File, запись архива или уже декодированная текстура. */
+/** File-like object: a regular File, an archive entry or an already decoded texture. */
 export interface VFile {
   readonly name: string;
-  /** Путь внутри архива / папки (нижний регистр, «/»). */
+  /** Path inside an archive / folder (lower case, "/"). */
   readonly path?: string;
   readonly archive?: Archive;
   readonly webkitRelativePath?: string;
   arrayBuffer(): Promise<ArrayBuffer>;
-  /** Если задано — это уже декодированная картинка (например, из TXD). */
+  /** If set, this is an already decoded image (for example from a TXD). */
   readonly decoded?: DecodedImage;
 }
 
@@ -39,30 +39,30 @@ export interface ArchiveEntry {
 
 export interface Archive {
   readonly name: string;
-  /** id плагина архива: 'zip', 'bsa', 'folder'… */
+  /** Archive plugin id: 'zip', 'bsa', 'folder'… */
   readonly kind: string;
   readonly version: number;
   readonly entries: ArchiveEntry[];
-  /** Полный путь -> запись. */
+  /** Full path -> entry. */
   readonly index: Map<string, ArchiveEntry>;
-  /** Путь без расширения -> запись текстуры. */
+  /** Path without extension -> texture entry. */
   readonly byKey: Map<string, ArchiveEntry>;
-  /** Имя файла -> запись (для «Папки игры»). */
+  /** File name -> entry (for the "Game folder"). */
   readonly byBase?: Map<string, ArchiveEntry>;
   lookup(path: string): ArchiveEntry | null;
   read(entry: ArchiveEntry): Promise<Uint8Array>;
   fileOf(entry: ArchiveEntry): VFile;
-  /** Исходный файл записи (только «Папка игры»): чтобы открыть лежащий в папке архив. */
+  /** Source file of the entry ("Game folder" only): to open an archive lying in the folder. */
   blobOf?(entry: ArchiveEntry): BlobFile | null;
-  /** Текстура по точному пути из модели, даже если её нет в списке (архивы с именами-хешами: Far Cry 2). */
+  /** Texture at the exact path from the model, even if it is not in the list (archives with hashed names: Far Cry 2). */
   findTexture?(path: string): ArchiveEntry | null;
 }
 
-/** Канал карты: путь/имя файла и номер канала (0 R, 1 G, 2 B, 3 A). */
+/** Map channel: path/file name and channel number (0 R, 1 G, 2 B, 3 A). */
 export interface ChannelRef { map: string; channel: 0 | 1 | 2 | 3; image?: DecodedImage }
 /**
- * Поверхность для PBR. Схема metal/rough (glTF, BeamNG, SnowRunner) или spec/gloss (Arma _smdi, MudRunner __s_d):
- * gloss = 1 − roughness, specular — сила блика неметалла.
+ * PBR surface. The metal/rough scheme (glTF, BeamNG, SnowRunner) or spec/gloss (Arma _smdi, MudRunner __s_d):
+ * gloss = 1 − roughness, specular is the non-metal specular strength.
  */
 export interface SurfaceInfo {
   roughness?: ChannelRef;
@@ -72,177 +72,177 @@ export interface SurfaceInfo {
   specular?: ChannelRef;
   roughnessFactor?: number;
   metallicFactor?: number;
-  /** Сила блика без карты (0..1; 0.5 ≈ F0 0.04). */
+  /** Specular strength without a map (0..1; 0.5 ≈ F0 0.04). */
   specularFactor?: number;
-  /** Откуда взято (для подписи): «BeamNG», «Arma _smdi»… */
+  /** Where it came from (for the label): "BeamNG", "Arma _smdi"… */
   source?: string;
 }
 
 export interface Mesh {
   name: string;
-  /** Имя текстуры/материала, как записано в модели. */
+  /** Texture/material name as written in the model. */
   texture: string;
   shader?: string;
-  /** Имя материала (assimp/HPL). */
+  /** Material name (assimp/HPL). */
   material?: string;
   vertexCount: number;
   pos: Float32Array;
   nor: Float32Array;
   uv: Float32Array;
-  /** 4 индекса костей на вершину (float — для атрибутов WebGL). */
+  /** 4 bone indices per vertex (float, for WebGL attributes). */
   bone: Float32Array;
   weight: Float32Array;
   indices: Uint16Array | Uint32Array;
   skinned: boolean;
-  /** Цвет без текстуры (RenderWare). */
+  /** Color without a texture (RenderWare). */
   color?: number[];
-  /** Встроенная текстура (Quake MDL, GoldSrc). */
+  /** Embedded texture (Quake MDL, GoldSrc). */
   image?: DecodedImage;
-  /** Покадровая вершинная анимация: pos/nor меняются на месте. */
+  /** Per-frame vertex animation: pos/nor change in place. */
   dynamic?: boolean;
   frames?: { pos: Float32Array[]; nor: Float32Array[] };
-  /** Кандидаты путей материалов (Source .vmt). */
+  /** Candidate material paths (Source .vmt). */
   materialPaths?: string[];
-  /** Номер подматериала (CryEngine). */
+  /** Submaterial number (CryEngine). */
   matId?: number;
-  /** Карта нормалей, как она записана в модели или материале (путь/имя); пусто — ищется по имени диффузной. */
+  /** Normal map as written in the model or material (path/name); empty means it is looked up from the diffuse name. */
   normalMap?: string;
-  /** Встроенная карта нормалей. */
+  /** Embedded normal map. */
   normalImage?: DecodedImage;
-  /** PBR-поверхность: шероховатость, металличность, AO, блик (карты и множители). */
+  /** PBR surface: roughness, metalness, AO, specular (maps and multipliers). */
   surface?: SurfaceInfo;
-  /** Прозрачность по альфе текстуры «вырезанием» (решётки, листва, наклейки) — независимо от общего переключателя. */
+  /** Alpha-tested transparency from the texture alpha (grates, foliage, decals), independent of the global toggle. */
   alphaTest?: boolean;
-  /** Служебная геометрия (световые плоскости, экраны-рендер-цели): по умолчанию скрыта. */
+  /** Helper geometry (light planes, render-target screens): hidden by default. */
   defaultHidden?: boolean;
-  /** Второй набор UV — координаты в карте освещения (Model.lightmap). */
+  /** Second UV set: coordinates in the lightmap (Model.lightmap). */
   uv2?: Float32Array;
-  /** Прозрачность по вершинам (0..1): слой ландшафта поверх основы — рисуется после непрозрачных мешей, с наложением. */
+  /** Per-vertex opacity (0..1): a terrain layer over the base, drawn after opaque meshes with blending. */
   vertexAlpha?: Float32Array;
-  /** Запечённое освещение по вершинам: RGB(A) байтами, 128 — без изменений (умножение ×2, как у Black Box). */
+  /** Baked per-vertex lighting: RGB(A) bytes, 128 = unchanged (×2 multiplication, as in Black Box). */
   vertexShade?: Uint8Array;
   /**
-   * Карта слоёв ландшафта (номер слоя Model.terrainLayers на тексель, по UV меша 0..1): вблизи вместо одной цветовой
-   * карты (image) рисуются повторяющиеся текстуры слоёв, подкрашенные ею.
+   * Terrain layer map (a Model.terrainLayers layer number per texel, over the mesh UV 0..1): up close, instead of a single color
+   * map (image), repeating layer textures tinted by it are drawn.
    */
   terrainIndex?: { width: number; height: number; data: Uint8Array };
-  /** Отражение и преломление по экрану (вода, преломляющее стекло Source): рисуется после сцены по её снимку. */
+  /** Screen-space reflection and refraction (water, Source refracting glass): drawn after the scene from its snapshot. */
   screenFx?: ScreenFx;
 }
 
-/** Параметры экранной поверхности: вода (плоское отражение, преломление, туман по глубине) или стекло (преломление). */
+/** Screen surface parameters: water (planar reflection, refraction, depth fog) or glass (refraction). */
 export interface ScreenFx {
   kind: 'water' | 'glass';
-  /** Плоскость поверхности в координатах модели: n·p = d (для отражения воды). */
+  /** Surface plane in model coordinates: n·p = d (for water reflection). */
   plane?: [number, number, number, number];
-  /** Цвет преломления (то, что под водой / за стеклом) и отражения (у стекла — блик окружения $envmaptint), 0..1. */
+  /** Refraction color (what is under water / behind glass) and reflection color (for glass, the $envmaptint environment highlight), 0..1. */
   refractTint: number[];
   reflectTint?: number[];
-  /** Сила искажения по карте нормалей: доля экрана. */
+  /** Distortion strength from the normal map: a fraction of the screen. */
   refract: number;
   reflect?: number;
-  /** Туман под водой: цвет 0..1, начало и конец в единицах модели. */
+  /** Underwater fog: color 0..1, start and end in model units. */
   fog?: { color: number[]; start: number; end: number };
-  /** Сдвиг карты нормалей во времени (UV/сек). */
+  /** Normal map scrolling over time (UV/sec). */
   scroll?: [number, number];
-  /** Без поддержки: цвет и непрозрачность полупрозрачного слоя. */
+  /** Without support: color and opacity of a translucent layer. */
   fallback: { color: number[]; opacity: number };
 }
 
-/** Слои поверхности ландшафта: текстуры одного размера и параметры показа. */
+/** Terrain surface layers: textures of one size and display parameters. */
 export interface TerrainLayers {
-  /** Текстуры слоёв (одного размера, степень двойки). */
+  /** Layer textures (one size, power of two). */
   images: DecodedImage[];
-  /** Период повтора текстуры в единицах модели (по X и Z координат меша). */
+  /** Texture repeat period in model units (along the mesh X and Z coordinates). */
   period: number[];
-  /** 0..1: насколько слой подкрашивается цветовой картой меша. */
+  /** 0..1: how much the layer is tinted by the mesh color map. */
   tint: number[];
-  /** Средний цвет текстуры слоя (0..1) — для подкраски. */
+  /** Average color of the layer texture (0..1), for tinting. */
   mean: Array<[number, number, number]>;
-  /** Дальность, на которой слои переходят в цветовую карту. */
+  /** Distance at which layers fade into the color map. */
   fade: number;
-  /** Нормали слоёв (тот же размер, что images): RG — XY касательной нормали (DirectX), A — AO. */
+  /** Layer normals (same size as images): RG = XY of the tangent normal (DirectX), A = AO. */
   normals?: DecodedImage[];
-  /** Средний масштаб: текстуры изменчивости (свой размер), период, сила, средний цвет. */
+  /** Medium scale: variation textures (own size), period, strength, average color. */
   middle?: DecodedImage[];
   midPeriod?: number[];
   midBlend?: number[];
   midMean?: Array<[number, number, number]>;
-  /** Имена (для сведений). */
+  /** Names (for details). */
   names?: string[];
 }
 
-/** Запечённое освещение уровня (одна карта на модель): яркость в R, UV — Mesh.uv2. */
+/** Baked level lighting (one map per model): brightness in R, UV is Mesh.uv2. */
 export interface Lightmap {
   width: number;
   height: number;
-  /** Яркость, 1 байт на пиксель (или RGB, 3 байта, при rgb). */
+  /** Brightness, 1 byte per pixel (or RGB, 3 bytes, with rgb). */
   data: Uint8Array;
-  /** Цветная карта (Source): RGB8. */
+  /** Color map (Source): RGB8. */
   rgb?: boolean;
-  /** Множитель яркости при показе. */
+  /** Brightness multiplier for display. */
   scale?: number;
   /**
-   * Карты освещения по трём направлениям базиса рельефа Source (bump lightmaps), тот же формат и раскладка, что data:
-   * свет смешивается по нормали из карты нормалей. У граней без рельефа — копия data.
+   * Lightmaps for the three directions of the Source bump basis (bump lightmaps), same format and layout as data:
+   * light is blended by the normal from the normal map. Faces without bump get a copy of data.
    */
   bump?: [Uint8Array, Uint8Array, Uint8Array];
 }
 
-/** Ключи анимации assimp-стиля: [время, значение]. */
+/** assimp-style animation keys: [time, value]. */
 export type Keys<T> = Array<[number, T]>;
 export interface NodeChannel {
   pos: Keys<number[]> | null;
   rot: Keys<number[]> | null;
   scl: Keys<number[]> | null;
-  /** Аддитивная дорожка как смещение (перенос + поворот [w,x,y,z]) — применяется так, когда анимация — слой поверх другой. */
+  /** Additive track as an offset (translation + rotation [w,x,y,z]): applied this way when the animation is a layer over another. */
   add?: { pos: Keys<number[]> | null; rot: Keys<number[]> | null };
 }
 
-/** Слой поверх основной анимации узлов: аддитивные каналы складываются, остальные заменяют позу (в пределах маски). */
+/** Layer over the main node animation: additive channels are added, others replace the pose (within the mask). */
 export interface NodeLayer {
   motion: NodeMotion;
-  /** Постоянный кадр слоя (поза прицеливания — средний кадр сетки направлений); нет — играет по времени. */
+  /** Fixed frame of the layer (aim pose: the middle frame of the direction grid); none means it plays over time. */
   frame?: number;
-  /** Номера узлов, которые слой может менять; нет — все. */
+  /** Node numbers the layer may change; none means all. */
   mask?: ReadonlySet<number>;
-  /** Только дополнять: узлы, у которых есть канал в основной анимации, слой не трогает (хват оружия у NPC — свой). */
+  /** Only complement: the layer does not touch nodes that have a channel in the main animation (NPC weapon grip is its own). */
   fill?: boolean;
   /**
-   * Слой — сетка поз (кадр = строка·cols + столбец), например направления прицела: x — столбец, y — строка
-   * (дробные: смешиваются 4 соседних кадра). Перекрывает frame.
+   * The layer is a pose grid (frame = row·cols + column), for example aim directions: x is the column, y the row
+   * (fractional: 4 neighbouring frames are blended). Overrides frame.
    */
   grid?: { cols: number; rows: number; x: number; y: number };
 }
 
 export interface MotionBase {
   name: string;
-  /** Длительность, сек. */
+  /** Duration, seconds. */
   duration: number;
-  /** Число кадров (для подписи в списке). */
+  /** Frame count (for the list label). */
   frames?: number;
-  /** Откуда анимация: 'model' или имя файла. */
+  /** Where the animation comes from: 'model' or a file name. */
   source?: string;
-  /** Анимация из длинного списка (Metro: тысячи файлов): данные читаются при выборе. */
+  /** Animation from a long list (Metro: thousands of files): data is read on selection. */
   load?(): Promise<Motion>;
 }
-/** Анимация узлов (assimp, NIF, MD5, PSA, Cast, GoldSrc). */
+/** Node animation (assimp, NIF, MD5, PSA, Cast, GoldSrc). */
 export interface NodeMotion extends MotionBase {
   kind: 'node';
   tps: number;
   chan: Map<number, NodeChannel>;
-  /** Слои поверх (прицеливание, дыхание). */
+  /** Layers on top (aiming, breathing). */
   layers?: NodeLayer[];
-  /** Анимации, которые можно положить слоем (для выбора в интерфейсе; могут загружаться при выборе). */
+  /** Animations that can be used as a layer (for selection in the UI; may be loaded on selection). */
   layerPool?: NodeMotion[];
-  /** Имена из layerPool, подобранные слоем по умолчанию. */
+  /** Names from layerPool picked as the default layer. */
   layerAuto?: string[];
   /**
-   * Смешивание анимаций по параметрам (последовательности Source: направление движения): сетка cols×rows анимаций
-   * (индекс — строка·cols + столбец), x/y — дробное положение; фаза общая — анимации разной длины идут в такт.
+   * Parametric animation blending (Source sequences: movement direction): a cols×rows grid of animations
+   * (index = row·cols + column), x/y are fractional positions; the phase is shared, so animations of different length stay in step.
    */
   blend?: NodeBlend;
-  /** Как класть эту анимацию слоем (кадр, маска) — задаёт движок. */
+  /** How to apply this animation as a layer (frame, mask): set by the engine. */
   asLayer?: (m: NodeMotion) => Omit<NodeLayer, 'motion'>;
 }
 export interface NodeBlend {
@@ -251,10 +251,10 @@ export interface NodeBlend {
   rows: number;
   x: number;
   y: number;
-  /** Параметры по осям (для подписи ползунка): имя и значения на краях сетки. */
+  /** Axis parameters (for the slider label): name and values at the grid edges. */
   params?: Array<{ name: string; start: number; end: number }>;
 }
-/** Покадровая вершинная анимация (MD2/MD3/MDL). */
+/** Per-frame vertex animation (MD2/MD3/MDL). */
 export interface VertexMotion extends MotionBase {
   kind: 'vertex';
   start: number;
@@ -262,13 +262,13 @@ export interface VertexMotion extends MotionBase {
   fps: number;
 }
 /**
- * Виды анимаций по полю kind. Движок добавляет свой вид расширением интерфейса, например
- * `declare module '@gmvjs/core/types' { interface MotionKinds { xray: XrayMotion } }` — и сужение по `m.kind` продолжает работать.
+ * Animation kinds by the kind field. An engine adds its own kind by extending the interface, for example
+ * `declare module '@gmvjs/core/types' { interface MotionKinds { xray: XrayMotion } }`, and narrowing by `m.kind` keeps working.
  */
 export interface MotionKinds { node: NodeMotion; vertex: VertexMotion }
 export type Motion = MotionKinds[keyof MotionKinds];
 
-/** Скелет, который умеет считать позу. Матрицы — column-major Float32, 16 на кость. */
+/** A skeleton that can compute a pose. Matrices are column-major Float32, 16 per bone. */
 export interface SkeletonRuntime {
   readonly n: number;
   readonly parent: number[];
@@ -278,69 +278,69 @@ export interface SkeletonRuntime {
   pose(motion: Motion | null, time: number, loop: boolean, invert?: boolean): void;
 }
 
-/** Сцена из повторяющихся моделей (объекты уровня): для экспорта ссылками вместо слитой геометрии. */
+/** Scene of repeated models (level objects): for exporting as references instead of merged geometry. */
 export interface InstancedScene {
-  /** Номера мешей модели, собранных из экземпляров (при экспорте заменяются ссылками). */
+  /** Numbers of model meshes built from instances (replaced by references on export). */
   meshes: number[];
-  /** Прототипы: части с номером меша модели, по которому берутся текстура и материал. */
+  /** Prototypes: parts with the model mesh number used for texture and material. */
   protos: Array<{ name: string; parts: Array<{ mesh: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; indices: Uint32Array }> }>;
-  /** Поза — матрица 4×4 по строкам (вектор-строка × M, перенос в последней строке), в координатах модели. */
+  /** Pose: 4×4 matrix by rows (row vector × M, translation in the last row), in model coordinates. */
   placements: InstancePlacement[];
 }
 
-/** Где лежит часть экземпляра в слитом меше: номер меша, вершины и индексы. */
+/** Where an instance part lives in the merged mesh: mesh number, vertices and indices. */
 export interface PlacementRange { mesh: number; part: number; vStart: number; vCount: number; iStart: number; iCount: number }
 
 export interface InstancePlacement {
   proto: number;
   name: string;
   pose: number[];
-  /** Группа в слоях сцены (класс объекта: STATICPROP, O_ENTITY…). */
+  /** Group in the scene layers (object class: STATICPROP, O_ENTITY…). */
   group?: string;
-  /** Скрыт пользователем: не рисуется и не выгружается. */
+  /** Hidden by the user: not drawn and not exported. */
   hidden?: boolean;
-  /** Части в слитых мешах (для скрытия, подсветки, выбора и поворота). */
+  /** Parts in merged meshes (for hiding, highlighting, picking and rotation). */
   ranges?: PlacementRange[];
 }
 
-/** Выбор для пересборки модели: id, подпись, варианты и текущее значение. */
+/** A choice for rebuilding the model: id, label, options and current value. */
 export interface ModelOption { id: string; label: string; values: Array<{ id: string; label: string }>; value: string }
 
 export interface Model {
   meshes: Mesh[];
-  /** Экземпляры моделей внутри сцены (Metro level.bin). */
+  /** Model instances inside the scene (Metro level.bin). */
   instances?: InstancedScene;
-  /** Карта освещения уровня (Metro level.lmap_pc). */
+  /** Level lightmap (Metro level.lmap_pc). */
   lightmap?: Lightmap;
-  /** Слои поверхности ландшафта (Mesh.terrainIndex). */
+  /** Terrain surface layers (Mesh.terrainIndex). */
   terrainLayers?: TerrainLayers;
   skeleton: SkeletonRuntime | null;
   motions: Motion[];
   bounds: Bounds;
-  /** Левосторонняя система (X-Ray): отразить Z при показе. */
+  /** Left-handed system (X-Ray): mirror Z for display. */
   flipZ?: boolean;
   defaultZUp?: boolean;
   cameraYaw?: number;
-  /** Строки для панели «Сведения». */
+  /** Lines for the "Details" panel. */
   info: string[];
-  /** Вершинная анимация: обновить pos/nor мешей на время t. */
+  /** Vertex animation: update mesh pos/nor for time t. */
   animate?(motion: Motion | null, t: number, loop: boolean): void;
-  /** Подбор знака кватернионов для анимации. */
+  /** Quaternion sign fitting for the animation. */
   detectInvert?(motion: Motion): boolean;
-  /** Загрузка внешних анимаций (.omf/.psa/.md5anim/.cast). */
+  /** Loading external animations (.omf/.psa/.md5anim/.cast). */
   loadMotions?(file: VFile): Promise<Motion[]>;
-  /** Произвольные данные для резолверов текстур (имя .mtl и т. п.). */
+  /** Arbitrary data for texture resolvers (.mtl name and the like). */
   meta?: Record<string, unknown>;
   /**
-   * Настройки вида, которые формат умеет пересобрать (диски, винил, цвет окраски NFS World): список выборов с текущим
-   * значением. Смена значения — повторная загрузка с LoadContext.options (камера сохраняется).
+   * View settings the format can rebuild (wheels, vinyl, NFS World paint color): a list of choices with their current
+   * value. Changing a value reloads with LoadContext.options (the camera is kept).
    */
   options?: ModelOption[];
-  /** Направление зелёного канала карт нормалей игры: 'dx' (Y вниз, Direct3D — по умолчанию) или 'gl' (Y вверх). */
+  /** Green channel direction of the game's normal maps: 'dx' (Y down, Direct3D, the default) or 'gl' (Y up). */
   normalY?: 'gl' | 'dx';
 }
 
-/** Ошибка «файл содержит только анимацию» — сессия попробует добавить его как анимацию. */
+/** "The file contains only an animation" error: the session will try to add it as an animation. */
 export class MotionOnlyError extends Error {
   readonly motionOnly = true;
 }

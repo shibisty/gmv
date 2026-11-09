@@ -1,8 +1,8 @@
-// Выгрузка любой загруженной модели или уровня в исходники X-Ray SDK (ЗП, SDK 0.7):
-//   rawdata/objects/<префикс>/<имя>_<ячейка>.object   — геометрия, разбитая на ячейки сетки (для больших карт);
-//   rawdata/levels/<имя>.level + <имя>/scene_object.part — сцена с этими объектами;
-//   gamedata/textures/<префикс>/<текстура>.dds + .thm  — текстуры (DDS копируется как есть, остальное — без сжатия).
-// Дальше: LevelEditor → свет, секторы/порталы, спавн → сборка xrLC/xrAI/xrDO.
+// Export of any loaded model or level into X-Ray SDK sources (CoP, SDK 0.7):
+//   rawdata/objects/<prefix>/<name>_<cell>.object   = geometry split into grid cells (for large maps);
+//   rawdata/levels/<name>.level + <name>/scene_object.part = a scene with those objects;
+//   gamedata/textures/<prefix>/<texture>.dds + .thm  = textures (a DDS is copied as is, the rest is written uncompressed).
+// Next: LevelEditor → lights, sectors/portals, spawn → build with xrLC/xrAI/xrDO.
 import { encodeDdsRgba, hasAlpha } from '@gmvjs/core/writers/dds';
 import type { DecodedImage, Model } from '@gmvjs/core/types';
 import { visibleIndices } from '@gmvjs/core/scene';
@@ -11,35 +11,35 @@ import { writeObject, type ObjectMeshIn, type ObjectSurfaceIn } from './write-ob
 import { writeScene, type SceneObjectOut } from './write-scene';
 
 export interface TextureForExport {
-  /** Имя исходной текстуры (для имени файла). */
+  /** Source texture name (for the file name). */
   name: string;
-  /** Исходный DDS — копируется без перекодирования. */
+  /** A source DDS is copied without re-encoding. */
   dds?: Uint8Array;
-  /** Иначе — декодированная картинка. */
+  /** Otherwise a decoded image. */
   image?: DecodedImage | null;
 }
 
 export interface XrayExportOptions {
-  /** Имя уровня/объекта: латиница, цифры, «_». */
+  /** Level/object name: Latin letters, digits, "_". */
   name: string;
-  /** Папка внутри rawdata/objects и gamedata/textures. По умолчанию «gmv\\<имя>». */
+  /** Folder inside rawdata/objects and gamedata/textures. Default: "gmv\\<name>". */
   prefix?: string;
-  /** Множитель единиц в метры (X-Ray: 1 = 1 м). */
+  /** Unit-to-metre multiplier (X-Ray: 1 = 1 m). */
   scale?: number;
-  /** Размер ячейки разбиения, м; 0 — один объект. По умолчанию: 0 для моделей, 32 м для сцен больше 100 м или 60 тыс. треугольников, 64 м — больше 400 м. */
+  /** Split cell size, m; 0 = one object. Default: 0 for models, 32 m for scenes larger than 100 m or 60 thousand triangles, 64 m above 400 m. */
   cell?: number;
-  /** Текстура меша по номеру (из сессии просмотра). */
+  /** Mesh texture by number (from the viewing session). */
   texture?: (meshIndex: number) => Promise<TextureForExport | null>;
-  /** Скрытые меши не выгружаются. */
+  /** Hidden meshes are not exported. */
   hidden?: ReadonlySet<number>;
   /**
-   * Объекты уровня (model.instances): true (по умолчанию) — каждая модель одним .object в «<префикс>\\props», в сцене — ссылки с позами;
-   * false — объекты вливаются в геометрию ячеек.
+   * Level objects (model.instances): true (default) = each model as one .object in "<prefix>\\props", the scene holds references with poses;
+   * false = objects are merged into the cell geometry.
    */
   instances?: boolean;
   /**
-   * Источник — сам X-Ray (скомпилированный уровень, OGF, .object): имена текстур, шейдеры и материалы остаются игровыми,
-   * текстуры не копируются (они уже есть в gamedata).
+   * The source is X-Ray itself (a compiled level, OGF, .object): texture names, shaders and materials stay as in the game,
+   * textures are not copied (they are already in gamedata).
    */
   xraySource?: boolean;
 }
@@ -48,7 +48,7 @@ export interface XrayExportResult { files: Map<string, Uint8Array>; report: stri
 
 const clean = (s: string) => s.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'tex';
 
-/** Вершины меша в координатах X-Ray: поза bind, Z-вверх -> Y-вверх, правые -> левые (с разворотом обхода), масштаб. */
+/** Mesh vertices in X-Ray coordinates: bind pose, Z-up -> Y-up, right-handed -> left-handed (with reversed winding), scale. */
 function toXray(model: Model, mi: number, scale: number): { pos: Float32Array; nor: Float32Array; indices: Uint32Array } {
   const m = model.meshes[mi]!, n = m.vertexCount, sk = model.skeleton, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
   if (sk) sk.pose(null, 0, false);
@@ -73,7 +73,7 @@ function toXray(model: Model, mi: number, scale: number): { pos: Float32Array; n
     nor[v * 3] = a / l; nor[v * 3 + 1] = b / l; nor[v * 3 + 2] = c / l;
   }
   const indices = visibleIndices(model, mi);
-  // отражение меняет обход: внешняя нормаль X-Ray = (b − a) × (c − a)
+  // mirroring flips the winding: the X-Ray outward normal = (b − a) × (c − a)
   if (!model.flipZ) for (let t = 0; t + 2 < indices.length; t += 3) { const q = indices[t + 1]!; indices[t + 1] = indices[t + 2]!; indices[t + 2] = q; }
   return { pos, nor, indices };
 }
@@ -85,21 +85,21 @@ export async function exportXraySdk(model: Model, o: XrayExportOptions): Promise
   const instMeshes = new Set(inst?.meshes ?? []);
   const meshIdx = model.meshes.map((_, i) => i).filter((i) => !o.hidden?.has(i) && model.meshes[i]!.indices.length >= 3);
   const geo = new Map(meshIdx.filter((i) => !instMeshes.has(i)).map((i) => [i, toXray(model, i, scale)]));
-  // размер сцены -> ячейка
+  // scene size -> cell
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const g of geo.values()) for (let i = 0; i < g.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, g.pos[i]!); hi[i % 3] = Math.max(hi[i % 3]!, g.pos[i]!); }
   const extent = Math.max(hi[0]! - lo[0]!, hi[2]! - lo[2]!);
-  // авто: большие сцены режутся на ячейки, чтобы объекты в LevelEditor оставались удобными
+  // auto: large scenes are cut into cells so that objects stay manageable in LevelEditor
   const triCount = [...geo.values()].reduce((a, g) => a + g.indices.length / 3, 0);
   const cell = o.cell ?? (extent > 400 ? 64 : extent > 100 || triCount > 60000 ? 32 : 0);
 
-  // текстуры и поверхности: одна поверхность на текстуру (+ двусторонность по названию шейдера не угадываем)
+  // textures and surfaces: one surface per texture (+ we do not guess double-sidedness from the shader name)
   const surfaces: ObjectSurfaceIn[] = [], surfOfMesh = new Map<number, number>(), texOut = new Map<string, string>();
   let copied = 0, encoded = 0, missingTex = 0;
   for (const i of meshIdx) {
     const m = model.meshes[i]!, key = m.texture || `mesh_${i}`;
     if (o.xraySource) {
-      // игровые имена: поверхность на сочетание текстуры, шейдера и материала
+      // game names: a surface per combination of texture, shader and material
       const sk = `${m.texture}|${m.shader ?? ''}|${m.material ?? ''}`;
       let si = surfaces.findIndex((x) => `${x.texture}|${x.eshader}|${x.gamemtl}` === sk);
       if (si < 0) si = surfaces.push({ name: `${clean(m.texture.split('\\').pop() ?? 's')}_${surfaces.length}`, texture: m.texture, eshader: m.shader || 'default', gamemtl: m.material || 'default' }) - 1;
@@ -131,7 +131,7 @@ export async function exportXraySdk(model: Model, o: XrayExportOptions): Promise
     surfOfMesh.set(i, surfaces.findIndex((s) => s.texture === xname));
   }
 
-  // ячейки: треугольник относится к ячейке своего центра
+  // cells: a triangle belongs to the cell of its centre
   const cells = new Map<string, Map<number, number[]>>();
   for (const [i, g] of geo) {
     for (let t = 0; t + 2 < g.indices.length; t += 3) {
@@ -164,7 +164,7 @@ export async function exportXraySdk(model: Model, o: XrayExportOptions): Promise
       meshes.push({ name: clean(src.name || `mesh_${i}`), pos, nor, uv, indices: idx, surface: surfOfMesh.get(i)! });
     }
     const oname = cell > 0 ? `${name}_${key}` : name, reference = `${prefix}\\${oname}`;
-    // поверхности объекта — только используемые им, с перенумерацией
+    // object surfaces: only the ones it uses, renumbered
     const used = [...new Set(meshes.map((m) => m.surface as number))], local = new Map(used.map((s, k) => [s, k]));
     for (const m of meshes) m.surface = local.get(m.surface as number)!;
     files.set(`rawdata/objects/${reference.replace(/\\/g, '/')}.object`, writeObject({ meshes, surfaces: used.map((s) => surfaces[s]!) }));
@@ -173,7 +173,7 @@ export async function exportXraySdk(model: Model, o: XrayExportOptions): Promise
   const scene: SceneObjectOut[] = objects.map((x) => ({ ...x, position: [0, 0, 0] }));
   let instTris = 0, protoCount = 0, mirrored = 0;
   if (inst) {
-    // прототипы: один .object на модель; зеркальные позы (det < 0) поворотом не выразить — их геометрия вливается в отдельный объект
+    // prototypes: one .object per model; mirrored poses (det < 0) cannot be expressed as a rotation, so their geometry goes into a separate object
     const protoRef = new Map<number, string>(), used = new Set(inst.placements.map((p) => p.proto)), mirrorMeshes: ObjectMeshIn[] = [];
     const names = new Set<string>();
     const meshesOf = (pi: number, M: number[] | null): ObjectMeshIn[] => inst.protos[pi]!.parts.filter((pt) => !o.hidden?.has(pt.mesh) && surfOfMesh.has(pt.mesh) && pt.indices.length >= 3).map((pt, k) => {
