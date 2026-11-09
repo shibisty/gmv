@@ -1,0 +1,29 @@
+{
+  "name": "gmv-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "gmv — Game Model Viewer: пакеты @gmv/* (ядро, движки, рендерер)",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "node scripts/build-packages.mjs",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p tools/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test && npm run build",
+    "smoke": "vite-node tools/smoke.ts --",
+    "peek": "vite-node tools/peek.ts --"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^3.2.4",
+    "vite-node": "^3.2.4"
+  }
+}
