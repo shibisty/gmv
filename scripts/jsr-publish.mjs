@@ -6,8 +6,9 @@
 //   - temporarily narrows the root deno.json workspace to that batch (already published packages are taken
 //     from JSR as jsr:@gmvjs/<pkg>@^<version>), runs `deno publish` and restores deno.json.
 // Run it again a week later for the rest. Arguments after `--` go to `deno publish` (--dry-run, --token …).
-//   node scripts/jsr-publish.mjs [--max 20] [--offline] [-- <deno publish args>]
+//   node scripts/jsr-publish.mjs [--max 20] [--offline] [--existing a,b] [-- <deno publish args>]
 //   --offline  do not ask jsr.io, treat every package as new (to check the batch with --dry-run)
+//   --existing a,b  packages already created on JSR (if api.jsr.io cannot be reached)
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,11 +48,33 @@ const visit = (n) => {
 const FIRST = ['core', 'codecs', 'renderer', 'collada', 'assimp', 'xray-v1'].map((s) => SCOPE + s);
 for (const n of [...FIRST.filter((n) => pkgs.has(n)), ...pkgs.keys()]) visit(n);
 
+// Packages created on JSR, including empty ones (deno publish creates every missing package before uploading,
+// so a run stopped by the limit leaves created packages without versions; meta.json does not show those).
+async function createdPackages() {
+  const names = new Set();
+  const manual = own.indexOf('--existing');
+  if (manual >= 0) for (const s of own[manual + 1].split(',')) names.add(SCOPE + s.trim());
+  if (offline) return names;
+  try {
+    for (let page = 1; ; page++) {
+      const res = await fetch(`https://api.jsr.io/scopes/${SCOPE.slice(1, -1)}/packages?limit=100&page=${page}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { items = [], total = 0 } = await res.json();
+      for (const it of items) names.add(SCOPE + it.name);
+      if (!items.length || page * 100 >= total) break;
+    }
+  } catch (e) {
+    console.warn(`api.jsr.io: ${e.message}; empty packages are not seen, list them with --existing a,b,c`);
+  }
+  return names;
+}
+const created = await createdPackages();
+
 // State on JSR: 'new' (no package), 'exists' (package without this version), 'published'.
 async function state(p) {
-  if (offline) return 'new';
+  if (offline) return created.has(p.name) ? 'exists' : 'new';
   const res = await fetch(`https://jsr.io/${p.name}/meta.json`, { headers: { accept: 'application/json' } });
-  if (res.status === 404) return 'new';
+  if (res.status === 404) return created.has(p.name) ? 'exists' : 'new';
   if (!res.ok) throw new Error(`jsr.io ${p.name}: HTTP ${res.status}`);
   const meta = await res.json();
   return meta.versions && meta.versions[p.version] ? 'published' : 'exists';
@@ -60,14 +83,14 @@ const st = new Map(await Promise.all(order.map(async (n) => [n, await state(pkgs
 
 const batch = [];
 const waiting = [];
-let created = 0;
+let fresh = 0;
 for (const n of order) {
   if (st.get(n) === 'published') continue;
   const p = pkgs.get(n);
   const ready = p.deps.every((d) => st.get(d) === 'published' || batch.includes(d));
-  if (ready && (st.get(n) !== 'new' || created < max)) {
+  if (ready && (st.get(n) !== 'new' || fresh < max)) {
     batch.push(n);
-    if (st.get(n) === 'new') created++;
+    if (st.get(n) === 'new') fresh++;
   } else waiting.push(n);
 }
 
@@ -77,7 +100,7 @@ if (!batch.length) {
   console.log(waiting.length ? `nothing can be published now, waiting: ${waiting.join(', ')}` : 'everything is published');
   process.exit(0);
 }
-console.log(`this batch (${batch.length}, new ${created}): ${batch.map((n) => pkgs.get(n).short).join(', ')}`);
+console.log(`this batch (${batch.length}, new ${fresh}): ${batch.map((n) => pkgs.get(n).short).join(', ')}`);
 if (waiting.length) console.log(`next time (${waiting.length}): ${waiting.map((n) => pkgs.get(n).short).join(', ')}`);
 
 // deno publish refuses a dirty working tree, and the temporary deno.json makes it dirty: check before, then pass --allow-dirty.
