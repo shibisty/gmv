@@ -1,0 +1,67 @@
+{
+  "name": "@gmv/unreal2",
+  "version": "0.1.0",
+  "description": "gmv: Unreal Engine 2",
+  "keywords": [
+    "gmv",
+    "unreal-engine-2",
+    "ue2",
+    "lineage-2",
+    "psk",
+    "actorx"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/unreal2#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/unreal2"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./psk": {
+      "gmv-source": "./src/psk.ts",
+      "types": "./dist/psk.d.ts",
+      "import": "./dist/psk.js"
+    },
+    "./lineage2": {
+      "gmv-source": "./src/games/lineage2.ts",
+      "types": "./dist/games/lineage2.d.ts",
+      "import": "./dist/games/lineage2.js"
+    },
+    "./ue2": {
+      "gmv-source": "./src/games/ue2.ts",
+      "types": "./dist/games/ue2.d.ts",
+      "import": "./dist/games/ue2.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

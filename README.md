@@ -6,14 +6,21 @@
 
 - `@gmv/core` — ядро;
 - `@gmv/<движок>` — движок со всеми его играми;
-- `@gmv/<движок>/<игра>` — подпуть пакета движка: одна игра (пресет и движок, ограниченный этой игрой). Например, `@gmv/xray/cop`, `@gmv/source/vtmb`.
+- `@gmv/<движок>/<игра>` — подпуть пакета движка: одна игра (пресет и движок, ограниченный этой игрой). Например, `@gmv/xray-v1/cop`, `@gmv/source1/vtmb`.
 
-Пакет называется по движку, а не по издателю или серии: `@gmv/4a` (Metro), `@gmv/goldsrc` и `@gmv/source` (Valve), `@gmv/creation` (Skyrim). Версия движка входит в имя только там, где форматы различаются настолько, что разборщик не может определить их сам: `@gmv/eagl3` (NFS III / High Stakes) и `@gmv/eagl4` (NFS World) — номер по году, новее игра — старше версия. Мосты через экспорт (Cast, PSK, glTF, Collada) живут в пакете своего движка: `@gmv/iw/cod`, `@gmv/unreal/ue45`, `@gmv/source2/gltf`, `@gmv/cryengine/dae`.
+Пакет называется по движку, а не по издателю или серии: `@gmv/4a` (Metro), `@gmv/goldsrc` и `@gmv/source1` (Valve), `@gmv/creation1` (Skyrim). Версия входит в имя, если она есть у движка:
+
+- номер — часть имени движка: пишется слитно — `@gmv/unreal2`, `@gmv/idtech3`, `@gmv/cryengine1`, `@gmv/source2`, `@gmv/hpl2`, `@gmv/real-virtuality4`, `@gmv/creation1`, `@gmv/dunia1`, `@gmv/eagl4`;
+- номер — версия продукта, а не часть имени: через `-v` — `@gmv/xray-v1` (X-Ray 1.0–1.6), `@gmv/renderware-v3` (RenderWare 3.x);
+- у движка нет публичных номеров версий — без номера: `@gmv/4a`, `@gmv/vostok`, `@gmv/rage`, `@gmv/enfusion`, `@gmv/goldsrc`, `@gmv/spintires`, `@gmv/lithtech`, `@gmv/gamebryo`, `@gmv/iw`;
+- у движка нет имени — пакет по формату: `@gmv/fce` (NFS III / High Stakes).
+
+Мосты через экспорт (Cast, PSK, glTF, Collada) живут в пакете своего движка: `@gmv/iw/cod`, `@gmv/unreal4/ue4`, `@gmv/source2/gltf`, `@gmv/cryengine3/dae`. Новая версия движка, которой нужен код старой, зависит от неё: `@gmv/creation1` → `@gmv/gamebryo`, `@gmv/idtech3` → `@gmv/idtech2`, `@gmv/cryengine3` → `@gmv/cryengine1`, `@gmv/real-virtuality4` → `@gmv/real-virtuality3`, `@gmv/unreal1/3/4/5` → `@gmv/unreal2` (разбор PSK).
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmv/core';
 import { ModelViewer } from '@gmv/renderer';
-import cop from '@gmv/xray/cop';
+import cop from '@gmv/xray-v1/cop';
 
 const viewer = new ModelViewer(canvas);
 const session = new ViewerSession(createRegistry([cop.engine]), cop.preset.id);
@@ -39,28 +46,37 @@ viewer.start();
 
 | Пакет | Игры (подпути) | Зависит от |
 |---|---|---|
-| [`@gmv/xray`](packages/xray/README.md) | `soc`, `cs`, `cop` — S.T.A.L.K.E.R.; `sdk` — выгрузка в X-Ray SDK 0.7 | core, codecs |
+| [`@gmv/xray-v1`](packages/xray-v1/README.md) | `soc`, `cs`, `cop` — S.T.A.L.K.E.R. (X-Ray 1.0 / 1.5 / 1.6); `sdk` — выгрузка в X-Ray SDK 0.7 | core, codecs |
 | [`@gmv/4a`](packages/4a/README.md) | `metro2033` — Metro 2033 | core |
 | [`@gmv/vostok`](packages/vostok/README.md) | `survarium` | core |
 | [`@gmv/gamebryo`](packages/gamebryo/README.md) | `fo3`, `fnv` — Fallout 3 / New Vegas | core, codecs |
-| [`@gmv/creation`](packages/creation/README.md) | `skyrim`, `skyrimse` | core, gamebryo |
-| [`@gmv/renderware`](packages/renderware/README.md) | `gta3`, `gtavc`, `gtasa` | core |
+| [`@gmv/creation1`](packages/creation1/README.md) | `skyrim`, `skyrimse` | core, gamebryo |
+| [`@gmv/renderware-v3`](packages/renderware-v3/README.md) | `gta3`, `gtavc`, `gtasa` | core |
 | [`@gmv/rage`](packages/rage/README.md) | `gta5` | core |
 | [`@gmv/goldsrc`](packages/goldsrc/README.md) | `hl1` — Half-Life 1 / CS 1.6 | core |
-| [`@gmv/source`](packages/source/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
+| [`@gmv/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmv/source2`](packages/source2/README.md) | `gltf` — Dota 2, CS2, HL: Alyx через экспорт glTF | core, assimp |
-| [`@gmv/idtech`](packages/idtech/README.md) | `quake`, `quake2`, `quake3`, `doom3`, `quake4` | core |
-| [`@gmv/unreal`](packages/unreal/README.md) | `lineage2`, `ue123`, `ue45` | core |
-| [`@gmv/cryengine`](packages/cryengine/README.md) | `farcry`, `cryengine3`, `dae` | core; assimp (опц.) |
-| [`@gmv/dunia`](packages/dunia/README.md) | `farcry2` | core, codecs |
-| [`@gmv/real-virtuality`](packages/real-virtuality/README.md) | `arma3`, `arma2` | core, codecs |
+| [`@gmv/idtech2`](packages/idtech2/README.md) | `quake`, `quake2` | core |
+| [`@gmv/idtech3`](packages/idtech3/README.md) | `quake3` | core, idtech2 |
+| [`@gmv/idtech4`](packages/idtech4/README.md) | `doom3`, `quake4` | core |
+| [`@gmv/unreal1`](packages/unreal1/README.md) | `ue1` — через экспорт PSK | core, unreal2 |
+| [`@gmv/unreal2`](packages/unreal2/README.md) | `lineage2` — нативно; `ue2` — через экспорт PSK | core |
+| [`@gmv/unreal3`](packages/unreal3/README.md) | `ue3` — через экспорт PSK | core, unreal2 |
+| [`@gmv/unreal4`](packages/unreal4/README.md) | `ue4` — через экспорт PSK | core, unreal2 |
+| [`@gmv/unreal5`](packages/unreal5/README.md) | `ue5` — через экспорт PSK | core, unreal2 |
+| [`@gmv/cryengine1`](packages/cryengine1/README.md) | `farcry` | core |
+| [`@gmv/cryengine3`](packages/cryengine3/README.md) | `cgf` — Crysis 2/3, Hunt, KCD…; `dae` — через Cryengine Converter | core, cryengine1; assimp (опц.) |
+| [`@gmv/dunia1`](packages/dunia1/README.md) | `farcry2` | core, codecs |
+| [`@gmv/real-virtuality3`](packages/real-virtuality3/README.md) | `arma2` | core, codecs |
+| [`@gmv/real-virtuality4`](packages/real-virtuality4/README.md) | `arma3` | core, real-virtuality3 |
 | [`@gmv/enfusion`](packages/enfusion/README.md) | `reforger` | core, codecs |
 | [`@gmv/lithtech`](packages/lithtech/README.md) | `fear-online` | core |
-| [`@gmv/eagl3`](packages/eagl3/README.md) | `nfs3` — NFS III / High Stakes | core |
+| [`@gmv/fce`](packages/fce/README.md) | `nfs3` — NFS III / High Stakes | core |
 | [`@gmv/eagl4`](packages/eagl4/README.md) | `nfsw` — NFS World | core |
 | [`@gmv/spintires`](packages/spintires/README.md) | `snowrunner`, `mudrunner` | core |
 | [`@gmv/torque3d`](packages/torque3d/README.md) | `beamng` — BeamNG.drive | core, collada |
-| [`@gmv/hpl`](packages/hpl/README.md) | `penumbra`, `amnesia`, `amfp` | core, assimp |
+| [`@gmv/hpl1`](packages/hpl1/README.md) | `penumbra` | core, assimp |
+| [`@gmv/hpl2`](packages/hpl2/README.md) | `amnesia`, `amfp` | core, assimp |
 | [`@gmv/iw`](packages/iw/README.md) | `cod` — Call of Duty через экспорт Cast | core |
 
 ```mermaid
@@ -70,16 +86,21 @@ graph LR
   collada["@gmv/collada"] --> core
   assimp["@gmv/assimp"] --> core
   renderer["@gmv/renderer"] --> core
-  xray & gamebryo & rv["real-virtuality"] & dunia & enfusion --> codecs
-  xray & fa["4a"] & vostok & gamebryo & renderware & rage & goldsrc & source & source2 & idtech & unreal & cryengine & dunia & rv & enfusion & lithtech & eagl3 & eagl4 & spintires & torque3d & hpl & iw --> core
-  creation --> gamebryo
+  xray["xray-v1"] & gamebryo & rv3["real-virtuality3"] & dunia1 & enfusion --> codecs
+  creation1 --> gamebryo
+  idtech3 --> idtech2
+  cryengine3 --> cryengine1
+  rv4["real-virtuality4"] --> rv3
+  unreal1 & unreal3 & unreal4 & unreal5 --> unreal2
   torque3d --> collada
-  hpl & source2 --> assimp
-  cryengine -. опц. .-> assimp
+  hpl1 & hpl2 & source2 --> assimp
+  cryengine3 -. опц. .-> assimp
   all["@gmv/all"] --> renderer
 ```
 
-Движки друг от друга не зависят; исключение — `@gmv/creation`, который берёт разбор NIF/BSA у `@gmv/gamebryo` (`@gmv/gamebryo/load`, `@gmv/gamebryo/bsa`). Общий код (декодеры текстур, распаковщики, Collada, assimp) лежит в ядре или в отдельных служебных пакетах.
+Все пакеты движков зависят от `@gmv/core` (на схеме не показано).
+
+Разные движки друг от друга не зависят; зависят только версии одного семейства (см. выше). Общий код (декодеры текстур, распаковщики, Collada, assimp) лежит в ядре или в отдельных служебных пакетах.
 
 ## Соглашения пакета движка
 
@@ -95,9 +116,10 @@ graph LR
 gmv/
   packages/
     core/  renderer/  codecs/  collada/  assimp/  all/  test-utils/
-    xray/  4a/  vostok/  gamebryo/  creation/  renderware/  rage/  goldsrc/  source/  source2/
-    idtech/  unreal/  cryengine/  dunia/  real-virtuality/  enfusion/  lithtech/  eagl3/  eagl4/
-    spintires/  torque3d/  hpl/  iw/
+    xray-v1/  4a/  vostok/  gamebryo/  creation1/  renderware-v3/  rage/  goldsrc/  source1/  source2/
+    idtech2/  idtech3/  idtech4/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
+    real-virtuality3/  real-virtuality4/  enfusion/  lithtech/  fce/  eagl4/  spintires/  torque3d/
+    hpl1/  hpl2/  iw/
   scripts/             build-package.mjs (один пакет), build-packages.mjs (все, по зависимостям)
   tools/               smoke, peek, render-ppm, экспорт X-Ray, ретаргетинг и проверки на файлах игр
   docs/ARCHITECTURE.md устройство: слои, API плагинов, сессия, рендерер, как добавить движок
@@ -123,7 +145,7 @@ npm run peek -- <папка или архивы> --load <путь> --ppm out.ppm
 
 - В `exports` каждого пакета первое условие — `gmv-source` → `src/*.ts`. Его включают `tsconfig.base.json`, `vite.config.ts` и `vitest.config.ts`, поэтому при разработке и в тестах пакеты берутся прямо из исходников, без сборки. Приложение, подключающее пакеты из рабочей копии (как `ext-mv`), включает то же условие в своём Vite (`resolve.conditions: ['gmv-source', ...]`) и `tsconfig` (`customConditions`).
 - `npm run build` собирает каждый публикуемый пакет: ES-модули по файлам (Vite, `preserveModules`, другие `@gmv/*` — внешние) и `.d.ts` (tsc по `dist` соседей). Опубликованный пакет отдаёт только `dist`.
-- Исходник пакета импортирует другой пакет только по имени. Тестам можно заглядывать в исходники соседа (`../../xray/src/ogf`): тесты не публикуются.
+- Исходник пакета импортирует другой пакет только по имени. Тестам можно заглядывать в исходники соседа (`../../xray-v1/src/ogf`): тесты не публикуются.
 
 ## Лицензия
 

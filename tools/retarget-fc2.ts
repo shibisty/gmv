@@ -12,15 +12,15 @@
 import { openAsBlob, readdirSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { BlobFile } from '../packages/core/src/index';
-import type { XrayMotion, XrayTrack } from '../packages/xray/src/motion';
-import { openDuniaArchive } from '../packages/dunia/src/fat';
-import { parseMab, parseSkeleton, type MabAnim, type DuniaSkelBone } from '../packages/dunia/src/mab';
+import type { XrayMotion, XrayTrack } from '../packages/xray-v1/src/motion';
+import { openDuniaArchive } from '../packages/dunia1/src/fat';
+import { parseMab, parseSkeleton, type MabAnim, type DuniaSkelBone } from '../packages/dunia1/src/mab';
 import { openVfi } from '../packages/4a/src/vfs';
 import { parseMetroSkeletonInfo, metroBoneLocal } from '../packages/4a/src/model';
 import { parseMetroMotion } from '../packages/4a/src/motion';
-import { parseOGF, parseSMParams, readChunks, OGF } from '../packages/xray/src/ogf';
-import { XraySkeleton } from '../packages/xray/src/skeleton';
-import { writeOMF, quantRot, ESM, type OmfMotionDef } from '../packages/xray/src/write-omf';
+import { parseOGF, parseSMParams, readChunks, OGF } from '../packages/xray-v1/src/ogf';
+import { XraySkeleton } from '../packages/xray-v1/src/skeleton';
+import { writeOMF, quantRot, ESM, type OmfMotionDef } from '../packages/xray-v1/src/write-omf';
 
 console.warn = () => {};
 const args = process.argv.slice(2);

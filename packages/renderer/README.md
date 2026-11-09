@@ -21,10 +21,10 @@ npm i @gmv/core @gmv/renderer
 ```ts
 import { createRegistry, ViewerSession } from '@gmv/core';
 import { ModelViewer } from '@gmv/renderer';
-import { sourceEngine } from '@gmv/source';
+import { source1Engine } from '@gmv/source1';
 
 const viewer = new ModelViewer(canvas); // камера-орбита, мышь и клавиатура, цикл кадров
-const session = new ViewerSession(createRegistry([sourceEngine]), 'vtmb');
+const session = new ViewerSession(createRegistry([source1Engine]), 'vtmb');
 session.on('model', async ({ model }) => {
   viewer.setModel(model);
   await Promise.all(model.meshes.map(async (_, i) => {

@@ -12,10 +12,10 @@ import { metroEntities, parseMetroConfig, cfgGet } from '../../4a/src/config';
 import { metroModelFromData, readMetroModel } from '../../4a/src/model';
 import { placeLevelObjects } from '../../4a/src/objects';
 import { ViewerSession } from '@gmv/core';
-import { exportXraySdk } from '../../xray/src/export';
+import { exportXraySdk } from '../../xray-v1/src/export';
 import { applyPlacement } from '@gmv/core/scene';
-import { objectMeshes, parseObject } from '../../xray/src/object';
-import { parseIni, placeMesh, sceneObjects } from '../../xray/src/scene';
+import { objectMeshes, parseObject } from '../../xray-v1/src/object';
+import { parseIni, placeMesh, sceneObjects } from '../../xray-v1/src/scene';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 

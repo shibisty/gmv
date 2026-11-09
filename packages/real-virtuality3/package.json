@@ -1,0 +1,74 @@
+{
+  "name": "@gmv/real-virtuality3",
+  "version": "0.1.0",
+  "description": "gmv: Real Virtuality 3 (Arma 2)",
+  "keywords": [
+    "gmv",
+    "real-virtuality",
+    "arma-2",
+    "dayz",
+    "p3d",
+    "pbo",
+    "paa"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/real-virtuality3#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/real-virtuality3"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./load": {
+      "gmv-source": "./src/load.ts",
+      "types": "./dist/load.d.ts",
+      "import": "./dist/load.js"
+    },
+    "./pbo": {
+      "gmv-source": "./src/pbo.ts",
+      "types": "./dist/pbo.d.ts",
+      "import": "./dist/pbo.js"
+    },
+    "./paa": {
+      "gmv-source": "./src/paa.ts",
+      "types": "./dist/paa.d.ts",
+      "import": "./dist/paa.js"
+    },
+    "./arma2": {
+      "gmv-source": "./src/games/arma2.ts",
+      "types": "./dist/games/arma2.d.ts",
+      "import": "./dist/games/arma2.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/codecs": "^0.1.0",
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

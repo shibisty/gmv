@@ -1,7 +1,7 @@
 // Синтетика X-Ray: упаковщик LZHUF (жадный поиск совпадений + то же адаптивное дерево, что у распаковщика)
 // и архив .db (чанки [header], данные, сжатая таблица файлов).
 import { Bin } from './bin';
-import { socEncode } from '@gmv/xray/soc';
+import { socEncode } from '@gmv/xray-v1/soc';
 
 const N = 4096, F = 60, THRESHOLD = 2, N_CHAR = 256 - THRESHOLD + F, T = N_CHAR * 2 - 1, R = T - 1, MAX_FREQ = 0x4000;
 

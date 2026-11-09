@@ -7,12 +7,12 @@
 import { openAsBlob, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { BlobFile } from '../packages/core/src/index';
-import { openDuniaArchive } from '../packages/dunia/src/fat';
-import { parseMab, parseSkeleton } from '../packages/dunia/src/mab';
+import { openDuniaArchive } from '../packages/dunia1/src/fat';
+import { parseMab, parseSkeleton } from '../packages/dunia1/src/mab';
 import { openVfi } from '../packages/4a/src/vfs';
 import { parseMetroSkeletonInfo } from '../packages/4a/src/model';
 import { metroMotionHeader } from '../packages/4a/src/motion';
-import { parseOGF, parseOMF } from '../packages/xray/src/ogf';
+import { parseOGF, parseOMF } from '../packages/xray-v1/src/ogf';
 
 console.warn = () => {};
 const args = process.argv.slice(2);

@@ -1,0 +1,12 @@
+// Английские тексты движка unreal1 (русские — в самих плагинах).
+import type { EngineTexts } from '@gmv/core/plugin';
+
+export const EN: EngineTexts = {
+  "title": "Unreal Engine 1, via PSK export",
+  "presets": {
+    "ue1": {
+      "title": "Unreal Engine 1 (Unreal, Unreal Tournament, Deus Ex…) — PSK/PSA export",
+      "hint": "Export the model with UModel (UEViewer) to PSK/PSKX (+ PSA for animations, textures as TGA/PNG) and open the export folder with \"Game folder\". Native .u/.utx are not read yet."
+    }
+  }
+};

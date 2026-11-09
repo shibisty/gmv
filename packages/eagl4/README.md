@@ -1,6 +1,6 @@
 # @gmv/eagl4 — EAGL 4 (EA, Black Box): Need for Speed World
 
-EAGL 4 (Electronic Arts, Black Box; Need for Speed World): машины `GEOMETRY.bin` с покраской, винилами и дисками, город `TRACKS/*.BUN`; распаковщики JDLZ и EA HUFF. NFS III / High Stakes — [`@gmv/eagl3`](../eagl3/README.md).
+EAGL 4 (Electronic Arts, Black Box; Need for Speed World): машины `GEOMETRY.bin` с покраской, винилами и дисками, город `TRACKS/*.BUN`; распаковщики JDLZ и EA HUFF. NFS III / High Stakes — [`@gmv/fce`](../fce/README.md).
 
 Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 

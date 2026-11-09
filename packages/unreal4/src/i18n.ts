@@ -1,0 +1,12 @@
+// Английские тексты движка unreal4 (русские — в самих плагинах).
+import type { EngineTexts } from '@gmv/core/plugin';
+
+export const EN: EngineTexts = {
+  "title": "Unreal Engine 4, via PSK export",
+  "presets": {
+    "ue4": {
+      "title": "Unreal Engine 4 (PUBG, ARK, Borderlands 3…) — PSK/PSA export (FModel/UModel)",
+      "hint": "FModel/UModel: export to PSK/PSKX/PSA and textures to PNG. Open glTF from FModel via \"Formats (assimp) → glTF\". Native .pak/.uasset are not read yet."
+    }
+  }
+};

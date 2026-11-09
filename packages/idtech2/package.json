@@ -1,0 +1,68 @@
+{
+  "name": "@gmv/idtech2",
+  "version": "0.1.0",
+  "description": "gmv: id Tech 2 (Quake, Quake II)",
+  "keywords": [
+    "gmv",
+    "id-tech-2",
+    "quake",
+    "quake-2",
+    "mdl",
+    "md2",
+    "pak"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/idtech2#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/idtech2"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./frames": {
+      "gmv-source": "./src/frames.ts",
+      "types": "./dist/frames.d.ts",
+      "import": "./dist/frames.js"
+    },
+    "./quake": {
+      "gmv-source": "./src/games/quake.ts",
+      "types": "./dist/games/quake.d.ts",
+      "import": "./dist/games/quake.js"
+    },
+    "./quake2": {
+      "gmv-source": "./src/games/quake2.ts",
+      "types": "./dist/games/quake2.d.ts",
+      "import": "./dist/games/quake2.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "name": "@gmv/idtech4",
+  "version": "0.1.0",
+  "description": "gmv: id Tech 4 (Doom 3, Quake 4)",
+  "keywords": [
+    "gmv",
+    "id-tech-4",
+    "doom-3",
+    "quake-4",
+    "md5mesh",
+    "md5anim"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/idtech4#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/idtech4"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./doom3": {
+      "gmv-source": "./src/games/doom3.ts",
+      "types": "./dist/games/doom3.d.ts",
+      "import": "./dist/games/doom3.js"
+    },
+    "./quake4": {
+      "gmv-source": "./src/games/quake4.ts",
+      "types": "./dist/games/quake4.d.ts",
+      "import": "./dist/games/quake4.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

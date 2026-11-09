@@ -1,0 +1,57 @@
+{
+  "name": "@gmv/idtech3",
+  "version": "0.1.0",
+  "description": "gmv: id Tech 3 (Quake III Arena)",
+  "keywords": [
+    "gmv",
+    "id-tech-3",
+    "quake-3",
+    "md3",
+    "pk3"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/idtech3#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/idtech3"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./quake3": {
+      "gmv-source": "./src/games/quake3.ts",
+      "types": "./dist/games/quake3.d.ts",
+      "import": "./dist/games/quake3.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0",
+    "@gmv/idtech2": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

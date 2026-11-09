@@ -1,5 +1,5 @@
 // gmv — ядро просмотрщика игровых моделей: типы, реестр плагинов, автоопределение, архивы, кодеки, сессия.
-// Движки — отдельные пакеты: `import { xrayEngine } from '@gmv/xray'`, одна игра — `@gmv/xray/cop`, все — `@gmv/all`.
+// Движки — отдельные пакеты: `import { xrayV1Engine } from '@gmv/xray-v1'`, одна игра — `@gmv/xray-v1/cop`, все — `@gmv/all`.
 export * from './types';
 export * from './plugin';
 export { setLocale, getLocale, tr, presetText, engineTitle, exporterText, type Locale } from './i18n';

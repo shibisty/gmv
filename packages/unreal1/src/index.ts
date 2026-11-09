@@ -1,0 +1,15 @@
+// Unreal Engine 1: пока только мост — модели и анимации, выгруженные в ActorX PSK/PSKX/PSA. Разбор PSK — из @gmv/unreal2.
+import { defineEngine } from '@gmv/core/plugin';
+import { pskFormat, pskUi } from '@gmv/unreal2';
+import { EN } from './i18n';
+
+export const unreal1Engine = defineEngine({
+  id: 'unreal1',
+  title: 'Unreal Engine 1, через экспорт PSK',
+  i18n: { en: EN },
+  formats: [pskFormat('unreal1')],
+  games: [
+    { id: 'ue1', group: 'Игры', title: 'Unreal Engine 1 (Unreal, Unreal Tournament, Deus Ex…) — экспорт PSK/PSA', engine: 'unreal1', formats: ['unreal1-psk'], ui: pskUi, status: 'bridge',
+      hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативные .u/.utx пока не читаются.' },
+  ],
+});

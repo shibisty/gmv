@@ -43,7 +43,7 @@ const reg = createRegistry([assimpEngine]);
 ## API
 
 - `assimpEngine`, `configureAssimp`, `ASSIMP_MISSING`, `ASSIMP_EXTENSIONS`, `convertScene`.
-- Новое публичное `loadWithAssimp(files, main)`. Сейчас оно лежит в `engines/assimp/runtime`, им пользуется `@gmv/hpl`.
+- Новое публичное `loadWithAssimp(files, main)`. Сейчас оно лежит в `engines/assimp/runtime`, им пользуются `@gmv/hpl1` и `@gmv/hpl2`.
 
 ## Зависимости
 

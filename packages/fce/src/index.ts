@@ -1,0 +1,30 @@
+// FCE (Electronic Arts, до EAGL): Need for Speed III / High Stakes — модели FCE и контейнеры BIGF (VIV/BIG). У движка этих игр нет публичного имени, пакет назван по формату. NFS World (Black Box, EAGL 4) — @gmv/eagl4.
+import { hasMagic, u32le } from '@gmv/core/binary';
+import { defineEngine } from '@gmv/core/plugin';
+import { FCE_MAGIC } from './magic';
+import { EN } from './i18n';
+
+export const fceEngine = defineEngine({
+  id: 'fce',
+  title: 'FCE (EA): Need for Speed III / High Stakes',
+  i18n: { en: EN },
+  formats: [
+    {
+      id: 'fce', title: 'NFS FCE3/FCE4', engine: 'fce', extensions: ['fce'], status: 'beta',
+      sniff: (h) => (FCE_MAGIC[u32le(h, 0)] ? 1 : 0),
+      load: async (main) => (await import('./fce')).convertFce(await main.arrayBuffer()),
+    },
+  ],
+  archives: [
+    {
+      id: 'bigf', title: 'EA BIGF (VIV/BIG)', engine: 'fce', extensions: ['viv', 'big'],
+      sniff: (h) => (hasMagic(h, 'BIGF') || hasMagic(h, 'BIG4') ? 1 : 0),
+      open: async (file) => (await import('./bigf')).openBigf(file),
+    },
+  ],
+  games: [
+    { id: 'nfs34', group: 'Игры', title: 'Need for Speed III: Hot Pursuit / NFS: High Stakes — автомобили (FCE)', engine: 'fce', formats: ['fce'], status: 'beta',
+      ui: { archives: true, archiveExts: ['viv', 'big'], archiveLabel: 'Открыть car.viv…' },
+      hint: 'Откройте car.viv (контейнер BIGF) — внутри car.fce и car00.tga. Показывается LOD0. NFS World — отдельный пункт (@gmv/eagl4); NFS Underground/MW/Carbon, FIFA и Frostbite пока не читаются.' },
+  ],
+});

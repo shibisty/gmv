@@ -1,0 +1,61 @@
+{
+  "name": "@gmv/hpl2",
+  "version": "0.1.0",
+  "description": "gmv: HPL Engine 2 (Amnesia)",
+  "keywords": [
+    "gmv",
+    "hpl-engine",
+    "amnesia",
+    "collada"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/hpl2#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/hpl2"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./amfp": {
+      "gmv-source": "./src/games/amfp.ts",
+      "types": "./dist/games/amfp.d.ts",
+      "import": "./dist/games/amfp.js"
+    },
+    "./amnesia": {
+      "gmv-source": "./src/games/amnesia.ts",
+      "types": "./dist/games/amnesia.d.ts",
+      "import": "./dist/games/amnesia.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/assimp": "^0.1.0",
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

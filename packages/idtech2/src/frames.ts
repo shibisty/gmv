@@ -1,0 +1,45 @@
+// Покадровые модели (вершинная анимация): общие для Quake MDL, Quake II MD2 (@gmv/idtech2) и Quake III MD3 (@gmv/idtech3).
+import { boundsOf, computeNormals, makeIndices } from '@gmv/core/geometry';
+import type { Mesh, Model, Motion, VertexMotion } from '@gmv/core/types';
+
+export type FrameMesh = Mesh & { frames: { pos: Float32Array[]; nor: Float32Array[] } };
+
+/** Группировка кадров в анимации по имени без хвостовых цифр (stand01, stand02 -> stand). */
+export function groupMotions(names: string[], fps: number): VertexMotion[] {
+  const out: VertexMotion[] = [];
+  names.forEach((n, i) => {
+    const base = n.replace(/\d+$/, '') || n, last = out[out.length - 1];
+    if (last && last.name === base) { last.count++; last.duration = last.count / fps; }
+    else out.push({ kind: 'vertex', name: base, start: i, count: 1, fps, duration: 1 / fps });
+  });
+  return out.filter((m) => m.count > 1).length ? out : [{ kind: 'vertex', name: 'все кадры', start: 0, count: names.length, fps, duration: names.length / fps }];
+}
+
+export function makeAnimate(meshes: FrameMesh[]) {
+  return (motion: Motion | null, t: number, loop: boolean) => {
+    const m = motion && motion.kind === 'vertex' ? motion : null;
+    let f0 = 0, f1 = 0, a = 0;
+    if (m) {
+      const n = m.count;
+      let fr = t * m.fps;
+      fr = loop ? ((fr % n) + n) % n : Math.min(Math.max(fr, 0), n - 1);
+      const i = Math.floor(fr);
+      a = fr - i; f0 = m.start + i; f1 = m.start + (loop ? (i + 1) % n : Math.min(i + 1, n - 1));
+    }
+    for (const ms of meshes)
+      for (const [dst, src] of [[ms.pos, ms.frames.pos], [ms.nor, ms.frames.nor]] as const) {
+        const A = src[f0]!, B = src[f1]!;
+        for (let k = 0; k < dst.length; k++) dst[k] = A[k]! + (B[k]! - A[k]!) * a;
+      }
+  };
+}
+export function frameModel(meshes: FrameMesh[], names: string[], fps: number, info: string[]): Model {
+  const motions = names.length > 1 ? groupMotions(names, fps) : [];
+  return { meshes, skeleton: null, motions, bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info, animate: makeAnimate(meshes) };
+}
+export function frameMesh(name: string, texture: string, uv: Float32Array, indices: number[], framePos: Float32Array[]): FrameMesh {
+  const nv = uv.length / 2, nors = framePos.map((p) => computeNormals(p, indices));
+  return { name, texture, shader: '', vertexCount: nv, pos: Float32Array.from(framePos[0]!), nor: Float32Array.from(nors[0]!), uv,
+    bone: new Float32Array(nv * 4), weight: new Float32Array(nv * 4), indices: makeIndices(nv, indices), skinned: false, dynamic: true, frames: { pos: framePos, nor: nors } };
+}
+

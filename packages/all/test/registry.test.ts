@@ -56,6 +56,14 @@ describe('автоопределение формата', () => {
     expect((await reg.archiveFor(bsa(104)))?.id).toBe('bsa');
     expect((await reg.archiveFor(bsa(105)))?.id).toBe('creation-bsa');
   });
+  it('версии движков по заголовку: P3D (ODOL v67 / v68), CGF (CryTek / CrCh)', async () => {
+    const u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
+    expect((await reg.detect(vfile(head('ODOL', u32(60)), 'm.p3d')))!.format.id).toBe('rv3-p3d');
+    expect((await reg.detect(vfile(head('ODOL', u32(73)), 'm.p3d')))!.format.id).toBe('rv4-p3d');
+    expect((await reg.detect(vfile(head('CryTek'), 'm.cgf')))!.format.id).toBe('cry1-cgf');
+    expect((await reg.detect(vfile(head('CrCh'), 'm.cgf')))!.format.id).toBe('cry3-cgf');
+    expect((await reg.detect(vfile(head('ACTRHEAD'), 'm.psk'), ['unreal4-psk']))!.format.id).toBe('unreal4-psk');
+  });
   it('без расширения — по сигнатуре', async () => {
     const d = await reg.detect(file(makeMd2(), 'mystery'));
     expect(d!.format.id).toBe('idtech-md2');
@@ -70,7 +78,7 @@ describe('автоопределение формата', () => {
   });
   it('.dae: предпочтение пресета (HPL против assimp)', async () => {
     const f = vfile(enc('<?xml version="1.0"?><COLLADA>'), 'barrel.dae');
-    expect((await reg.detect(f, ['hpl-dae']))!.format.id).toBe('hpl-dae');
+    expect((await reg.detect(f, ['hpl2-dae']))!.format.id).toBe('hpl2-dae');
     expect((await reg.detect(f, ['assimp']))!.format.id).toBe('assimp');
   });
   it('запись архива с одним кандидатом тоже проверяется по сигнатуре (Doom 3 .skin — не CryEngine)', async () => {
@@ -101,30 +109,30 @@ describe('архивы и кодеки', () => {
 
 describe('срезы движков по играм (pickGames) — подпути пакетов', () => {
   it('срез: пресеты игры и их форматы, архивы и выгрузка — все', async () => {
-    const { xrayEngine, sourceEngine } = await import('../src/index');
+    const { xrayV1Engine, source1Engine } = await import('../src/index');
     const { pickGames } = await import('@gmv/core');
-    const cop = pickGames(xrayEngine, 'stalker-cop');
-    expect(cop.id).toBe('xray');
+    const cop = pickGames(xrayV1Engine, 'stalker-cop');
+    expect(cop.id).toBe('xray-v1');
     expect(cop.games!.map((g) => g.id)).toEqual(['stalker-cop']);
-    expect(cop.archives).toEqual(xrayEngine.archives);
-    expect(cop.exporters).toEqual(xrayEngine.exporters);
-    const vtmb = pickGames(sourceEngine, 'vtmb');
+    expect(cop.archives).toEqual(xrayV1Engine.archives);
+    expect(cop.exporters).toEqual(xrayV1Engine.exporters);
+    const vtmb = pickGames(source1Engine, 'vtmb');
     expect(vtmb.formats!.map((f) => f.id).sort()).toEqual(['source-bsp', 'source-mdl']);
-    expect(() => pickGames(xrayEngine, 'nope')).toThrow(/nope/);
+    expect(() => pickGames(xrayV1Engine, 'nope')).toThrow(/nope/);
   });
 
   it('два среза одного движка в реестре объединяются; срез среза берёт игры из полного движка', async () => {
-    const { xrayEngine } = await import('../src/index');
+    const { xrayV1Engine } = await import('../src/index');
     const { pickGames } = await import('@gmv/core');
-    const r = createRegistry([pickGames(xrayEngine, 'stalker-cop'), pickGames(xrayEngine, 'stalker-soc')]);
+    const r = createRegistry([pickGames(xrayV1Engine, 'stalker-cop'), pickGames(xrayV1Engine, 'stalker-soc')]);
     expect(r.games.map((g) => g.id).sort()).toEqual(['stalker-cop', 'stalker-soc']);
-    expect(r.engines.filter((e) => e.id === 'xray')).toHaveLength(1);
-    expect(pickGames(pickGames(xrayEngine, 'stalker-cop'), 'stalker-cs').games!.map((g) => g.id)).toEqual(['stalker-cs']);
+    expect(r.engines.filter((e) => e.id === 'xray-v1')).toHaveLength(1);
+    expect(pickGames(pickGames(xrayV1Engine, 'stalker-cop'), 'stalker-cs').games!.map((g) => g.id)).toEqual(['stalker-cs']);
   });
 
   it('пресет-мост с форматом другого движка без него недоступен, но реестр не ломается', async () => {
-    const { sourceEngine, source2Engine, assimpEngine } = await import('../src/index');
-    const r = createRegistry([sourceEngine, source2Engine]);
+    const { source1Engine, source2Engine, assimpEngine } = await import('../src/index');
+    const r = createRegistry([source1Engine, source2Engine]);
     const s2 = r.game('source2')!;
     expect(r.presetAvailable(s2)).toBe(false);
     expect(r.presetAvailable(r.game('vtmb')!)).toBe(true);
@@ -156,7 +164,7 @@ describe('подпути игр (@gmv/<движок>/<игра>)', () => {
     const covered = new Set<string>();
     for (const spec of subs) {
       const m = (await import(/* @vite-ignore */ spec)) as { engine?: EnginePlugin; preset?: GamePreset; exporter?: unknown };
-      if (spec === '@gmv/xray/sdk') { expect(m.exporter, spec).toBeDefined(); continue; }
+      if (spec === '@gmv/xray-v1/sdk') { expect(m.exporter, spec).toBeDefined(); continue; }
       expect(m.engine!.games, spec).toHaveLength(1);
       expect(m.preset!.id).toBe(m.engine!.games![0]!.id);
       expect(spec.split('/')[1], spec).toBe(m.engine!.id);

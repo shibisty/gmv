@@ -1,6 +1,6 @@
 # @gmv/gamebryo — Gamebryo (Bethesda)
 
-Gamebryo (Bethesda; Fallout 3, New Vegas): NIF 20.2.0.7 со скинингом, поиск `skeleton.nif`, анимации `.kf` (в том числе B-сплайны), архивы BSA v103–105 (zlib, LZ4). Skyrim LE/SE — движок Creation, [`@gmv/creation`](../creation/README.md): он берёт отсюда разбор NIF/KF/BSA.
+Gamebryo (Bethesda; Fallout 3, New Vegas): NIF 20.2.0.7 со скинингом, поиск `skeleton.nif`, анимации `.kf` (в том числе B-сплайны), архивы BSA v103–105 (zlib, LZ4). Skyrim LE/SE — Creation Engine 1, [`@gmv/creation1`](../creation1/README.md): он берёт отсюда разбор NIF/KF/BSA.
 
 Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
@@ -53,7 +53,7 @@ const session = new ViewerSession(createRegistry([fnv.engine]), fnv.preset.id);
 - `@gmv/gamebryo/load` — `loadNif(file, ctx)`: NIF → модель с подбором `skeleton.nif`.
 - `@gmv/gamebryo/bsa` — `openBsa(file)`.
 
-`gamebryo-nif` отдаёт NIF Skyrim и новее (bsver ≥ 83) формату `creation-nif` (уверенность 0.5 против 1), а без `@gmv/creation` читает их сам.
+`gamebryo-nif` отдаёт NIF Skyrim и новее (bsver ≥ 83) формату `creation-nif` (уверенность 0.5 против 1), а без `@gmv/creation1` читает их сам.
 
 ## Зависимости
 

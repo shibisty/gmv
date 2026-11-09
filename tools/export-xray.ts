@@ -10,7 +10,7 @@ import { existsSync, openAsBlob, readFileSync, readdirSync, statSync, writeFileS
 import { basename, dirname, join } from 'node:path';
 import { createRegistry, ViewerSession, writeZip, type BlobFile } from '../packages/core/src/index';
 import { allEngines } from '../packages/all/src/index';
-import { exportXraySdk } from '../packages/xray/src/export';
+import { exportXraySdk } from '../packages/xray-v1/src/export';
 
 const args = process.argv.slice(2);
 const flag = (n: string) => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };

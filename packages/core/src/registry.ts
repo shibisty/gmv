@@ -166,10 +166,12 @@ export class Registry implements ImageDecoder {
           c += (byMagicOnly ? 1 : 0.5) * s;
         }
         if (prefer.includes(format.id)) c += 0.25;
-        return { format, confidence: Math.min(1, c) };
+        return { format, confidence: Math.min(1, c), rank: c };
       })
       .filter((x) => x.confidence > (byMagicOnly ? 0.6 : 0))
-      .sort((a, b) => b.confidence - a.confidence);
+      // порядок — по оценке без потолка 1: при равной сигнатуре решает пресет (PSK одинаков у Unreal 1–5)
+      .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))
+      .map(({ format, confidence }) => ({ format, confidence }));
     if (!scored.length) return null;
     return { format: scored[0]!.format, confidence: scored[0]!.confidence, candidates: scored };
   }

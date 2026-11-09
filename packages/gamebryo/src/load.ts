@@ -1,4 +1,4 @@
-// Загрузка NIF с поиском скелета — общая для Gamebryo (Fallout 3/NV) и Creation (Skyrim LE/SE, @gmv/creation).
+// Загрузка NIF с поиском скелета — общая для Gamebryo (Fallout 3/NV) и Creation (Skyrim LE/SE, @gmv/creation1).
 import type { LoadContext } from '@gmv/core/plugin';
 import type { Model, VFile } from '@gmv/core/types';
 

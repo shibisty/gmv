@@ -1,0 +1,15 @@
+// Unreal Engine 5: пока только мост — модели и анимации, выгруженные в ActorX PSK/PSKX/PSA. Разбор PSK — из @gmv/unreal2.
+import { defineEngine } from '@gmv/core/plugin';
+import { pskFormat, pskUi } from '@gmv/unreal2';
+import { EN } from './i18n';
+
+export const unreal5Engine = defineEngine({
+  id: 'unreal5',
+  title: 'Unreal Engine 5, через экспорт PSK',
+  i18n: { en: EN },
+  formats: [pskFormat('unreal5')],
+  games: [
+    { id: 'ue5', group: 'Игры', title: 'Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…) — экспорт PSK/PSA (FModel)', engine: 'unreal5', formats: ['unreal5-psk'], ui: pskUi, status: 'bridge',
+      hint: 'FModel: экспорт в PSK/PSKX/PSA и текстур в PNG. glTF из FModel открывайте через «Форматы (assimp) → glTF». Нативные .pak/.utoc/.uasset пока не читаются.' },
+  ],
+});

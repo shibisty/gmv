@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { openFolder, openZip } from '@gmv/core';
 import { openBsa } from '../../gamebryo/src/bsa';
-import { openPak } from '../../idtech/src/pak';
-import { openBigf } from '../../eagl3/src/bigf';
-import { openVpk, vpkPart } from '../../source/src/vpk';
-import { openImg } from '../../renderware/src/img';
+import { openPak } from '../../idtech2/src/pak';
+import { openBigf } from '../../fce/src/bigf';
+import { openVpk, vpkPart } from '../../source1/src/vpk';
+import { openImg } from '../../renderware-v3/src/img';
 import { file } from '@gmv/test-utils/bin';
 import { makeBigf, makeBsa, makeImgV2, makePak, makeVpk } from '@gmv/test-utils/fixtures';
 import { makeZip } from '@gmv/test-utils/zip';

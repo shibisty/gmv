@@ -55,7 +55,7 @@ describe('PBR-поверхность', () => {
   });
 });
 
-import { smdiSurface } from '../../real-virtuality/src/model';
+import { smdiSurface } from '../../real-virtuality3/src/model';
 describe('Arma _smdi', () => {
   it('файл: G — блик, B — глянец; процедурный цвет — множители', () => {
     expect(smdiSurface('a\\b_smdi.paa')).toMatchObject({ specular: { channel: 1 }, gloss: { channel: 2 } });

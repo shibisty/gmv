@@ -1,0 +1,57 @@
+{
+  "name": "@gmv/unreal1",
+  "version": "0.1.0",
+  "description": "gmv: Unreal Engine 1, через экспорт PSK",
+  "keywords": [
+    "gmv",
+    "unreal-engine-1",
+    "ue1",
+    "psk",
+    "actorx"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/unreal1#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/unreal1"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./ue1": {
+      "gmv-source": "./src/games/ue1.ts",
+      "types": "./dist/games/ue1.d.ts",
+      "import": "./dist/games/ue1.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0",
+    "@gmv/unreal2": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

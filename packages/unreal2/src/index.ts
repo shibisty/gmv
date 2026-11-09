@@ -1,0 +1,67 @@
+// Unreal Engine 2: нативно — пакеты Lineage II (.usx/.utx/.ukx, карты .unr); любые игры UE2 — через экспорт ActorX (PSK/PSKX/PSA).
+// Мост PSK общий для всех версий: pskFormat() и @gmv/unreal2/psk берут пакеты @gmv/unreal1, unreal3, unreal4, unreal5.
+import { baseName, hasMagic, u32le } from '@gmv/core/binary';
+import { defineEngine, type FormatPlugin, type GamePreset } from '@gmv/core/plugin';
+import type { TextureLibrary } from '@gmv/core/textures';
+import { EN } from './i18n';
+
+/** Интерфейс пресетов-мостов PSK. */
+export const pskUi: GamePreset['ui'] = { motionLabel: '+ .psa', zUp: true };
+
+/** Имя материала -> вероятные имена текстур (M_/MI_ -> T_ + _D/_BaseColor…). */
+export function guessTexture(mat: string, lib: TextureLibrary) {
+  const base = baseName(mat).toLowerCase().replace(/\.[^.]+$/, ''), stem = base.replace(/^(mi|m|mat)_/, '');
+  const names = new Set<string>();
+  for (const b of [base, stem, 't_' + stem]) for (const s of ['', '_d', '_diffuse', '_basecolor', '_albedo', '_color', '_bc', '_df']) names.add(b + s);
+  for (const n of names) { const f = lib.find(n); if (f) return f; }
+  return null;
+}
+
+/** Формат ActorX PSK/PSKX (+ PSA) для движка версии N: id «<движок>-psk». */
+export function pskFormat(engine: string): FormatPlugin {
+  return {
+    id: `${engine}-psk`, title: 'ActorX PSK/PSKX', engine, extensions: ['psk', 'pskx'], motionExtensions: ['psa'], status: 'bridge',
+    sniff: (h) => (hasMagic(h, 'ACTRHEAD') ? 1 : 0.2),
+    load: async (main) => (await import('./psk')).loadPsk(await main.arrayBuffer()),
+    resolveTexture: async (mesh, _m, lib) => (mesh.texture ? guessTexture(mesh.texture, lib) : null),
+  };
+}
+
+export const unreal2Engine = defineEngine({
+  id: 'unreal2',
+  title: 'Unreal Engine 2',
+  i18n: { en: EN },
+  archives: [
+    {
+      id: 'ue2', title: 'Пакеты Unreal Engine 2 (.usx, .utx, .ukx; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx'],
+      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
+      // в «Папке игры» пакеты открываются сами: читаются только заголовок и таблицы, объекты — по выбору
+      openFromFolder: (_h, name) => /\.(usx|utx|ukx)$/i.test(name),
+      open: async (file) => (await import('./ue2archive')).openUe2Package(file),
+    },
+  ],
+  codecs: [{ id: 'ue2-texture', extensions: ['utex'], decode: async (buf) => (await import('./ue2archive')).unpackRgba(buf) }],
+  formats: [
+    {
+      id: 'ue2-staticmesh', title: 'Unreal Engine 2: StaticMesh (из пакета .usx)', engine: 'unreal2', extensions: ['ue2sm'], status: 'beta',
+      load: async (main) => (await import('./ue2mesh')).loadUe2StaticMesh(main),
+    },
+    {
+      id: 'ue2-map', title: 'Unreal Engine 2: карта (.unr — ландшафт и StaticMesh)', engine: 'unreal2', extensions: ['unr'], status: 'beta',
+      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 || /^L\0i\0n\0e\0a\0g\0e\x002\0/.test(String.fromCharCode(...h.subarray(0, 16))) ? 1 : 0),
+      load: async (main) => (await import('./ue2map')).loadUe2Map(main),
+    },
+    {
+      id: 'ue2-skeletalmesh', title: 'Unreal Engine 2: SkeletalMesh с анимациями (из пакета .ukx)', engine: 'unreal2', extensions: ['ue2skm'], status: 'beta',
+      load: async (main) => (await import('./ue2mesh')).loadUe2SkeletalMesh(main),
+    },
+    pskFormat('unreal2'),
+  ],
+  games: [
+    { id: 'lineage2', group: 'Игры', title: 'Lineage II (Unreal Engine 2) — статика, персонажи и монстры', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/l2.exe', 'StaticMeshes', 'SysTextures'],
+      ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку клиента с StaticMeshes, Animations, Textures, SysTextures) — пакеты расшифруются и подключатся сами. Статика — объекты StaticMesh из .usx, персонажи и монстры — SkeletalMesh из .ukx с анимациями своего пакета; текстуры и материалы (Shader, FinalBlend) — из .utx. Карты MAPS/xx_yy.unr — ландшафт со слоями и все StaticMeshActor (меши и текстуры берутся из открытых пакетов). Поддержано шифрование Lineage2Ver111/121 (Prelude, C1–C4); RSA поздних хроник (Ver41x) — нет.' },
+    { id: 'ue2', group: 'Игры', title: 'Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — экспорт PSK/PSA', engine: 'unreal2', formats: ['unreal2-psk'], ui: pskUi, status: 'bridge',
+      hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читаются только пакеты Lineage II (отдельный пункт).' },
+  ],
+});

@@ -15,7 +15,7 @@ import { allEngines } from '@gmv/all';
 const session = new ViewerSession(createRegistry(allEngines));
 ```
 
-`allEngines` задаёт порядок пресетов в списке игр. Отдельные движки тоже реэкспортируются: `import { xrayEngine, sourceEngine } from '@gmv/all'`.
+`allEngines` задаёт порядок пресетов в списке игр. Отдельные движки тоже реэкспортируются: `import { xrayV1Engine, source1Engine } from '@gmv/all'`.
 
 ## Сборка для `<script>`
 
