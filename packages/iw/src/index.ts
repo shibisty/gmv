@@ -1,6 +1,6 @@
 // Cast (.cast): выгрузка Greyhound / Wraith / Mako / Legion — Call of Duty и другие игры.
-import { hasMagic } from '@gmv/core/binary';
-import { defineEngine } from '@gmv/core/plugin';
+import { hasMagic } from '@gmvjs/core/binary';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 export const iwEngine = defineEngine({

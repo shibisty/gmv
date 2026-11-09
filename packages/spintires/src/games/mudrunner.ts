@@ -1,5 +1,5 @@
-// MudRunner / Spintires — подпуть `@gmv/spintires/mudrunner`: пресет игры и движок только с ней.
-import { pickGames } from '@gmv/core/plugin';
+// MudRunner / Spintires — подпуть `@gmvjs/spintires/mudrunner`: пресет игры и движок только с ней.
+import { pickGames } from '@gmvjs/core/plugin';
 import { spintiresEngine } from '../index';
 
 export const engine = pickGames(spintiresEngine, 'mudrunner');

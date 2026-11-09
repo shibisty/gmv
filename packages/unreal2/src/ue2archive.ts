@@ -1,8 +1,8 @@
 // Пакет UE2 как архив: объекты — записи. Текстуры и материалы — «<пакет>/<группа>/<имя>.utex» (декодируются в RGBA,
 // материалы — по цепочке до базовой текстуры), статические меши — «.ue2sm», скелетные — «.ue2skm».
 // Ссылки между пакетами (меш из .usx → материал из .utx) разрешаются по открытым пакетам сессии (по имени пакета).
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { packageRanges, UPackage, type UExport } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial, TEXTURE_CLASSES, type ObjResolver } from './ue2tex';
 

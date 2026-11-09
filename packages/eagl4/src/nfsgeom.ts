@@ -1,9 +1,9 @@
 // Need for Speed: World — машины (CARS/<машина>/GEOMETRY.bin + TEXTURES.BIN). Таблица объектов 0x134004 →
 // сжатые объекты 0x80134010: заголовок (имя, габариты), хеши текстур, меш 0x80134100 с подмешами (116 байт),
 // индексами u16 и буферами вершин по 32 байта (позиция s16/4096, UV s16/4096, цвет, нормаль s16/32767, касательная).
-import { boundsOf, computeNormals, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { DecodedImage, Mesh, Model, ModelOption, VFile } from '@gmv/core/types';
+import { boundsOf, computeNormals, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { DecodedImage, Mesh, Model, ModelOption, VFile } from '@gmvjs/core/types';
 import { composeSkin, isFlat, loadVinyl, loadWheel, PAINTS, vinylList, wheelList, type VinylPlace } from './nfscustom';
 import { bbBlocks, bbChunks, bbFind, BB_GEOMETRY, decodeBbTexture, readTpks, skipPad, stpTexture, tpkEntries, unLzc, type BbTexture } from './blackbox';
 

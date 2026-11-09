@@ -4,12 +4,12 @@
 // (+ u32 индекс веса у скиннинга), нормали 11:11:10, цвета BGRA (флаг 0x20000000), UV snorm16 в границах набора,
 // касательные вершины {u32 вершина, по 8 байт на набор UV}, веса {4×u8 кость палитры, 3×f32}.
 // Раскладка — по открытому разбору arma-file-formats-rs (как справке), код свой. Оси: Y вверх, левая система → flipZ.
-import { boundsOf, skinnedBounds, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { NodeSkeleton } from '@gmv/core/skeleton';
-import type { NodeLayer, NodeMotion } from '@gmv/core/types';
+import { boundsOf, skinnedBounds, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { NodeSkeleton } from '@gmvjs/core/skeleton';
+import type { NodeLayer, NodeMotion } from '@gmvjs/core/types';
 import { anmMotion, parseAnm, xobSkeleton, type Anm } from './anm';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { DecodedImage, Mesh, Model, VFile } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { lz4Chain } from './edds';
 import { loadEmat, type EnfMaterial } from './emat';
 

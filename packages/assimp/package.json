@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/assimp",
+  "name": "@gmvjs/assimp",
   "version": "0.1.0",
   "description": "gmv: мост assimp (glTF, FBX, OBJ, DAE и ещё ~20 форматов)",
   "keywords": [
@@ -40,13 +40,13 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.0"
   },
   "optionalDependencies": {
     "assimpjs": "0.0.10"
   },
   "devDependencies": {
-    "@gmv/test-utils": "^0.1.0"
+    "@gmvjs/test-utils": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

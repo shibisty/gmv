@@ -13,7 +13,7 @@
 //   постоянная позиция: f32 ×3.
 // Кватернион анимации — сопряжённый к повороту кости скелета в нашей записи (Ry·Rx·Rz по столбцам): сверено по костям,
 // которые анимация не меняет (пальцы, позиции 110 из 113 совпали). Ключи — 30 кадров в секунду.
-import type { NodeChannel, NodeMotion } from '@gmv/core/types';
+import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 const FPS = 30;
 

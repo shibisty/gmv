@@ -2,10 +2,10 @@
 // level: 1 заголовок, 2 шейдеры («шейдер/текстура,лайтмап»), 3 визуалы (OGF-подобные чанки), 8 секторы.
 // level.geom: 9 вершинные буферы (объявление D3DVERTEXELEMENT9 + данные), 10 индексные буферы.
 // Визуал ссылается на буферы чанком GCONTAINER (ЧН/ЗП, 21) или VCONTAINER/ICONTAINER (ТЧ, 7/8); индексы — от начала своего куска VB.
-import { boundsOf } from '@gmv/core/geometry';
+import { boundsOf } from '@gmvjs/core/geometry';
 import { lzhufDecompress } from './lzhuf';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Mesh, Model, VFile } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 
 const FSL = { HEADER: 1, SHADERS: 2, VISUALS: 3, VB: 9, IB: 10, SWIS: 11 } as const;
 const OGFL = { HEADER: 1, SWIDATA: 6, VCONTAINER: 7, ICONTAINER: 8, CHILDREN_L: 10, TREEDEF2: 12, SWICONTAINER: 20, GCONTAINER: 21 } as const;

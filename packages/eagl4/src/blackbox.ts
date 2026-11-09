@@ -3,8 +3,8 @@
 // пакеты текстур TPK (0xB3300000) и геометрия машин (0x80134000 → объекты 0x80134010).
 import { eaHuff } from './eahuff';
 import { jdlz } from './jdlz';
-import { decodeDXT } from '@gmv/core/images/dds';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeDXT } from '@gmvjs/core/images/dds';
+import type { DecodedImage } from '@gmvjs/core/types';
 
 export const BB_GEOMETRY = 0x80134000, BB_TPK = 0xb3300000, LZC_MAGIC = 0x66113388, BLOCK_MAGIC = 0x55441122;
 

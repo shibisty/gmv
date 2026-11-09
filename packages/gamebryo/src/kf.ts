@@ -1,7 +1,7 @@
 // Анимации Gamebryo (.kf и последовательности внутри .nif): NiControllerSequence -> NodeMotion.
 // Интерполяторы: NiTransformInterpolator + NiTransformData (ключи), NiBSpline(Comp)TransformInterpolator (B-сплайн 3-й степени).
 // Кости сопоставляются по имени узла (Node Name в Controlled Block).
-import type { Keys, NodeChannel, NodeMotion } from '@gmv/core/types';
+import type { Keys, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 import { parseHeader, type NifHeader } from './nif';
 
 /** Частота выборки B-сплайнов в ключи, кадров/с. */

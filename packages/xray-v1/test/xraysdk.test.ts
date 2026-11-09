@@ -4,7 +4,7 @@ import { writeObject } from '../src/write-object';
 import { parseIni, placeMesh, sceneObjects, sceneRotation } from '../src/scene';
 import { sceneEuler, writeScene } from '../src/write-scene';
 import { levelModel, splitShader } from '../src/level';
-import { Bin } from '@gmv/test-utils/bin';
+import { Bin } from '@gmvjs/test-utils/bin';
 
 const ab = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
 
@@ -102,11 +102,11 @@ describe('X-Ray SDK: .object, сцена, скомпилированный ур�
 });
 
 import { exportXraySdk } from '../src/export';
-import { writeZip } from '@gmv/core/writers/zip';
-import { openZip } from '@gmv/core/archives/zip';
-import { decodeDDS } from '@gmv/core/images/dds';
-import { encodeDdsRgba } from '@gmv/core/writers/dds';
-import type { Model } from '@gmv/core';
+import { writeZip } from '@gmvjs/core/writers/zip';
+import { openZip } from '@gmvjs/core/archives/zip';
+import { decodeDDS } from '@gmvjs/core/images/dds';
+import { encodeDdsRgba } from '@gmvjs/core/writers/dds';
+import type { Model } from '@gmvjs/core';
 
 describe('Выгрузка в X-Ray SDK', () => {
   it('правосторонняя Z-вверх модель: оси, обход, поверхности, текстуры, сцена; ZIP читается', async () => {

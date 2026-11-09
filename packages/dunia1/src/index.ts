@@ -1,6 +1,6 @@
 // Dunia Engine (Far Cry 2): архивы .fat/.dat (имена по хешу, из XML-списков ресурсов игры), модели .xbg, материалы .xbm,
 // текстуры .xbt, анимации .mab (скелет — *_ref.skeleton в папке модели или выше).
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['fat', 'dat'], archiveLabel: 'Открыть *.fat + *.dat…' };

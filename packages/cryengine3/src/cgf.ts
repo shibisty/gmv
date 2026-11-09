@@ -1,8 +1,8 @@
 // CryEngine (.cgf/.cga/.skin) в контейнере «CrCh» с потоковой геометрией (DataStream / MeshSubsets). Только статика (LOD0, поза покоя),
 // без трансформов узлов и скелета. Раскладка проверяется по границам чанков; при несовпадении — понятная ошибка.
-import { half } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, sumTris } from '@gmv/core/geometry';
-import type { Mesh, Model } from '@gmv/core/types';
+import { half } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, sumTris } from '@gmvjs/core/geometry';
+import type { Mesh, Model } from '@gmvjs/core/types';
 
 const T = { stream: 0xcccc0016, subsets: 0xcccc0017, mtlname: 0xcccc0014 };
 const S = { POS: 0, NORMALS: 1, UV: 2, INDICES: 5 };

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, defineEngine, Registry, type EnginePlugin, type GamePreset } from '@gmv/core';
+import { createRegistry, defineEngine, Registry, type EnginePlugin, type GamePreset } from '@gmvjs/core';
 import { allEngines } from '../src/index';
-import { file, vfile } from '@gmv/test-utils/bin';
-import { makeMd2, makePak } from '@gmv/test-utils/fixtures';
-import { makeZip } from '@gmv/test-utils/zip';
+import { file, vfile } from '@gmvjs/test-utils/bin';
+import { makeMd2, makePak } from '@gmvjs/test-utils/fixtures';
+import { makeZip } from '@gmvjs/test-utils/zip';
 
 const reg = createRegistry(allEngines);
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -110,7 +110,7 @@ describe('архивы и кодеки', () => {
 describe('срезы движков по играм (pickGames) — подпути пакетов', () => {
   it('срез: пресеты игры и их форматы, архивы и выгрузка — все', async () => {
     const { xrayV1Engine, source1Engine } = await import('../src/index');
-    const { pickGames } = await import('@gmv/core');
+    const { pickGames } = await import('@gmvjs/core');
     const cop = pickGames(xrayV1Engine, 'stalker-cop');
     expect(cop.id).toBe('xray-v1');
     expect(cop.games!.map((g) => g.id)).toEqual(['stalker-cop']);
@@ -123,7 +123,7 @@ describe('срезы движков по играм (pickGames) — подпут
 
   it('два среза одного движка в реестре объединяются; срез среза берёт игры из полного движка', async () => {
     const { xrayV1Engine } = await import('../src/index');
-    const { pickGames } = await import('@gmv/core');
+    const { pickGames } = await import('@gmvjs/core');
     const r = createRegistry([pickGames(xrayV1Engine, 'stalker-cop'), pickGames(xrayV1Engine, 'stalker-soc')]);
     expect(r.games.map((g) => g.id).sort()).toEqual(['stalker-cop', 'stalker-soc']);
     expect(r.engines.filter((e) => e.id === 'xray-v1')).toHaveLength(1);
@@ -141,14 +141,14 @@ describe('срезы движков по играм (pickGames) — подпут
 
   it('английские тексты приходят из подключённого движка', async () => {
     const { fourAEngine } = await import('../src/index');
-    const { presetText, setLocale } = await import('@gmv/core');
+    const { presetText, setLocale } = await import('@gmvjs/core');
     const r = createRegistry([fourAEngine]);
     setLocale('en');
     try { expect(presetText(r.game('metro2033')!).group).toBe('Games'); } finally { setLocale('ru'); }
   });
 });
 
-describe('подпути игр (@gmv/<движок>/<игра>)', () => {
+describe('подпути игр (@gmvjs/<движок>/<игра>)', () => {
   it('у каждого пресета игры есть подпуть пакета; подпуть — движок с одной игрой', async () => {
     const { readdirSync, readFileSync, existsSync } = await import('node:fs');
     const { resolve } = await import('node:path');
@@ -164,7 +164,7 @@ describe('подпути игр (@gmv/<движок>/<игра>)', () => {
     const covered = new Set<string>();
     for (const spec of subs) {
       const m = (await import(/* @vite-ignore */ spec)) as { engine?: EnginePlugin; preset?: GamePreset; exporter?: unknown };
-      if (spec === '@gmv/xray-v1/sdk') { expect(m.exporter, spec).toBeDefined(); continue; }
+      if (spec === '@gmvjs/xray-v1/sdk') { expect(m.exporter, spec).toBeDefined(); continue; }
       expect(m.engine!.games, spec).toHaveLength(1);
       expect(m.preset!.id).toBe(m.engine!.games![0]!.id);
       expect(spec.split('/')[1], spec).toBe(m.engine!.id);

@@ -9,12 +9,12 @@
 // converted_model — чанки [u32 тип, u32 размер]: 3 — вершины [u32 число, вершины], 4 — индексы [u32 число, u16…],
 // 5/6/110/114 — кости и границы. Вершина: позиция f32×3, упакованные нормаль/касательная/бинормаль, UV — 2×f16
 // (в конце вершины; у вершин с цветом (32 байта) UV перед цветом). Система координат левая (Y вверх), метры.
-import { normPath } from '@gmv/core/binary';
-import { boundsOf, computeNormals, skinnedBounds } from '@gmv/core/geometry';
-import { NodeSkeleton } from '@gmv/core/skeleton';
-import { half } from '@gmv/core/binary';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
+import { NodeSkeleton } from '@gmvjs/core/skeleton';
+import { half } from '@gmvjs/core/binary';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { LEVEL_MARK, MODEL_MARK, OUTFIT_MARK } from './db';
 import { boneNames, buildMotion, parseBindPose, parseSkeleton, skeletonNodes, type BindBone, type VostokBone } from './anim';
 

@@ -1,6 +1,6 @@
 // X-Ray Engine (S.T.A.L.K.E.R.): OGF v4 + анимации OMF, архивы .db/.xdb.
-import { ascii, u32le } from '@gmv/core/binary';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { ascii, u32le } from '@gmvjs/core/binary';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const DB_EXTS = ['db', 'xdb', ...'0123456789'.split('').flatMap((d) => ['db' + d, 'xdb' + d]), 'dba', 'dbb', 'dbc', 'dbd'];
@@ -54,7 +54,7 @@ export const xrayV1Engine = defineEngine({
       sniff: (h) => (/^[\w\\.-]{2,}\0/.test(ascii(h, 0, Math.min(h.length, 64))) ? 0.8 : 0),
       load: async (main) => {
         const { parseDM, dmMesh } = await import('./details');
-        const { boundsOf } = await import('@gmv/core/geometry');
+        const { boundsOf } = await import('@gmvjs/core/geometry');
         const m = parseDM(new Uint8Array(await main.arrayBuffer())), mesh = dmMesh(m, m.texture);
         return { meshes: [mesh], skeleton: null, motions: [], bounds: boundsOf([mesh]), flipZ: true, info: [`Деталь X-Ray: ${m.shader} · ${m.texture}`, `Вершин ${mesh.vertexCount}, треугольников ${m.indices.length / 3}, масштаб ${m.minScale}…${m.maxScale}`] };
       },

@@ -10,9 +10,9 @@
 //   постоянные треки по 6 байт, данные анимированных треков по 6 байт на ключ.
 // Номера треков: сначала анимированные (0…), затем постоянные. Позиция — 3×s16 / 20, поворот — x,y,z s16 / 32767, w = √(1 − x² − y² − z²).
 // Значения — в пространстве родителя. Порядок узлов в таблице — порядок их имён в таблице строк .mdl (не порядок узлов).
-import { compose, mulCol, rigidInv } from '@gmv/core/math';
-import type { SkeletonNode } from '@gmv/core/skeleton';
-import type { NodeChannel, NodeMotion } from '@gmv/core/types';
+import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
+import type { SkeletonNode } from '@gmvjs/core/skeleton';
+import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
 import type { LtAnimRec, LtNode } from './model';
 
 const POS_SCALE = 1 / 20;

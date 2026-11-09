@@ -1,8 +1,8 @@
 // Загрузка assimpjs (WASM) и конвертация файлов в 'assjson'.
 // В браузере по умолчанию подключается <script> из baseUrl (assimpjs-all.js / assimpjs.js рядом с .wasm);
 // в Node и в своих сборках можно передать фабрику: configureAssimp({ factory: () => require('assimpjs')() }).
-import { decodeText } from '@gmv/core/binary';
-import type { Model, VFile } from '@gmv/core/types';
+import { decodeText } from '@gmvjs/core/binary';
+import type { Model, VFile } from '@gmvjs/core/types';
 import { convertScene, type AssScene } from './convert';
 
 export interface AssimpResult { IsSuccess(): boolean; FileCount(): number; GetErrorCode(): string; GetFile(i: number): { GetContent(): Uint8Array } }

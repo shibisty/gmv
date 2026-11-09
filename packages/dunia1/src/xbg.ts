@@ -20,11 +20,11 @@
 // Материал .xbm: тот же контейнер, чанк DMTL: 5 байт, u32+имя, u32+шейдер, u32 n, n × (u32+путь .xbt, u32+слот), числа.
 //   Слоты цвета по шейдерам: Generic/Weapon/Vehicle/Hair/Leaf — DiffuseTexture1, Skin — SkinTexture, Cloth — FabricTexture.
 // Система координат — Z вверх, метры.
-import { boundsOf, computeNormals, skinnedBounds } from '@gmv/core/geometry';
-import { compose, mulCol, rigidInv } from '@gmv/core/math';
-import type { LoadContext } from '@gmv/core/plugin';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmv/core/types';
+import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
+import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { buildMabMotion, matQuat, parseMab, parseSkeleton, type DuniaSkelBone } from './mab';
 
 interface Chunk { tag: string; at: number; size: number; data: number; dsize: number; kids: Chunk[] }

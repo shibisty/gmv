@@ -10,10 +10,10 @@
 // 0B — bool, 0C/43 — строка u16; 0E — список объектов «0x0D u16 класс, 0x44 u64 id | 0x45 u16, тело» либо блок данных;
 // 0x0D — объект с классом (u16 класс, 0x44/0x45, тело); 0x44 / 0x45 — объект без класса.
 // Разобрано по файлам игры.
-import { boundsOf, sumTris } from '@gmv/core/geometry';
-import { LevelBuilder } from '@gmv/core/levelbuilder';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, ArchiveEntry, DecodedImage, Mesh, Model, TerrainLayers, VFile } from '@gmv/core/types';
+import { boundsOf, sumTris } from '@gmvjs/core/geometry';
+import { LevelBuilder } from '@gmvjs/core/levelbuilder';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, ArchiveEntry, DecodedImage, Mesh, Model, TerrainLayers, VFile } from '@gmvjs/core/types';
 import { decodeEdds } from './edds';
 import { enfTextures, loadTexture, parseEmat } from './emat';
 import { enfusionPath, readPakEntry, readPakHead, type PakEntry } from './pak';
@@ -386,7 +386,7 @@ async function terrainMeshes(ctx: LoadContext, worldDir: string, step: number, i
       }
     } catch { /* без цвета */ }
   }
-  const { computeNormals } = await import('@gmv/core/geometry');
+  const { computeNormals } = await import('@gmvjs/core/geometry');
   const meshes: Mesh[] = [], cs = step * T.cell;
   for (let bz = 0; bz < nb; bz++) for (let bx = 0; bx < nb; bx++) {
     const tx0 = bx * k, tz0 = bz * k, kx = Math.min(k, tps - tx0), kz = Math.min(k, tps - tz0);

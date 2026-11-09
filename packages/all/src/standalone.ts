@@ -1,14 +1,14 @@
 // Сборка «всё в одном» для подключения через <script>: глобальный объект GMV.
 //   <script src="gmv.iife.js"></script>
 //   const v = GMV.mount(canvas); await v.session.addFiles(input.files);
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { allEngines } from './index';
-import { ModelViewer, type ModelViewerOptions } from '@gmv/renderer';
+import { ModelViewer, type ModelViewerOptions } from '@gmvjs/renderer';
 
-export * from '@gmv/core';
+export * from '@gmvjs/core';
 export * from './index';
-export * from '@gmv/renderer';
-export { configureAssimp } from '@gmv/assimp';
+export * from '@gmvjs/renderer';
+export { configureAssimp } from '@gmvjs/assimp';
 
 /** Просмотрщик + сессия со всеми движками, связанные между собой. */
 export function mount(canvas: HTMLCanvasElement, opts: ModelViewerOptions & { preset?: string } = {}) {

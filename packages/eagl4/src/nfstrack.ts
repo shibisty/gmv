@@ -4,9 +4,9 @@
 // позиция, поворот 3×3 и номер SceneryInfo); файлы с хешем в имени (STREAML5RA_0x<хеш>.BUN) — общие пакеты текстур TPK,
 // библиотеки объектов и секции 20000+. Объекты «CHOP» нарезаны прямо в мировых координатах (экземпляр в начале координат),
 // остальные (столбы, урны, деревья) расставлены экземплярами. Мир — Z вверх, единицы — метры.
-import { boundsOf, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, ArchiveEntry, DecodedImage, Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, ArchiveEntry, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { BB_TPK, bbChunks, bbFind, decodeBbTexture, readTpks, skipPad, unLzc, type BbTexture } from './blackbox';
 import { objectName, parseObject, type NfsPart } from './nfsgeom';
 

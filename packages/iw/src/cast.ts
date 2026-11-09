@@ -1,9 +1,9 @@
 // Cast (.cast, DTZxPorter): контейнер моделей/анимаций/материалов. Основной формат выгрузки Greyhound / Wraith / Legion для Call of Duty и др.
-import { fourCC } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmv/core/geometry';
-import { mulCol, quatMat, rigidInv } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import { MotionOnlyError, type Mesh, type Model, type NodeChannel, type NodeMotion } from '@gmv/core/types';
+import { fourCC } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import { MotionOnlyError, type Mesh, type Model, type NodeChannel, type NodeMotion } from '@gmvjs/core/types';
 
 const ID = { model: fourCC('modl'), mesh: fourCC('mesh'), skel: fourCC('skel'), bone: fourCC('bone'), matl: fourCC('matl'), file: fourCC('file'), anim: fourCC('anim'), curve: fourCC('curv') };
 type TypedCtor = Uint8ArrayConstructor | Uint16ArrayConstructor | Int32ArrayConstructor | BigUint64ArrayConstructor | Float32ArrayConstructor | Float64ArrayConstructor;

@@ -9,7 +9,7 @@
 // Карточка листвы (92 байта): f32 размер с 16, нормаль с 20, касательная с 32, ось полукарточки с 68 (её длина = размер).
 // Сетку дерева игра строит сама по параметрам ветвей — здесь приближение: ветви — трубки по узлам, листва — карточки
 // шаблонов у концов ветвей.
-import type { Mesh } from '@gmv/core/types';
+import type { Mesh } from '@gmvjs/core/types';
 
 export interface RealTree { path: string; branches: Array<{ pts: number[][]; tips: number[]; scale: number }>; cards: Array<{ n: number[]; a: number[] }>; materials: string[]; height: number }
 

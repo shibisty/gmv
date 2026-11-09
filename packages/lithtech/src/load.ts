@@ -1,11 +1,11 @@
 // Загрузка модели F.E.A.R. Online: .mdl -> .mesh, материалы из базы игры (Game/database/Loki.gamedb) -> текстуры .tex.
-import { normPath } from '@gmv/core/binary';
-import type { LoadContext } from '@gmv/core/plugin';
-import { MotionOnlyError, type Archive, type Mesh, type Model, type Motion, type VFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import { MotionOnlyError, type Archive, type Mesh, type Model, type Motion, type VFile } from '@gmvjs/core/types';
 import { parseGameDb, type GameDb } from './gamedb';
 import { parseLtMaterial, type LtMaterial } from './material';
-import { NodeSkeleton } from '@gmv/core/skeleton';
-import { skinnedBounds } from '@gmv/core/geometry';
+import { NodeSkeleton } from '@gmvjs/core/skeleton';
+import { skinnedBounds } from '@gmvjs/core/geometry';
 import { buildLtMotion, ltSkeletonNodes, trackOrder, trackOrderFor } from './anim';
 import { buildModel, parseMdl, parseMesh, pickLod, type LtMdl } from './model';
 

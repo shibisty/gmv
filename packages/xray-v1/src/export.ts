@@ -3,9 +3,9 @@
 //   rawdata/levels/<имя>.level + <имя>/scene_object.part — сцена с этими объектами;
 //   gamedata/textures/<префикс>/<текстура>.dds + .thm  — текстуры (DDS копируется как есть, остальное — без сжатия).
 // Дальше: LevelEditor → свет, секторы/порталы, спавн → сборка xrLC/xrAI/xrDO.
-import { encodeDdsRgba, hasAlpha } from '@gmv/core/writers/dds';
-import type { DecodedImage, Model } from '@gmv/core/types';
-import { visibleIndices } from '@gmv/core/scene';
+import { encodeDdsRgba, hasAlpha } from '@gmvjs/core/writers/dds';
+import type { DecodedImage, Model } from '@gmvjs/core/types';
+import { visibleIndices } from '@gmvjs/core/scene';
 import { writeThm } from './thm';
 import { writeObject, type ObjectMeshIn, type ObjectSurfaceIn } from './write-object';
 import { writeScene, type SceneObjectOut } from './write-scene';

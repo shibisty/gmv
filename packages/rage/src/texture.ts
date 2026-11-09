@@ -1,8 +1,8 @@
 // Словарь текстур RAGE (.ytd и встроенный в drawable): DXT1/3/5, ATI1/ATI2 (BC4/BC5), BC7, A8R8G8B8, L8, A8.
-import { decodeDXT } from '@gmv/core/images/dds';
-import { decodeBC7 } from '@gmv/core/images/bc7';
-import { decodeBC45 } from '@gmv/core/images/bc45';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeDXT } from '@gmvjs/core/images/dds';
+import { decodeBC7 } from '@gmvjs/core/images/bc7';
+import { decodeBC45 } from '@gmvjs/core/images/bc45';
+import type { DecodedImage } from '@gmvjs/core/types';
 import type { Resource } from './rsc';
 
 const FOURCC = (s: string) => s.charCodeAt(0) | (s.charCodeAt(1) << 8) | (s.charCodeAt(2) << 16) | (s.charCodeAt(3) << 24);

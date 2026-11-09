@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { configureAssimp, type AssimpJs } from '../src/index';
 import { loadWithAssimp, readScene } from '../src/runtime';
-import { vfile } from '@gmv/test-utils/bin';
+import { vfile } from '@gmvjs/test-utils/bin';
 
 const require = createRequire(import.meta.url);
 const enc = (s: string) => new TextEncoder().encode(s);

@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/4a",
+  "name": "@gmvjs/4a",
   "version": "0.1.0",
   "description": "gmv: 4A Engine",
   "keywords": [
@@ -43,7 +43,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

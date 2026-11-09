@@ -5,8 +5,8 @@
 // (данные берутся у цели), 0x800 — файл удалён обновлением. Архивы с большим номером — обновления: перекрывают меньшие.
 // Модели — папки «*.model» / «*.skinned_model» (render/<часть>/converted_model, settings…); для списка ресурсов
 // они добавляются отдельной записью с путём папки.
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface DbEntry extends ArchiveEntry { file: BlobFile | null; off: number; size: number; text?: string }
 

@@ -1,7 +1,7 @@
 // VPK v1/v2 (Source 1, Source 2): каталог *_dir.vpk + части *_000.vpk (или всё в одном файле).
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface VpkEntry extends ArchiveEntry { crc: number; preloadOff: number; preload: number; archive: number; offset: number; length: number }
 

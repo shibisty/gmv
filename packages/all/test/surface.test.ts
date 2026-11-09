@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { allEngines } from '../src/index';
-import { decodeDDS } from '@gmv/core/images/dds';
-import { composeSurface, surfaceCandidates } from '@gmv/core/surface';
+import { decodeDDS } from '@gmvjs/core/images/dds';
+import { composeSurface, surfaceCandidates } from '@gmvjs/core/surface';
 import { parseMeshCache } from '../../spintires/src/mesh';
-import { Bin, file } from '@gmv/test-utils/bin';
-import { makeDdsArgb, makeMd2 } from '@gmv/test-utils/fixtures';
-import { makeMeshCache } from '@gmv/test-utils/spintires';
+import { Bin, file } from '@gmvjs/test-utils/bin';
+import { makeDdsArgb, makeMd2 } from '@gmvjs/test-utils/fixtures';
+import { makeMeshCache } from '@gmvjs/test-utils/spintires';
 
 const img = (w: number, h: number, px: [number, number, number, number]) => ({ width: w, height: h, rgba: Uint8Array.from({ length: w * h * 4 }, (_, i) => px[i % 4]!) });
 

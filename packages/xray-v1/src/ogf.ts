@@ -1,7 +1,7 @@
 // Парсер X-Ray OGF (v4) и OMF. Без внешних зависимостей.
 import { XRAY_FX_PART } from './motion';
 import { lzhufDecompress } from './lzhuf';
-import type { Bounds } from '@gmv/core/types';
+import type { Bounds } from '@gmvjs/core/types';
 import type { XrayMotion, XrayTrack } from './motion';
 
 export const OGF = {

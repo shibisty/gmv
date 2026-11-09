@@ -1,8 +1,8 @@
-import { baseName, decodeText } from '@gmv/core/binary';
-import { boundsOf, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { TextureLibrary, TextureSource } from '@gmv/core/textures';
-import type { Archive, ArchiveEntry, Mesh, Model, SurfaceInfo, VFile } from '@gmv/core/types';
+import { baseName, decodeText } from '@gmvjs/core/binary';
+import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
+import type { Archive, ArchiveEntry, Mesh, Model, SurfaceInfo, VFile } from '@gmvjs/core/types';
 import { applyWorld, parseMeshCache, type StFile, type StNode } from './mesh';
 
 /** SnowRunner ShadingMap (__sh_d): R — металличность, G — шероховатость, B — AO; MudRunner SpecularMap (__s_d): сила блика. */

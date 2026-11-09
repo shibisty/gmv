@@ -1,5 +1,5 @@
 // Vostok Engine (Survarium): архивы resources.NN.db (с обновлениями), модели-папки *.model / *.skinned_model, материалы .material.
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['db'], archiveLabel: 'Открыть resources.*.db…' };

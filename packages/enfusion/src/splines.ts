@@ -4,8 +4,8 @@
 // (PowerlineEntity: Cables { Cable { StartPoint EndPoint } } — с провисом).
 // Точки сплайна — относительно сущности; касательные — SplinePointData { InTangent OutTangent } (Эрмит), без них —
 // Катмулл — Ром. Разобрано по файлам игры.
-import type { LoadContext } from '@gmv/core/plugin';
-import type { DecodedImage, Mesh } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { DecodedImage, Mesh } from '@gmvjs/core/types';
 import { enfTextures, loadEmat } from './emat';
 import { enfProp, type EnfNode } from './entext';
 import { resolvePrefab } from './prefab';

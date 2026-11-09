@@ -1,13 +1,13 @@
-# @gmv/xray-v1 — X-Ray Engine 1.x
+# @gmvjs/xray-v1 — X-Ray Engine 1.x
 
 X-Ray Engine 1.x (S.T.A.L.K.E.R.: 1.0 — Тень Чернобыля, 1.5 — Чистое небо, 1.6 — Зов Припяти; версии разборщик различает сам): модели OGF v4 со скелетами и анимациями (встроенные и внешние `.omf`, части тела), архивы `.db`/`.xdb` (в том числе зашифрованные `gamedata.db*` Тени Чернобыля), скомпилированные уровни с травой из `level.details`, детали `.dm`, исходники SDK (`.object`, `.skl/.skls`, сцены `.level`) и выгрузка в X-Ray SDK 0.7.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/xray-v1 @gmv/codecs
+npm i @gmvjs/core @gmvjs/xray-v1 @gmvjs/codecs
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/xray-v1 @gmv/codecs
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { xrayV1Engine } from '@gmv/xray-v1';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { xrayV1Engine } from '@gmvjs/xray-v1';
 
 const session = new ViewerSession(createRegistry([xrayV1Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([xrayV1Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import soc from '@gmv/xray-v1/soc';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import soc from '@gmvjs/xray-v1/soc';
 
 const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 ```
@@ -34,10 +34,10 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 
 | Импорт | Пресет | Игра | Статус | Только для этой игры |
 |---|---|---|---|---|
-| `@gmv/xray-v1/soc` | `stalker-soc` | S.T.A.L.K.E.R.: Тень Чернобыля | 🟡 бета | `soc-key.ts`; ключ таблиц файлов `gamedata.db*` ищется в `bin/XR_3DA.exe` пользователя — ключей в пакете нет |
-| `@gmv/xray-v1/cs` | `stalker-cs` | S.T.A.L.K.E.R.: Чистое небо | 🟡 бета | — |
-| `@gmv/xray-v1/cop` | `stalker-cop` | S.T.A.L.K.E.R.: Зов Припяти | 🟡 бета | — |
-| `@gmv/xray-v1/sdk` | — | выгрузка в X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; используется и для карт Metro | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
+| `@gmvjs/xray-v1/soc` | `stalker-soc` | S.T.A.L.K.E.R.: Тень Чернобыля | 🟡 бета | `soc-key.ts`; ключ таблиц файлов `gamedata.db*` ищется в `bin/XR_3DA.exe` пользователя — ключей в пакете нет |
+| `@gmvjs/xray-v1/cs` | `stalker-cs` | S.T.A.L.K.E.R.: Чистое небо | 🟡 бета | — |
+| `@gmvjs/xray-v1/cop` | `stalker-cop` | S.T.A.L.K.E.R.: Зов Припяти | 🟡 бета | — |
+| `@gmvjs/xray-v1/sdk` | — | выгрузка в X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; используется и для карт Metro | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
 
 ## Форматы
 
@@ -55,12 +55,12 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 
 ## Выгрузка
 
-- `xray-sdk` — S.T.A.L.K.E.R.: исходники X-Ray SDK 0.7 (подпуть `@gmv/xray-v1/sdk`)
+- `xray-sdk` — S.T.A.L.K.E.R.: исходники X-Ray SDK 0.7 (подпуть `@gmvjs/xray-v1/sdk`)
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/codecs` — LZO
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/codecs` — LZO
 
 ## Не сделано
 

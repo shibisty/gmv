@@ -1,7 +1,7 @@
 // TXD (Texture Dictionary): GTA III / VC / SA на PC (D3D8/D3D9). Все текстуры декодируются в RGBA.
-import { decodeDXT, type DxtKind } from '@gmv/core/images/dds';
-import type { TextureDictionaryResult } from '@gmv/core/plugin';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeDXT, type DxtKind } from '@gmvjs/core/images/dds';
+import type { TextureDictionaryResult } from '@gmvjs/core/plugin';
+import type { DecodedImage } from '@gmvjs/core/types';
 import { chunks, cstr, type RwChunk } from './chunks';
 
 const FOURCC: Record<number, DxtKind> = { 0x31545844: 1, 0x33545844: 3, 0x35545844: 5 };

@@ -1,4 +1,4 @@
-# @gmv/assimp — мост assimp
+# @gmvjs/assimp — мост assimp
 
 Открывает около 27 обменных форматов через [assimpjs](https://github.com/kovacsv/assimpjs) (WASM): glTF/GLB, FBX, OBJ, DAE, 3DS, Blend, STL, PLY, X, MD2/MD3/MD5, SMD, LWO, ASE, BVH, 3MF и другие. Скелеты и анимации подхватываются, если они есть в файле.
 
@@ -10,14 +10,14 @@
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/assimp
+npm i @gmvjs/core @gmvjs/assimp
 ```
 
 `assimpjs` — необязательная зависимость (`optionalDependencies`): WASM грузится только при первом открытии файла.
 
 ```ts
-import { createRegistry } from '@gmv/core';
-import { assimpEngine, configureAssimp } from '@gmv/assimp';
+import { createRegistry } from '@gmvjs/core';
+import { assimpEngine, configureAssimp } from '@gmvjs/assimp';
 
 configureAssimp({ baseUrl: '/static/assimp/', scripts: ['assimpjs.js'] }); // браузер: откуда грузить assimpjs
 configureAssimp({ factory: () => require('assimpjs')() });                  // Node
@@ -43,11 +43,11 @@ const reg = createRegistry([assimpEngine]);
 ## API
 
 - `assimpEngine`, `configureAssimp`, `ASSIMP_MISSING`, `ASSIMP_EXTENSIONS`, `convertScene`.
-- Новое публичное `loadWithAssimp(files, main)`. Сейчас оно лежит в `engines/assimp/runtime`, им пользуются `@gmv/hpl1` и `@gmv/hpl2`.
+- Новое публичное `loadWithAssimp(files, main)`. Сейчас оно лежит в `engines/assimp/runtime`, им пользуются `@gmvjs/hpl1` и `@gmvjs/hpl2`.
 
 ## Зависимости
 
-- `@gmv/core`
+- `@gmvjs/core`
 - `assimpjs` 0.0.10 (необязательная)
 
 ## Не сделано

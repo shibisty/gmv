@@ -6,10 +6,10 @@
 // Имена берутся из самой игры: XML-списки зависимостей ресурсов («<root>» с CGeometryResource / CMaterialResource /
 // CTextureResource ID="…»), которые лежат в тех же архивах; остальные файлы доступны только по пути из ссылок (lookup).
 // Текстура «x.xbt» читается из «x_mip0.xbt», если он есть: там старший уровень (до 1024²) отдельным XBT.
-import { lzo1xDecompress } from '@gmv/codecs';
-import { crc32 } from '@gmv/core/writers/zip';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { lzo1xDecompress } from '@gmvjs/codecs';
+import { crc32 } from '@gmvjs/core/writers/zip';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 export interface FatEntry { hash: number; size: number; scheme: number; csize: number; off: number }
 

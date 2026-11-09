@@ -1,5 +1,5 @@
-// The Elder Scrolls V: Skyrim (LE) — подпуть `@gmv/creation1/skyrim`: пресет игры и движок только с ней.
-import { pickGames } from '@gmv/core/plugin';
+// The Elder Scrolls V: Skyrim (LE) — подпуть `@gmvjs/creation1/skyrim`: пресет игры и движок только с ней.
+import { pickGames } from '@gmvjs/core/plugin';
 import { creation1Engine } from '../index';
 
 export const engine = pickGames(creation1Engine, 'skyrim');

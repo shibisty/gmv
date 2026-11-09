@@ -1,6 +1,6 @@
 // WebGL2-рендерер модели gmv: скининг в вершинном шейдере (матрицы костей в float-текстуре), сетка, каркас, скелет.
-import { computeTangents, type NormalPacking } from '@gmv/core/normals';
-import type { Bounds, DecodedImage, Lightmap, Mesh, Model, ScreenFx, SkeletonRuntime } from '@gmv/core/types';
+import { computeTangents, type NormalPacking } from '@gmvjs/core/normals';
+import type { Bounds, DecodedImage, Lightmap, Mesh, Model, ScreenFx, SkeletonRuntime } from '@gmvjs/core/types';
 import type { OrbitCamera } from './camera';
 import { FLIPZ, IDENT, invert, mulCol, perspective, ZUP } from './mat4';
 import { boxVisible, buildCells, growCells, meshBox, visibleRanges, type CellLayout } from './cull';

@@ -1,7 +1,7 @@
 // CryEngine 1 (Far Cry): модели «CryTek» 0x744 (.cgf/.cga, персонажи со скелетом, .caf/.cal), уровни (.cry + level.pak), материалы .mtl.
-// CryEngine 3/5 (CrCh) — @gmv/cryengine3.
-import { decodeText, normPath, u32le } from '@gmv/core/binary';
-import { defineEngine } from '@gmv/core/plugin';
+// CryEngine 3/5 (CrCh) — @gmvjs/cryengine3.
+import { decodeText, normPath, u32le } from '@gmvjs/core/binary';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { resolveCryMtl } from './mtl';
 import { EN } from './i18n';
 
@@ -37,12 +37,12 @@ export const cryengine1Engine = defineEngine({
         if (!cal) return;
         const { parseCal } = await import('./cry1');
         const list = parseCal(decodeText(await arc.read(cal))), root = path.replace(/objects\/.*$/i, '') + 'objects/characters/animations/';
-        const seen = new Set<string>(), motions: import('@gmv/core/types').NodeMotion[] = [];
+        const seen = new Set<string>(), motions: import('@gmvjs/core/types').NodeMotion[] = [];
         for (const { name, path: rel } of list) {
           const e = arc.lookup(normPath(root + rel)) ?? arc.lookup(normPath('objects/characters/animations/' + rel));
           if (!e || seen.has(name)) continue;
           seen.add(name);
-          motions.push({ kind: 'node', name, tps: 1, chan: new Map(), duration: 0, load: async () => ({ ...(await model.loadMotions!(arc.fileOf(e)))[0]!, name }) } as import('@gmv/core/types').NodeMotion);
+          motions.push({ kind: 'node', name, tps: 1, chan: new Map(), duration: 0, load: async () => ({ ...(await model.loadMotions!(arc.fileOf(e)))[0]!, name }) } as import('@gmvjs/core/types').NodeMotion);
         }
         if (motions.length) ctx.addMotions(motions, cal.path.split('/').pop()!);
       },

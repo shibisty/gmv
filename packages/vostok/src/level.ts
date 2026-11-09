@@ -4,12 +4,12 @@
 //     vegetation (слои травы, см. parseVeg), light, particle (метки), wire_set (провода: points от position), прочее не показывается.
 // Модели собираются как в просмотре модели (части LOD0 из settings, материалы) и расставляются экземплярами
 // (слои «Объекты» — по папкам моделей, трава — по слоям растительности).
-import { normPath } from '@gmv/core/binary';
-import { boundsOf } from '@gmv/core/geometry';
-import { compose } from '@gmv/core/math';
-import type { LoadContext } from '@gmv/core/plugin';
-import { LevelBuilder, markerMesh } from '@gmv/core/levelbuilder';
-import type { Mesh, Model, VFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { boundsOf } from '@gmvjs/core/geometry';
+import { compose } from '@gmvjs/core/math';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import { LevelBuilder, markerMesh } from '@gmvjs/core/levelbuilder';
+import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import { eulerQuat } from './anim';
 import { LEVEL_MARK } from './db';
 import { modelMeshes, parseVostokConfig, tbl, type CfgTable, type CfgValue } from './model';

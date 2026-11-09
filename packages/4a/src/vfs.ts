@@ -2,10 +2,10 @@
 // .vfi — цепочка чанков [id u32, размер u32]: −1 — заголовок (GUID), 0..N — архивы. Внутри архива: 0 — имя файла .vfs и его размер,
 // 1 — записи файлов [ключ u32, смещение, размер, сжатый размер, длина имени, имя XOR (младший байт ключа), 0], 2 — служебное.
 // Сжатые файлы — цепочка блоков QuickLZ (уровень 3).
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { quicklzDecompress } from './quicklz';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface VfsEntry extends ArchiveEntry { vfs: string; off: number; size: number; packed: number }
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { dunia1Engine } from '../src/index';
-import { lzo1xDecompress } from '@gmv/codecs';
+import { lzo1xDecompress } from '@gmvjs/codecs';
 import { duniaHash, namesFromResourceXml, parseFat } from '../src/fat';
 import { parseXbg, parseXbm } from '../src/xbg';
 import { decodeXbt } from '../src/xbt';
-import { file } from '@gmv/test-utils/bin';
-import { makeDdsDxt1 } from '@gmv/test-utils/fixtures';
-import { fc2Hash, lzoRepeat, makeFat, makeXbg, makeXbm, makeXbt } from '@gmv/test-utils/dunia';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeDdsDxt1 } from '@gmvjs/test-utils/fixtures';
+import { fc2Hash, lzoRepeat, makeFat, makeXbg, makeXbm, makeXbt } from '@gmvjs/test-utils/dunia';
 
 const MAT = 'graphics\\_materials\\test-m-1.xbm', TEX = 'graphics\\_textures\\box_d.xbt', MODEL = 'graphics\\objects\\box.xbg';
 
@@ -95,7 +95,7 @@ describe('Dunia (Far Cry 2)', () => {
 
 import { buildMabMotion, parseMab, parseSkeleton, unpackQuat } from '../src/mab';
 import { kitHiddenParts, reparentNodes, skeletonCandidates } from '../src/xbg';
-import { makeMab, makeSkeleton, packQuat } from '@gmv/test-utils/dunia';
+import { makeMab, makeSkeleton, packQuat } from '@gmvjs/test-utils/dunia';
 
 const rz = (deg: number) => [Math.cos((deg * Math.PI) / 360), 0, 0, Math.sin((deg * Math.PI) / 360)];
 const near = (a: number[], b: number[], eps = 2e-3) => { const d = a.reduce((s, v, i) => s + v * b[i]!, 0); return Math.abs(Math.abs(d) - 1) < eps; };
@@ -199,9 +199,9 @@ describe('Dunia: анимации .mab', () => {
 import { fcbHash, parseFcb, fcbString, fcbVec3 } from '../src/fcb';
 import { parseRml, xmlElements } from '../src/rml';
 import { anglesQuat, waterMesh, sectorCollections, entityLibrary, parseTerrainSector, sectorEntities, terrainMeshes, terrainStep, vertexLayer, worldDescriptor, worldSectorXY } from '../src/level';
-import { fv, makeFcb, makeRealTree, makeRml, makeTerrain } from '@gmv/test-utils/dunia';
+import { fv, makeFcb, makeRealTree, makeRml, makeTerrain } from '@gmvjs/test-utils/dunia';
 import { parseRealTree, realTreeMeshes } from '../src/realtree';
-import { Bin as BinT } from '@gmv/test-utils/bin';
+import { Bin as BinT } from '@gmvjs/test-utils/bin';
 
 const MODEL_KEY = 0xbf9b3a5c, ARCH_KEY = 0x346aab33;
 const entity = (name: string, pos: number[], ang: number[], extra: FcbSpecT['values'] = [], kids: FcbSpecT[] = []): FcbSpecT =>

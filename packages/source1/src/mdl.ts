@@ -1,11 +1,11 @@
 // Source 1 (MDL v44–49 + VVD + VTX, статика) и Troika Source (VTMB, MDL v2531: скелет, анимации, include-модели).
-import { cstr } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmv/core/geometry';
-import { quatMat } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { LoadContext } from '@gmv/core/plugin';
+import { cstr } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { quatMat } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { LoadContext } from '@gmvjs/core/plugin';
 import { decodeVtmbAnim, vtmbAnimList, vtmbBones, vtmbCompose, vtmbIncludes, vtmbNodes, vtmbSeqList } from './vtmbanim';
-import type { DecodedImage, Mesh, Model, Motion, NodeChannel, NodeMotion, VFile } from '@gmv/core/types';
+import type { DecodedImage, Mesh, Model, Motion, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
 
 function parseVvd(buf: ArrayBuffer) {
   const dv = new DataView(buf), I = (o: number) => dv.getInt32(o, true), F = (o: number) => dv.getFloat32(o, true);

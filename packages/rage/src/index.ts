@@ -1,7 +1,7 @@
 // RAGE (GTA V, Gen8): ресурсы RSC7 вне RPF — .ydr, .ydd, .yft, .ytd (моды «Add-On», файлы из OpenIV/CodeWalker).
 // Зашифрованные RPF игры не читаются: ключи — часть исполняемого файла игры и с расширением не поставляются.
-import { u32le } from '@gmv/core/binary';
-import { defineEngine, type FormatPlugin } from '@gmv/core/plugin';
+import { u32le } from '@gmvjs/core/binary';
+import { defineEngine, type FormatPlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const sniff = (h: Uint8Array) => (u32le(h, 0) === 0x37435352 ? 0.8 : u32le(h, 0) === 0x38435352 ? 0.5 : 0);

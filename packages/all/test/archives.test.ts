@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { openFolder, openZip } from '@gmv/core';
+import { openFolder, openZip } from '@gmvjs/core';
 import { openBsa } from '../../gamebryo/src/bsa';
 import { openPak } from '../../idtech2/src/pak';
 import { openBigf } from '../../fce/src/bigf';
 import { openVpk, vpkPart } from '../../source1/src/vpk';
 import { openImg } from '../../renderware-v3/src/img';
-import { file } from '@gmv/test-utils/bin';
-import { makeBigf, makeBsa, makeImgV2, makePak, makeVpk } from '@gmv/test-utils/fixtures';
-import { makeZip } from '@gmv/test-utils/zip';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeBigf, makeBsa, makeImgV2, makePak, makeVpk } from '@gmvjs/test-utils/fixtures';
+import { makeZip } from '@gmvjs/test-utils/zip';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 // ZIP с двумя записями «a.txt»: makeZip принимает объект, поэтому собираем вручную склейкой имён

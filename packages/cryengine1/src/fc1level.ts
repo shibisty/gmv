@@ -4,13 +4,13 @@
 // (u16 высоты, ÷256 — метры, индекс [x·N + y]) и `vegetationinstancesarray.editor_data` (записи по 19 байт: x, y, z,
 // масштаб f32, u8 номер растения, u8 яркость, u8). Цвет ландшафта — `terrain/cover_low.dds` из `level.pak`.
 // Сверено: высоты объектов и растений совпадают с ландшафтом (медиана расхождения 0,1 м).
-import { openZip } from '@gmv/core/archives/zip';
-import { boundsOf } from '@gmv/core/geometry';
-import { decodeDDS } from '@gmv/core/images/dds';
-import { LevelBuilder } from '@gmv/core/levelbuilder';
-import { decodeText, normPath, toArrayBuffer } from '@gmv/core/binary';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmv/core/types';
+import { openZip } from '@gmvjs/core/archives/zip';
+import { boundsOf } from '@gmvjs/core/geometry';
+import { decodeDDS } from '@gmvjs/core/images/dds';
+import { LevelBuilder } from '@gmvjs/core/levelbuilder';
+import { decodeText, normPath, toArrayBuffer } from '@gmvjs/core/binary';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { cry1Model } from './cry1';
 
 /** Атрибуты тега XML. */

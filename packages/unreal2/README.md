@@ -1,13 +1,13 @@
-# @gmv/unreal2 — Unreal Engine 2
+# @gmvjs/unreal2 — Unreal Engine 2
 
-Unreal Engine 2: нативно — пакеты Lineage II (`.usx`, `.utx`, `.ukx`, карты `.unr`, шифрование Lineage2Ver111/121); версии пакетов 61–140, проверено только на Lineage II. Любые игры UE2 — через экспорт ActorX PSK/PSKX/PSA. Мост PSK (`pskFormat`, `@gmv/unreal2/psk`) берут и пакеты `@gmv/unreal1`, `unreal3`, `unreal4`, `unreal5`.
+Unreal Engine 2: нативно — пакеты Lineage II (`.usx`, `.utx`, `.ukx`, карты `.unr`, шифрование Lineage2Ver111/121); версии пакетов 61–140, проверено только на Lineage II. Любые игры UE2 — через экспорт ActorX PSK/PSKX/PSA. Мост PSK (`pskFormat`, `@gmvjs/unreal2/psk`) берут и пакеты `@gmvjs/unreal1`, `unreal3`, `unreal4`, `unreal5`.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/unreal2
+npm i @gmvjs/core @gmvjs/unreal2
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/unreal2
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { unreal2Engine } from '@gmv/unreal2';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { unreal2Engine } from '@gmvjs/unreal2';
 
 const session = new ViewerSession(createRegistry([unreal2Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([unreal2Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import lineage2 from '@gmv/unreal2/lineage2';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import lineage2 from '@gmvjs/unreal2/lineage2';
 
 const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.preset.id);
 ```
@@ -34,8 +34,8 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — статика, персонажи и монстры | 🟡 бета | — |
-| `@gmv/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — экспорт PSK/PSA | 🔌 мост (через экспорт) | — |
+| `@gmvjs/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — статика, персонажи и монстры | 🟡 бета | — |
+| `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — экспорт PSK/PSA | 🔌 мост (через экспорт) | — |
 
 ## Форматы
 
@@ -57,11 +57,11 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 ## Для других пакетов
 
 - `pskFormat(engineId)` — формат ActorX PSK/PSKX (+ PSA) с id `<движок>-psk`; `pskUi` — интерфейс пресета-моста.
-- `@gmv/unreal2/psk` — `loadPsk(buf)`.
+- `@gmvjs/unreal2/psk` — `loadPsk(buf)`.
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
 ## Не сделано
 

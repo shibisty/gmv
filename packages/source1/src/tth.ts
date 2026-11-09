@@ -1,6 +1,6 @@
 // Текстуры Troika (VTMB): .tth — заголовок + VTF без больших мипов, .ttz — zlib-поток с остальными мипами.
 // TTH: "TTH\0", u8 верс.×2, u8 мипов, u8 флаги, u32 длина VTF в .tth, (мипов+1) × (u32 конец в VTF, u32 конец в .ttz), затем VTF.
-import { inflateZlib } from '@gmv/core/codecs/zlib';
+import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 
 export function isTth(u8: Uint8Array): boolean {
   return u8.length >= 12 && u8[0] === 0x54 && u8[1] === 0x54 && u8[2] === 0x48 && u8[3] === 0;

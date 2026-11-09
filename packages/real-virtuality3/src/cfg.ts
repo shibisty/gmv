@@ -1,6 +1,6 @@
 // Конфиги Arma: сбор config.bin из открытых PBO, разбор классов CfgVehicles/CfgWeapons в «что показать».
-import { normPath } from '@gmv/core/binary';
-import type { Archive } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import type { Archive } from '@gmvjs/core/types';
 import { isRap, mergeRap, parseRap, rapBase, rapGet, type RapClass, type RapValue } from './rap';
 
 const parsed = new WeakMap<Archive, RapClass | null>();

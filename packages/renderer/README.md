@@ -1,6 +1,6 @@
-# @gmv/renderer — WebGL2-рендерер и просмотрщик
+# @gmvjs/renderer — WebGL2-рендерер и просмотрщик
 
-Показывает модели `@gmv/core` в браузере на WebGL2. Из DOM нужен только `<canvas>`. Умеет:
+Показывает модели `@gmvjs/core` в браузере на WebGL2. Из DOM нужен только `<canvas>`. Умеет:
 
 - скининг в вершинном шейдере;
 - карты нормалей и PBR;
@@ -13,15 +13,15 @@
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/renderer
+npm i @gmvjs/core @gmvjs/renderer
 ```
 
 ## Подключение
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { ModelViewer } from '@gmv/renderer';
-import { source1Engine } from '@gmv/source1';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { ModelViewer } from '@gmvjs/renderer';
+import { source1Engine } from '@gmvjs/source1';
 
 const viewer = new ModelViewer(canvas); // камера-орбита, мышь и клавиатура, цикл кадров
 const session = new ViewerSession(createRegistry([source1Engine]), 'vtmb');
@@ -57,7 +57,7 @@ viewer.start();
 
 ## Зависимости
 
-- `@gmv/core` — типы модели, касательные (`computeTangents`), выбор лучом (`pickRay`)
+- `@gmvjs/core` — типы модели, касательные (`computeTangents`), выбор лучом (`pickRay`)
 
 ## Лицензия
 

@@ -1,4 +1,4 @@
-// Сборка одного пакета @gmv/*: ES-модули по файлам (Vite, preserveModules; другие @gmv/* — внешние) и объявления типов (tsc).
+// Сборка одного пакета @gmvjs/*: ES-модули по файлам (Vite, preserveModules; другие @gmvjs/* — внешние) и объявления типов (tsc).
 // Точки входа — из поля exports (условие «gmv-source»), шаблон «./*» — все файлы src. Запуск из папки пакета.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -29,7 +29,7 @@ await build({
     minify: false,
     lib: { formats: ['es'], entry: entries },
     rollupOptions: {
-      external: (id) => id.startsWith('@gmv/') || id.startsWith('node:') || id === 'assimpjs',
+      external: (id) => id.startsWith('@gmvjs/') || id.startsWith('node:') || id === 'assimpjs',
       output: { preserveModules: true, preserveModulesRoot: src, entryFileNames: '[name].js' },
     },
   },

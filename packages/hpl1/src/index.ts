@@ -1,5 +1,5 @@
 // HPL Engine 1 (Penumbra): модели Collada через assimp.
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { zUp: true };
@@ -12,7 +12,7 @@ export const hpl1Engine = defineEngine({
   formats: [
     {
       id: 'hpl1-dae', title: 'HPL1 Collada (.dae)', engine: 'hpl1', extensions: ['dae'], status: 'beta',
-      load: async (main, ctx) => (await import('@gmv/assimp')).loadWithAssimp(ctx.files, main),
+      load: async (main, ctx) => (await import('@gmvjs/assimp')).loadWithAssimp(ctx.files, main),
     },
   ],
   games: [

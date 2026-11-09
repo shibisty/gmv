@@ -6,9 +6,9 @@
 //   затем каналы подряд — 9 на кость (позиция x,y,z, углы x,y,z, масштаб x,y,z), канал = [u32 n, n × (f32 узел, f32 значение)]:
 //   кубический B-сплайн с узлами (последний узел повторяется ещё 3 раза), значение последней пары — заглушка −1e9. Время — кадры, 30 в секунду.
 // Значения анимации — в пространстве родителя.
-import { compose, mulCol, rigidInv } from '@gmv/core/math';
-import type { SkeletonNode } from '@gmv/core/skeleton';
-import type { NodeChannel, NodeMotion } from '@gmv/core/types';
+import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
+import type { SkeletonNode } from '@gmvjs/core/skeleton';
+import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
 import { parseVostokConfig, type CfgTable, type CfgValue } from './model';
 
 export const FPS = 30;

@@ -1,5 +1,5 @@
 // 4A Engine (Metro 2033): архивы content.vfi + *.vfs, уровни (геометрия + объекты level.bin), модели, текстуры.
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['vfi', 'vfs0', 'vfs1'], archiveLabel: 'Открыть content.vfi + .vfs…' };

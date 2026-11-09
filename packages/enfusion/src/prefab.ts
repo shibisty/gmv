@@ -3,11 +3,11 @@
 // BaseLoadoutManagerComponent (одежда и снаряжение персонажа — на общем скелете, без смещения), AttachmentSlotComponent
 // (обвес оружия), VisualIdentity (голова и тело персонажа). Наследование префабов — «Класс : "{GUID}родитель.et"».
 // Оси Enfusion: X вправо, Y вверх, Z вперёд (левая система) — в просмотрщике flipZ.
-import { boundsOf, skinnedBounds, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { NodeSkeleton } from '@gmv/core/skeleton';
+import { boundsOf, skinnedBounds, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { NodeSkeleton } from '@gmvjs/core/skeleton';
 import { xobSkeleton } from './anm';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Mesh, Model, VFile } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import { enfChild, enfProp, enfVec, mergeEnf, parseEnfText, type EnfNode } from './entext';
 import { enfusionPath } from './pak';
 import { listAnms, xobMeshes, type XobHead } from './xob';

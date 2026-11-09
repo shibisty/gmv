@@ -1,6 +1,6 @@
 // VTF (Source): старшее разрешение, первый кадр; форматы DXT1/3/5, BGRA/RGBA/BGR/RGB 8888/888, 565, I8, IA88, A8.
-import { decodeDXT } from '@gmv/core/images/dds';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeDXT } from '@gmvjs/core/images/dds';
+import type { DecodedImage } from '@gmvjs/core/types';
 
 const VTF_BYTES: Record<number, number> = { 0: 4, 1: 4, 2: 3, 3: 3, 4: 2, 5: 1, 6: 2, 7: 1, 8: 1, 11: 4, 12: 4, 16: 4, 17: 2, 18: 2, 19: 2, 21: 2, 22: 2 };
 function vtfSize(fmt: number, w: number, h: number): number {

@@ -1,10 +1,10 @@
 // Сборка машины BeamNG.drive по конфигурации .pc: дерево слотов jbeam -> выбранные детали -> flexbody-меши из .dae.
 // Положение мешей: pos/rot/scale flexbody + nodeOffset слота (смещение узлов детали; X зеркалится по стороне меша).
-import { decodeText } from '@gmv/core/binary';
-import { boundsOf, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, ArchiveEntry, Mesh, Model, SurfaceInfo, VFile } from '@gmv/core/types';
-import { parseCollada, type ColladaMesh } from '@gmv/collada';
+import { decodeText } from '@gmvjs/core/binary';
+import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, ArchiveEntry, Mesh, Model, SurfaceInfo, VFile } from '@gmvjs/core/types';
+import { parseCollada, type ColladaMesh } from '@gmvjs/collada';
 import { evalNumber, evalValue, parseJbeam, type JValue, type Vars } from './jbeam';
 
 type Obj = { [k: string]: JValue };

@@ -1,5 +1,5 @@
 // Английские тексты движка eagl4 (русские — в самих плагинах).
-import type { EngineTexts } from '@gmv/core/plugin';
+import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {
   "title": "EAGL 4 (EA, Black Box): Need for Speed World",

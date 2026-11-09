@@ -1,8 +1,8 @@
 // PAA/PAC (текстуры Arma/DayZ/OFP): тип u16, теги «GGAT», палитра, мипмапы (u16 w, u16 h, u24 размер).
 // DXT1–5: бит 0x8000 ширины — данные сжаты LZO. ARGB4444/1555/8888, AI88: LZSS, если размер меньше ожидаемого.
-import { decodeDXT, type DxtKind } from '@gmv/core/images/dds';
-import { lzo1xDecompress } from '@gmv/codecs';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeDXT, type DxtKind } from '@gmvjs/core/images/dds';
+import { lzo1xDecompress } from '@gmvjs/codecs';
+import type { DecodedImage } from '@gmvjs/core/types';
 import { lzssDecompress } from './lzss';
 
 const TYPES: Record<number, { name: string; dxt?: DxtKind; bpp?: number }> = {

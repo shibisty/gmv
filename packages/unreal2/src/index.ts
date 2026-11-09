@@ -1,8 +1,8 @@
 // Unreal Engine 2: нативно — пакеты Lineage II (.usx/.utx/.ukx, карты .unr); любые игры UE2 — через экспорт ActorX (PSK/PSKX/PSA).
-// Мост PSK общий для всех версий: pskFormat() и @gmv/unreal2/psk берут пакеты @gmv/unreal1, unreal3, unreal4, unreal5.
-import { baseName, hasMagic, u32le } from '@gmv/core/binary';
-import { defineEngine, type FormatPlugin, type GamePreset } from '@gmv/core/plugin';
-import type { TextureLibrary } from '@gmv/core/textures';
+// Мост PSK общий для всех версий: pskFormat() и @gmvjs/unreal2/psk берут пакеты @gmvjs/unreal1, unreal3, unreal4, unreal5.
+import { baseName, hasMagic, u32le } from '@gmvjs/core/binary';
+import { defineEngine, type FormatPlugin, type GamePreset } from '@gmvjs/core/plugin';
+import type { TextureLibrary } from '@gmvjs/core/textures';
 import { EN } from './i18n';
 
 /** Интерфейс пресетов-мостов PSK. */

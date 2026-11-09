@@ -1,13 +1,13 @@
-# @gmv/creation1 — Creation Engine 1 (Bethesda)
+# @gmvjs/creation1 — Creation Engine 1 (Bethesda)
 
-Creation Engine 1 (Bethesda; Skyrim LE / SE): NIF 20.2.0.7 (bsver 83 / 100) со скинингом и анимациями `.kf`, архивы BSA v104 / v105 (LZ4). Разбор NIF, KF и BSA — из [`@gmv/gamebryo`](../gamebryo/README.md).
+Creation Engine 1 (Bethesda; Skyrim LE / SE): NIF 20.2.0.7 (bsver 83 / 100) со скинингом и анимациями `.kf`, архивы BSA v104 / v105 (LZ4). Разбор NIF, KF и BSA — из [`@gmvjs/gamebryo`](../gamebryo/README.md).
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/creation1 @gmv/gamebryo
+npm i @gmvjs/core @gmvjs/creation1 @gmvjs/gamebryo
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/creation1 @gmv/gamebryo
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { creation1Engine } from '@gmv/creation1';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { creation1Engine } from '@gmvjs/creation1';
 
 const session = new ViewerSession(createRegistry([creation1Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([creation1Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import skyrim from '@gmv/creation1/skyrim';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import skyrim from '@gmvjs/creation1/skyrim';
 
 const session = new ViewerSession(createRegistry([skyrim.engine]), skyrim.preset.id);
 ```
@@ -34,8 +34,8 @@ const session = new ViewerSession(createRegistry([skyrim.engine]), skyrim.preset
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/creation1/skyrim` | `skyrim` | The Elder Scrolls V: Skyrim (LE) | ✅ стабильно | — |
-| `@gmv/creation1/skyrimse` | `skyrimse` | The Elder Scrolls V: Skyrim Special Edition | ✅ стабильно | BSTriShape, BSA v105 (LZ4) |
+| `@gmvjs/creation1/skyrim` | `skyrim` | The Elder Scrolls V: Skyrim (LE) | ✅ стабильно | — |
+| `@gmvjs/creation1/skyrimse` | `skyrimse` | The Elder Scrolls V: Skyrim Special Edition | ✅ стабильно | BSTriShape, BSA v105 (LZ4) |
 
 ## Форматы
 
@@ -49,8 +49,8 @@ const session = new ViewerSession(createRegistry([skyrim.engine]), skyrim.preset
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/gamebryo` — разбор NIF/KF/BSA (`@gmv/gamebryo/load`, `@gmv/gamebryo/bsa`)
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/gamebryo` — разбор NIF/KF/BSA (`@gmvjs/gamebryo/load`, `@gmvjs/gamebryo/bsa`)
 
 ## Не сделано
 

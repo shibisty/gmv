@@ -1,9 +1,9 @@
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { binary, buildDiagnostics, decodeDDS, decodePCX, decodeTGA, geometry, hexDump, inflateRaw, inflateZlib, math } from '../src/index';
-import { lz4Frame } from '@gmv/codecs';
-import { lz4MatchFrame, lz4RawFrame, makeDdsArgb, makeDdsDxt1, makePcx, makeTga } from '@gmv/test-utils/fixtures';
-import { file } from '@gmv/test-utils/bin';
+import { lz4Frame } from '@gmvjs/codecs';
+import { lz4MatchFrame, lz4RawFrame, makeDdsArgb, makeDdsDxt1, makePcx, makeTga } from '@gmvjs/test-utils/fixtures';
+import { file } from '@gmvjs/test-utils/bin';
 
 describe('binary', () => {
   it('half -> float', () => {

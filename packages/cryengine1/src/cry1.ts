@@ -4,11 +4,11 @@
 // Чанки (тип 0xCCCC00xx): 00 меш 0x744, 03 кости 0x290, 05 имена костей 0x745, 0B узел 0x823, 0C материал 0x746,
 // 0D контроллер (0x826 — ключи узлов .cga, 0x827 — ключи костей .caf), 0E тайминг 0x918, 12 bind-позы костей.
 // Единицы файлов — сантиметры (как в 3ds Max), ось Z вверх; при чтении переводятся в метры.
-import { crc32 } from '@gmv/core/writers/zip';
-import { boundsOf, sumTris } from '@gmv/core/geometry';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import { mulCol, rigidInv } from '@gmv/core/math';
-import type { Mesh, Model, NodeChannel, NodeMotion } from '@gmv/core/types';
+import { crc32 } from '@gmvjs/core/writers/zip';
+import { boundsOf, sumTris } from '@gmvjs/core/geometry';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import { mulCol, rigidInv } from '@gmvjs/core/math';
+import type { Mesh, Model, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 export const CRYTEK_MAGIC = 'CryTek';
 const CT = { MESH: 0xcccc0000, BONEANIM: 0xcccc0003, BONENAMES: 0xcccc0005, NODE: 0xcccc000b, MTL: 0xcccc000c, CTRL: 0xcccc000d, TIMING: 0xcccc000e, BONEINIT: 0xcccc0012 } as const;

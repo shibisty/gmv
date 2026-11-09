@@ -1,6 +1,6 @@
-// Creation Engine (Bethesda): Skyrim LE / SE — NIF 20.2.0.7 (bsver 83 / 100) + архивы BSA v104/v105. Разбор NIF, KF и BSA — из @gmv/gamebryo.
-import { bsaVersion, isNif, nifBsver } from '@gmv/gamebryo';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+// Creation Engine (Bethesda): Skyrim LE / SE — NIF 20.2.0.7 (bsver 83 / 100) + архивы BSA v104/v105. Разбор NIF, KF и BSA — из @gmvjs/gamebryo.
+import { bsaVersion, isNif, nifBsver } from '@gmvjs/gamebryo';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['bsa'], archiveLabel: 'Открыть .bsa…', zUp: true, motionLabel: '+ .kf' };
@@ -19,7 +19,7 @@ export const creation1Engine = defineEngine({
       motionExtensions: ['kf'],
       status: 'stable',
       sniff: (h) => (isNif(h) && nifBsver(h) >= 83 ? 1 : 0),
-      load: async (main, ctx) => (await import('@gmv/gamebryo/load')).loadNif(main, ctx),
+      load: async (main, ctx) => (await import('@gmvjs/gamebryo/load')).loadNif(main, ctx),
     },
   ],
   archives: [
@@ -28,9 +28,9 @@ export const creation1Engine = defineEngine({
       title: 'Bethesda BSA (v104 Skyrim LE, v105 Skyrim SE)',
       engine: 'creation1',
       extensions: ['bsa'],
-      // v104 общая с Fallout 3/NV: если подключён и @gmv/gamebryo, откроет его архив (код тот же)
+      // v104 общая с Fallout 3/NV: если подключён и @gmvjs/gamebryo, откроет его архив (код тот же)
       sniff: (h) => { const v = bsaVersion(h); return v === 105 ? 1 : v === 104 ? 0.5 : 0; },
-      open: async (file) => (await import('@gmv/gamebryo/bsa')).openBsa(file),
+      open: async (file) => (await import('@gmvjs/gamebryo/bsa')).openBsa(file),
     },
   ],
   games: [

@@ -1,8 +1,8 @@
-// CryEngine 3/5 (Crysis 2/3, Hunt, KCD…): CrCh .cgf/.cga/.skin (статика) + материалы .mtl (из @gmv/cryengine1).
+// CryEngine 3/5 (Crysis 2/3, Hunt, KCD…): CrCh .cgf/.cga/.skin (статика) + материалы .mtl (из @gmvjs/cryengine1).
 // «#ivo» (Star Citizen) и прочее — через Cryengine Converter (Collada, формат assimp).
-import { u32le } from '@gmv/core/binary';
-import { defineEngine } from '@gmv/core/plugin';
-import { resolveCryMtl } from '@gmv/cryengine1';
+import { u32le } from '@gmvjs/core/binary';
+import { defineEngine } from '@gmvjs/core/plugin';
+import { resolveCryMtl } from '@gmvjs/cryengine1';
 import { EN } from './i18n';
 
 const MAGIC_CRCH = 0x68437243, MAGIC_IVO = 0x6f766923;

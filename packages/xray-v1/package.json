@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/xray-v1",
+  "name": "@gmvjs/xray-v1",
   "version": "0.1.0",
   "description": "gmv: X-Ray Engine 1.x",
   "keywords": [
@@ -60,11 +60,11 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/codecs": "^0.1.0",
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/codecs": "^0.1.0",
+    "@gmvjs/core": "^0.1.0"
   },
   "devDependencies": {
-    "@gmv/test-utils": "^0.1.0"
+    "@gmvjs/test-utils": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

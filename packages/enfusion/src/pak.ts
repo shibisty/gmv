@@ -2,9 +2,9 @@
 // файлов), FILE — дерево: запись {u8 тип (0 папка, 1 файл), u8 длина имени, имя}; у папки u32 число детей, у файла
 // {u32 смещение в .pak, u32 размер в архиве, u32 исходный размер, u32, u16, u8 сжатие (1 — zlib), u8 уровень, u32 время}.
 // Читаются только заголовок и дерево (у 2-гигабайтных .pak дерево — в конце файла).
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import { inflateZlib } from '@gmv/core/codecs/zlib';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import { inflateZlib } from '@gmvjs/core/codecs/zlib';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 export interface PakEntry extends ArchiveEntry { off: number; csize: number; usize: number; zlib: boolean; file: BlobFile }
 

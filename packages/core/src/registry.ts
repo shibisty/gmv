@@ -83,7 +83,7 @@ export class Registry implements ImageDecoder {
   game(id: string): GamePreset | undefined { return this.games.find((g) => g.id === id); }
   engine(id: string): EnginePlugin | undefined { return this.engines.find((e) => e.id === id); }
 
-  /** Есть ли в реестре хотя бы один формат пресета (мост через assimp без @gmv/assimp — нет). */
+  /** Есть ли в реестре хотя бы один формат пресета (мост через assimp без @gmvjs/assimp — нет). */
   presetAvailable(p: GamePreset): boolean { return p.formats.some((id) => !!this.format(id)); }
   /** Расширения моделей пресета. */
   presetExtensions(p: GamePreset): string[] {

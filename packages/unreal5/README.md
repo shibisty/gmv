@@ -1,13 +1,13 @@
-# @gmv/unreal5 — Unreal Engine 5, через экспорт PSK
+# @gmvjs/unreal5 — Unreal Engine 5, через экспорт PSK
 
-Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…): пока мост — модели и анимации, выгруженные UModel / FModel в ActorX PSK/PSKX/PSA. Разбор PSK — из [`@gmv/unreal2`](../unreal2/README.md).
+Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…): пока мост — модели и анимации, выгруженные UModel / FModel в ActorX PSK/PSKX/PSA. Разбор PSK — из [`@gmvjs/unreal2`](../unreal2/README.md).
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/unreal5 @gmv/unreal2
+npm i @gmvjs/core @gmvjs/unreal5 @gmvjs/unreal2
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/unreal5 @gmv/unreal2
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { unreal5Engine } from '@gmv/unreal5';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { unreal5Engine } from '@gmvjs/unreal5';
 
 const session = new ViewerSession(createRegistry([unreal5Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([unreal5Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import ue5 from '@gmv/unreal5/ue5';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import ue5 from '@gmvjs/unreal5/ue5';
 
 const session = new ViewerSession(createRegistry([ue5.engine]), ue5.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([ue5.engine]), ue5.preset.id);
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/unreal5/ue5` | `ue5` | Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…) — экспорт PSK/PSA (FModel) | 🔌 мост (через экспорт) | — |
+| `@gmvjs/unreal5/ue5` | `ue5` | Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…) — экспорт PSK/PSA (FModel) | 🔌 мост (через экспорт) | — |
 
 ## Форматы
 
@@ -44,8 +44,8 @@ const session = new ViewerSession(createRegistry([ue5.engine]), ue5.preset.id);
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/unreal2` — разбор PSK/PSA
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/unreal2` — разбор PSK/PSA
 
 ## Не сделано
 

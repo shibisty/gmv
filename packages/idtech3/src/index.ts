@@ -1,6 +1,6 @@
 // id Tech 3: Quake III Arena (MD3), архивы pk3 (ZIP — из ядра).
-import { hasMagic } from '@gmv/core/binary';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { hasMagic } from '@gmvjs/core/binary';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const arch = (ext: string): GamePreset['ui'] => ({ archives: true, archiveExts: [ext], archiveLabel: `Открыть .${ext}…`, zUp: true });

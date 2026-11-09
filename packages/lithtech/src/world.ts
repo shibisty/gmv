@@ -9,10 +9,10 @@
 // .inst «PRFB» v1: u32 1, u32 хеш, u32, u32 секций, u32 объявлений вершин, u32, u32, u32 элементов, u32 размер данных,
 //   u32 материалов, u32 байт вершин, u32 байт индексов; с 0x34 — вершины и индексы u16; сразу за ними (без выравнивания) — объявления вершин
 //   и секции как в «MESH», материалы — строки с нулём (выравнивание 4 от начала списка).
-import { boundsOf } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import { compose } from '@gmv/core/math';
-import type { InstancedScene, Mesh, Model, PlacementRange, VFile } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import { compose } from '@gmvjs/core/math';
+import type { InstancedScene, Mesh, Model, PlacementRange, VFile } from '@gmvjs/core/types';
 import { applyMaterials, readAny } from './load';
 import { parseMesh, sectionMesh, type LtMeshData } from './model';
 

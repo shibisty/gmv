@@ -1,6 +1,6 @@
 // Текстуры и материалы Unreal Engine 2: UTexture (мипы DXT1/3/5, RGBA8, P8 с палитрой, L8, G16) и цепочки материалов
 // (Shader, FinalBlend, Combiner, модификаторы Tex*) — до базовой текстуры, которую можно показать.
-import { decodeDXT } from '@gmv/core/images/dds';
+import { decodeDXT } from '@gmvjs/core/images/dds';
 import { propNum, propObj, readProps, type UExport, type UPackage, type UProp, type UReader } from './ue2pkg';
 
 /** ETextureFormat UE2. */

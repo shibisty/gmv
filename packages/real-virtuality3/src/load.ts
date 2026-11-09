@@ -1,9 +1,9 @@
 // Загрузка Arma: отдельный P3D (+ текстуры из конфига, если класс найден) и «класс конфига»:
 // оружие с обвесом из LinkedItems, форма/бронежилет/шлем с камуфляжем, солдат с экипировкой из linkedItems.
-import { decodeText } from '@gmv/core/binary';
-import { boundsOf, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Mesh, Model, VFile } from '@gmv/core/types';
+import { decodeText } from '@gmvjs/core/binary';
+import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import { get, hiddenTextures, mergedConfig, modelPath, str, strs, sub, texPath } from './cfg';
 import { armaInfo, lodMeshes, odolToModel, pickLod, proceduralColor } from './model';
 import { lodKind, parseOdol, type OdolModel } from './odol';

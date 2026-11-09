@@ -1,6 +1,6 @@
 // Enfusion (Arma Reforger): архивы .pak (FORM/PAC1), модели .xob (XOB9), материалы .emat, текстуры .edds.
-import { hasMagic } from '@gmv/core/binary';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { hasMagic } from '@gmvjs/core/binary';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['pak'], archiveLabel: 'Открыть .pak (addons/*/data*.pak)…' };

@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/hpl1",
+  "name": "@gmvjs/hpl1",
   "version": "0.1.0",
   "description": "gmv: HPL Engine 1 (Penumbra)",
   "keywords": [
@@ -44,11 +44,11 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/assimp": "^0.1.0",
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/assimp": "^0.1.0",
+    "@gmvjs/core": "^0.1.0"
   },
   "devDependencies": {
-    "@gmv/test-utils": "^0.1.0"
+    "@gmvjs/test-utils": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

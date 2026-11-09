@@ -1,8 +1,8 @@
 // Загрузка моделей GTA V: .ydr (drawable), .ydd (словарь drawable), .yft (фрагмент: машины, персонажи).
 // Персонаж (папка с <ped>.yft и компонентами *_000_*.ydd): собирается из вариантов «000» каждого компонента.
-import { boundsOf, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, ArchiveEntry, Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, ArchiveEntry, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { readDrawable, readDrawableDictionary, readFragmentDrawables, type DrawableInfo } from './drawable';
 import { openResource, type Resource } from './rsc';
 import { readTextureDictionary, type RageTexture } from './texture';

@@ -2,7 +2,7 @@
   "name": "gmv-monorepo",
   "private": true,
   "version": "0.1.0",
-  "description": "gmv — Game Model Viewer: пакеты @gmv/* (ядро, движки, рендерер)",
+  "description": "gmv — Game Model Viewer: пакеты @gmvjs/* (ядро, движки, рендерер)",
   "type": "module",
   "workspaces": [
     "packages/*"

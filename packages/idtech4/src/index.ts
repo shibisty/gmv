@@ -1,9 +1,9 @@
 // id Tech 4: Doom 3 / Quake 4 (MD5 + .md5anim, материалы .mtr), архивы pk4 (ZIP — из ядра).
-import { ascii, decodeText } from '@gmv/core/binary';
-import { loadSameDirMotions } from '@gmv/core/session';
-import { TextureLibrary } from '@gmv/core/textures';
+import { ascii, decodeText } from '@gmvjs/core/binary';
+import { loadSameDirMotions } from '@gmvjs/core/session';
+import { TextureLibrary } from '@gmvjs/core/textures';
 import { parseMtr } from './mtr';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const arch = (ext: string): GamePreset['ui'] => ({ archives: true, archiveExts: [ext], archiveLabel: `Открыть .${ext}…`, zUp: true });

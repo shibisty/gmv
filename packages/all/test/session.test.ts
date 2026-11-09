@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { allEngines } from '../src/index';
-import { file } from '@gmv/test-utils/bin';
-import { MD5ANIM, MD5MESH, makeCastAnim, makeCastModel, makeDdsDxt1, makeDff, makeImgV2, makeMd2, makePak, makeQuakeMdl, makeTxd } from '@gmv/test-utils/fixtures';
-import { makeZip } from '@gmv/test-utils/zip';
+import { file } from '@gmvjs/test-utils/bin';
+import { MD5ANIM, MD5MESH, makeCastAnim, makeCastModel, makeDdsDxt1, makeDff, makeImgV2, makeMd2, makePak, makeQuakeMdl, makeTxd } from '@gmvjs/test-utils/fixtures';
+import { makeZip } from '@gmvjs/test-utils/zip';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const u8 = (b: ArrayBuffer) => new Uint8Array(b);

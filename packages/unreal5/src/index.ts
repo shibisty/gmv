@@ -1,6 +1,6 @@
-// Unreal Engine 5: пока только мост — модели и анимации, выгруженные в ActorX PSK/PSKX/PSA. Разбор PSK — из @gmv/unreal2.
-import { defineEngine } from '@gmv/core/plugin';
-import { pskFormat, pskUi } from '@gmv/unreal2';
+// Unreal Engine 5: пока только мост — модели и анимации, выгруженные в ActorX PSK/PSKX/PSA. Разбор PSK — из @gmvjs/unreal2.
+import { defineEngine } from '@gmvjs/core/plugin';
+import { pskFormat, pskUi } from '@gmvjs/unreal2';
 import { EN } from './i18n';
 
 export const unreal5Engine = defineEngine({

@@ -1,6 +1,6 @@
-// Gamebryo (Bethesda): NIF 20.2.0.7 + архивы BSA — Fallout 3 / New Vegas. Skyrim LE/SE — движок Creation (@gmv/creation1), разбор NIF и BSA общий.
-import { ascii, hasMagic, u32le } from '@gmv/core/binary';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+// Gamebryo (Bethesda): NIF 20.2.0.7 + архивы BSA — Fallout 3 / New Vegas. Skyrim LE/SE — движок Creation (@gmvjs/creation1), разбор NIF и BSA общий.
+import { ascii, hasMagic, u32le } from '@gmvjs/core/binary';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { archives: true, archiveExts: ['bsa'], archiveLabel: 'Открыть .bsa…', zUp: true, motionLabel: '+ .kf' };
@@ -31,7 +31,7 @@ export const gamebryoEngine = defineEngine({
       extensions: ['nif'],
       motionExtensions: ['kf'],
       status: 'stable',
-      // NIF Skyrim и новее (bsver ≥ 83) — формат creation-nif; без @gmv/creation1 читается и здесь
+      // NIF Skyrim и новее (bsver ≥ 83) — формат creation-nif; без @gmvjs/creation1 читается и здесь
       sniff: (h) => (!isNif(h) ? 0 : nifBsver(h) >= 83 ? 0.5 : 1),
       load: async (main, ctx) => (await import('./load')).loadNif(main, ctx),
     },

@@ -1,5 +1,5 @@
 // Spintires / MudRunner (движок Павла Загребельного): кэш мешей Media/MeshCache/* + текстуры Media/TextureCache/*.dds.
-import { defineEngine } from '@gmv/core/plugin';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { isCombineXMesh } from './mesh';
 import { EN } from './i18n';
 

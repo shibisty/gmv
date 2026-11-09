@@ -3,9 +3,9 @@
 // центр — Location; слои — текстуры с масками AlphaMap (наложение по вершинам, как у Far Cry 2), дыры —
 // QuadVisibilityBitmap. Акторы: StaticMesh, Location, Rotation, DrawScale, DrawScale3D, Skins.
 // Пространство UE — левое: Y отражается, ×0.01 — метры (как у мешей). BSP-геометрия (Model) пока не строится.
-import { boundsOf } from '@gmv/core/geometry';
-import { LevelBuilder } from '@gmv/core/levelbuilder';
-import type { DecodedImage, Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import { LevelBuilder } from '@gmvjs/core/levelbuilder';
+import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { resolveObj } from './ue2archive';
 import { material, staticMeshParts } from './ue2mesh';
 import { decodeL2, propNum, propObj, readProps, skipStateFrame, UPackage, UReader, type UExport, type UProp } from './ue2pkg';

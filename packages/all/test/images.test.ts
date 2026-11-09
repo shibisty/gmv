@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeBC7 } from '@gmv/core/images/bc7';
+import { decodeBC7 } from '@gmvjs/core/images/bc7';
 
 describe('BC7', () => {
   it('все 8 режимов и разбиения совпадают с эталонным декодером (texture2ddecoder)', () => {

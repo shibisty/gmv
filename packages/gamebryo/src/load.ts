@@ -1,6 +1,6 @@
-// Загрузка NIF с поиском скелета — общая для Gamebryo (Fallout 3/NV) и Creation (Skyrim LE/SE, @gmv/creation1).
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Model, VFile } from '@gmv/core/types';
+// Загрузка NIF с поиском скелета — общая для Gamebryo (Fallout 3/NV) и Creation (Skyrim LE/SE, @gmvjs/creation1).
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Model, VFile } from '@gmvjs/core/types';
 
 /** Известные скелеты персонажей (броня и одежда лежат отдельно от них). */
 const KNOWN_SKELETONS = ['meshes/characters/_male/skeleton.nif', 'meshes/actors/character/character assets/skeleton.nif'];

@@ -3,8 +3,8 @@
 // .mat — «LTMI», u32 версия (4), u32 размер блока данных, u16 число текстур, u16 число параметров, 2×u32, u16 длина + путь шейдера (.fxo),
 // блок данных (числа и пути текстур с нулём), u32, затем описания параметров подряд:
 // [u16 длина, имя, u32 смещение в блоке данных, u16 тип, u16 номер]. Текстуры — параметры с именами tDiffuseMap, tNormalMap, tSpecularMap…
-import { decodeDDS } from '@gmv/core/images/dds';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeDDS } from '@gmvjs/core/images/dds';
+import type { DecodedImage } from '@gmvjs/core/types';
 
 export function decodeTex(buf: ArrayBuffer): DecodedImage {
   const u = new Uint8Array(buf);

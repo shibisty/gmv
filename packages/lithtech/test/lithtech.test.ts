@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { lithtechEngine } from '../src/index';
 import { parseLtarIndex } from '../src/ltar';
 import { decodeTex, parseLtMaterial } from '../src/material';
 import { parseGameDb } from '../src/gamedb';
 import { parseMdl, parseMesh } from '../src/model';
 import { buildLtMotion, trackOrder } from '../src/anim';
-import { file } from '@gmv/test-utils/bin';
-import { makeDdsDxt1 } from '@gmv/test-utils/fixtures';
-import { makeAnim, makeGameDb, makeLtar, makeMat, makeMdl, makeMesh, makePrefab, makeSkelMdl, makeTex, makeWldClnt, type TestSection } from '@gmv/test-utils/lithtech';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeDdsDxt1 } from '@gmvjs/test-utils/fixtures';
+import { makeAnim, makeGameDb, makeLtar, makeMat, makeMdl, makeMesh, makePrefab, makeSkelMdl, makeTex, makeWldClnt, type TestSection } from '@gmvjs/test-utils/lithtech';
 import { parsePrefab, parseWldClient } from '../src/world';
 
 const quad = (x: number, material: number, floatUv = false): TestSection => ({

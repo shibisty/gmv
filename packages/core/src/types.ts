@@ -263,7 +263,7 @@ export interface VertexMotion extends MotionBase {
 }
 /**
  * Виды анимаций по полю kind. Движок добавляет свой вид расширением интерфейса, например
- * `declare module '@gmv/core/types' { interface MotionKinds { xray: XrayMotion } }` — и сужение по `m.kind` продолжает работать.
+ * `declare module '@gmvjs/core/types' { interface MotionKinds { xray: XrayMotion } }` — и сужение по `m.kind` продолжает работать.
  */
 export interface MotionKinds { node: NodeMotion; vertex: VertexMotion }
 export type Motion = MotionKinds[keyof MotionKinds];

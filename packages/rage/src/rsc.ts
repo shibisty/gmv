@@ -1,6 +1,6 @@
 // Ресурсы RAGE (GTA V, RDR2-PC не поддерживается): заголовок RSC7 + raw deflate.
 // После распаковки — системный сегмент, затем графический. Указатели: 0x5xxxxxxx — системный, 0x6xxxxxxx — графический.
-import { inflateRaw } from '@gmv/core/codecs/zlib';
+import { inflateRaw } from '@gmvjs/core/codecs/zlib';
 
 export const RSC7 = 0x37435352;
 

@@ -1,6 +1,6 @@
-// FCE (Electronic Arts, до EAGL): Need for Speed III / High Stakes — модели FCE и контейнеры BIGF (VIV/BIG). У движка этих игр нет публичного имени, пакет назван по формату. NFS World (Black Box, EAGL 4) — @gmv/eagl4.
-import { hasMagic, u32le } from '@gmv/core/binary';
-import { defineEngine } from '@gmv/core/plugin';
+// FCE (Electronic Arts, до EAGL): Need for Speed III / High Stakes — модели FCE и контейнеры BIGF (VIV/BIG). У движка этих игр нет публичного имени, пакет назван по формату. NFS World (Black Box, EAGL 4) — @gmvjs/eagl4.
+import { hasMagic, u32le } from '@gmvjs/core/binary';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { FCE_MAGIC } from './magic';
 import { EN } from './i18n';
 
@@ -25,6 +25,6 @@ export const fceEngine = defineEngine({
   games: [
     { id: 'nfs34', group: 'Игры', title: 'Need for Speed III: Hot Pursuit / NFS: High Stakes — автомобили (FCE)', engine: 'fce', formats: ['fce'], status: 'beta',
       ui: { archives: true, archiveExts: ['viv', 'big'], archiveLabel: 'Открыть car.viv…' },
-      hint: 'Откройте car.viv (контейнер BIGF) — внутри car.fce и car00.tga. Показывается LOD0. NFS World — отдельный пункт (@gmv/eagl4); NFS Underground/MW/Carbon, FIFA и Frostbite пока не читаются.' },
+      hint: 'Откройте car.viv (контейнер BIGF) — внутри car.fce и car00.tga. Показывается LOD0. NFS World — отдельный пункт (@gmvjs/eagl4); NFS Underground/MW/Carbon, FIFA и Frostbite пока не читаются.' },
   ],
 });

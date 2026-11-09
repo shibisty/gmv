@@ -1,11 +1,11 @@
-// id Tech 3: Quake III MD3 — покадровая анимация вершин (общий код кадров — @gmv/idtech2/frames).
-import { cstr, decodeText } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmv/core/geometry';
-import { mulCol, quatMat, rigidInv } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Mesh, Model, Motion, NodeChannel, NodeMotion, VertexMotion } from '@gmv/core/types';
+// id Tech 3: Quake III MD3 — покадровая анимация вершин (общий код кадров — @gmvjs/idtech2/frames).
+import { cstr, decodeText } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Mesh, Model, Motion, NodeChannel, NodeMotion, VertexMotion } from '@gmvjs/core/types';
 
-import { frameMesh, frameModel, type FrameMesh } from '@gmv/idtech2/frames';
+import { frameMesh, frameModel, type FrameMesh } from '@gmvjs/idtech2/frames';
 
 // ---------- Quake III: MD3 ----------
 export function loadMd3(buf: ArrayBuffer): Model {

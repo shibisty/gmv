@@ -1,13 +1,13 @@
-# @gmv/real-virtuality3 — Real Virtuality 3 (Arma 2)
+# @gmvjs/real-virtuality3 — Real Virtuality 3 (Arma 2)
 
-Real Virtuality 3 (Bohemia Interactive; Arma 2, Operation Arrowhead, DayZ Mod): архивы PBO, модели P3D ODOL (до v67), текстуры PAA/PAC, rapified `config.bin`; солдаты, форма и оружие собираются из классов конфига. Arma 3 — [`@gmv/real-virtuality4`](../real-virtuality4/README.md), он берёт отсюда разборщики.
+Real Virtuality 3 (Bohemia Interactive; Arma 2, Operation Arrowhead, DayZ Mod): архивы PBO, модели P3D ODOL (до v67), текстуры PAA/PAC, rapified `config.bin`; солдаты, форма и оружие собираются из классов конфига. Arma 3 — [`@gmvjs/real-virtuality4`](../real-virtuality4/README.md), он берёт отсюда разборщики.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/real-virtuality3 @gmv/codecs
+npm i @gmvjs/core @gmvjs/real-virtuality3 @gmvjs/codecs
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/real-virtuality3 @gmv/codecs
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { realVirtuality3Engine } from '@gmv/real-virtuality3';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { realVirtuality3Engine } from '@gmvjs/real-virtuality3';
 
 const session = new ViewerSession(createRegistry([realVirtuality3Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([realVirtuality3Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import arma2 from '@gmv/real-virtuality3/arma2';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import arma2 from '@gmvjs/real-virtuality3/arma2';
 
 const session = new ViewerSession(createRegistry([arma2.engine]), arma2.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([arma2.engine]), arma2.preset.i
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/real-virtuality3/arma2` | `arma2` | Arma 2 / Operation Arrowhead / DayZ Mod | 🟡 бета | — |
+| `@gmvjs/real-virtuality3/arma2` | `arma2` | Arma 2 / Operation Arrowhead / DayZ Mod | 🟡 бета | — |
 
 ## Форматы
 
@@ -54,12 +54,12 @@ const session = new ViewerSession(createRegistry([arma2.engine]), arma2.preset.i
 ## Для других пакетов
 
 - `odolVersion(head)`, `ODOL_RV4` — версия P3D для `sniff`.
-- `@gmv/real-virtuality3/load` (`loadP3d`, `loadClass`), `@gmv/real-virtuality3/pbo` (`openPbo`), `@gmv/real-virtuality3/paa` (`decodePaa`).
+- `@gmvjs/real-virtuality3/load` (`loadP3d`, `loadClass`), `@gmvjs/real-virtuality3/pbo` (`openPbo`), `@gmvjs/real-virtuality3/paa` (`decodePaa`).
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/codecs` — LZO
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/codecs` — LZO
 
 ## Не сделано
 

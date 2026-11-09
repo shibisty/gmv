@@ -1,10 +1,10 @@
 // Карты Source BSP (VBSP): VTMB v17 (грань 104 байта, 8 стилей света), HL2/CS:S v19–20 (грань 56 байт).
 // Геометрия брашей и дисплейсментов по материалам, карта освещения (атлас RGB), статический и «энтити»-реквизит (.mdl).
-import { boundsOf } from '@gmv/core/geometry';
-import { LevelBuilder } from '@gmv/core/levelbuilder';
-import { openZip } from '@gmv/core/archives/zip';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, BlobFile, Mesh, Model, ScreenFx, VFile } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import { LevelBuilder } from '@gmvjs/core/levelbuilder';
+import { openZip } from '@gmvjs/core/archives/zip';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, BlobFile, Mesh, Model, ScreenFx, VFile } from '@gmvjs/core/types';
 import { bakePose, loadMdlByPath, pickIdle } from './mdl';
 import { matStem, vmtInfo, vmtKey } from './vmt';
 

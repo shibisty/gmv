@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Model, NodeMotion, VertexMotion } from '@gmv/core';
+import type { Model, NodeMotion, VertexMotion } from '@gmvjs/core';
 import { loadMd2, loadMdl } from '../../idtech2/src/models';
 import { loadMd3 } from '../../idtech3/src/md3';
 import { loadMd5 } from '../../idtech4/src/md5';
@@ -17,11 +17,11 @@ import { decodeVTF } from '../../source1/src/vtf';
 import { vmtBase } from '../../source1/src/vmt';
 import { matDiffuse } from '../../hpl2/src/mat';
 import { parseHeader } from '../../gamebryo/src/nif';
-import { MotionOnlyError } from '@gmv/core/types';
-import { vfile } from '@gmv/test-utils/bin';
+import { MotionOnlyError } from '@gmvjs/core/types';
+import { vfile } from '@gmvjs/test-utils/bin';
 import {
   CRY_MTL, MD5ANIM, MD5MESH, makeCastAnim, makeCastModel, makeCgf, makeDff, makeFce, makeMd2, makeMd3, makeOgf, makePsa, makePsk, makeQuakeMdl, makeTxd, makeVtf,
-} from '@gmv/test-utils/fixtures';
+} from '@gmvjs/test-utils/fixtures';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 /** Позиция вершины после скининга текущей позой. */

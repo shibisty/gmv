@@ -5,8 +5,8 @@
 //   меш: u32 граней, имя, u32 1, u32 костей, кости × матрица, [группы костей], max(костей,1) × u16 номер узла,
 //        bbox, диапазоны атрибутов (D3DXATTRIBUTERANGE), объявление вершин (D3DVERTEXELEMENT9), вершины, индексы, u32 номер.
 //   Узлы коллизий («cdt…») имеют другой формат — пропускаются поиском следующего заголовка.
-import { half } from '@gmv/core/binary';
-import type { Mesh } from '@gmv/core/types';
+import { half } from '@gmvjs/core/binary';
+import type { Mesh } from '@gmvjs/core/types';
 
 // D3DDECLTYPE: FLOAT1..4, D3DCOLOR, UBYTE4, SHORT2, SHORT4, UBYTE4N, SHORT2N, SHORT4N, USHORT2N, USHORT4N, UDEC3, DEC3N, FLOAT16_2, FLOAT16_4
 const TYPE_SIZE = [4, 8, 12, 16, 4, 4, 4, 8, 4, 4, 8, 4, 8, 4, 4, 4, 8];

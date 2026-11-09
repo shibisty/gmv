@@ -1,6 +1,6 @@
 // Модель P3D (ODOL) -> общая Model: один визуальный LOD, меши по секциям, скрытые выделения (camo…) для текстур из конфига.
-import { boundsOf, sumTris, sumVerts } from '@gmv/core/geometry';
-import type { Mesh, Model, SurfaceInfo } from '@gmv/core/types';
+import { boundsOf, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import type { Mesh, Model, SurfaceInfo } from '@gmvjs/core/types';
 import { lodKind, parseOdol, type OdolLod, type OdolModel } from './odol';
 
 export interface ArmaMeshInfo {

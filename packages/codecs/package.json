@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/codecs",
+  "name": "@gmvjs/codecs",
   "version": "0.1.0",
   "description": "gmv: распаковщики LZO и LZ4",
   "keywords": [

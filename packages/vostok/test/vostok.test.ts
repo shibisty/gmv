@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { vostokEngine } from '../src/index';
 import { parseDbIndex } from '../src/db';
 import { parseConvertedModel, parseVostokConfig, parseVostokMaterial } from '../src/model';
-import { file } from '@gmv/test-utils/bin';
-import { makeDdsDxt1 } from '@gmv/test-utils/fixtures';
-import { makeConvertedModel, makeVostokConfig, makeVostokDb } from '@gmv/test-utils/vostok';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeDdsDxt1 } from '@gmvjs/test-utils/fixtures';
+import { makeConvertedModel, makeVostokConfig, makeVostokDb } from '@gmvjs/test-utils/vostok';
 
 const quad = () => makeConvertedModel([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 0], [0x3c00, 0], [0x3c00, 0x3c00], [0, 0x3800]], [0, 1, 2, 0, 2, 3]);
 const material = (albedo: string) => makeVostokConfig({ material: { instance: { base_material: 'default' }, g_stage: { effect: { t_albedo: { value: albedo }, t_normal: { value: albedo + '_nmap' } } } } });
@@ -51,7 +51,7 @@ describe('Vostok (Survarium)', () => {
 });
 
 import { buildMotion, evalSpline, parseBSpline, parseBindPose, parseSkeleton, skeletonNodes } from '../src/anim';
-import { makeBindPose, makeBSpline } from '@gmv/test-utils/vostok';
+import { makeBindPose, makeBSpline } from '@gmvjs/test-utils/vostok';
 
 describe('Vostok: скелет и анимации', () => {
   const constant = (v: number, end = 10) => ({ knots: [0, 0, 0, 0, end], values: [v, v, v, v] });
@@ -82,7 +82,7 @@ describe('Vostok: скелет и анимации', () => {
 import { outfitEntries } from '../src/db';
 import { levelVisuals, parseVeg, vegInstances, vegLayers, wireMesh } from '../src/level';
 import { modelParts } from '../src/model';
-import { makeVeg } from '@gmv/test-utils/vostok';
+import { makeVeg } from '@gmvjs/test-utils/vostok';
 
 describe('Vostok: комплекты персонажей и уровни', () => {
   it('комплект: торс и ноги одного размера, ботинки, руки, шлем и голова с шлемом', () => {

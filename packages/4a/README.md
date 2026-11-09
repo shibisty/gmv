@@ -1,13 +1,13 @@
-# @gmv/4a — 4A Engine
+# @gmvjs/4a — 4A Engine
 
 4A Engine (Metro 2033): архивы `content.vfi` + `.vfs` (QuickLZ), уровни с объектами `level.bin` и запечённым светом, модели `.model/.mesh/.skeleton`, анимации `.motion`, текстуры `.512/.1024/.2048`, карты `_bump`.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/4a
+npm i @gmvjs/core @gmvjs/4a
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/4a
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { fourAEngine } from '@gmv/4a';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { fourAEngine } from '@gmvjs/4a';
 
 const session = new ViewerSession(createRegistry([fourAEngine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([fourAEngine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import metro2033 from '@gmv/4a/metro2033';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import metro2033 from '@gmvjs/4a/metro2033';
 
 const session = new ViewerSession(createRegistry([metro2033.engine]), metro2033.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([metro2033.engine]), metro2033.
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/4a/metro2033` | `metro2033` | Metro 2033 (2010) | 🟡 бета | — |
+| `@gmvjs/4a/metro2033` | `metro2033` | Metro 2033 (2010) | 🟡 бета | — |
 
 ## Форматы
 
@@ -49,7 +49,7 @@ const session = new ViewerSession(createRegistry([metro2033.engine]), metro2033.
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
 ## Не сделано
 

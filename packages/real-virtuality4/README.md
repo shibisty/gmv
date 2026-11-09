@@ -1,13 +1,13 @@
-# @gmv/real-virtuality4 — Real Virtuality 4 (Arma 3)
+# @gmvjs/real-virtuality4 — Real Virtuality 4 (Arma 3)
 
-Real Virtuality 4 (Bohemia Interactive; Arma 3): архивы PBO, модели P3D ODOL v68+, текстуры PAA/PAC, rapified `config.bin`; солдаты, форма и оружие из классов конфига. Разборщики — из [`@gmv/real-virtuality3`](../real-virtuality3/README.md).
+Real Virtuality 4 (Bohemia Interactive; Arma 3): архивы PBO, модели P3D ODOL v68+, текстуры PAA/PAC, rapified `config.bin`; солдаты, форма и оружие из классов конфига. Разборщики — из [`@gmvjs/real-virtuality3`](../real-virtuality3/README.md).
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/real-virtuality4 @gmv/real-virtuality3
+npm i @gmvjs/core @gmvjs/real-virtuality4 @gmvjs/real-virtuality3
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/real-virtuality4 @gmv/real-virtuality3
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { realVirtuality4Engine } from '@gmv/real-virtuality4';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { realVirtuality4Engine } from '@gmvjs/real-virtuality4';
 
 const session = new ViewerSession(createRegistry([realVirtuality4Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([realVirtuality4Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import arma3 from '@gmv/real-virtuality4/arma3';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import arma3 from '@gmvjs/real-virtuality4/arma3';
 
 const session = new ViewerSession(createRegistry([arma3.engine]), arma3.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([arma3.engine]), arma3.preset.i
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/real-virtuality4/arma3` | `arma3` | Arma 3 | 🟡 бета | — |
+| `@gmvjs/real-virtuality4/arma3` | `arma3` | Arma 3 | 🟡 бета | — |
 
 ## Форматы
 
@@ -53,14 +53,14 @@ const session = new ViewerSession(createRegistry([arma3.engine]), arma3.preset.i
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/real-virtuality3` — разборщики P3D, PBO, PAA, config.bin
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/real-virtuality3` — разборщики P3D, PBO, PAA, config.bin
 
 ## Не сделано
 
 - MLOD
 - Анимации `.rtm`
-- Enfusion (DayZ SA, Arma Reforger) — пакет `@gmv/enfusion`
+- Enfusion (DayZ SA, Arma Reforger) — пакет `@gmvjs/enfusion`
 
 ## Лицензия
 

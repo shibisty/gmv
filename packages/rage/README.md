@@ -1,13 +1,13 @@
-# @gmv/rage — RAGE (GTA V)
+# @gmvjs/rage — RAGE (GTA V)
 
 RAGE (GTA V, моды): `.ydr`, `.ydd`, `.yft`, словари `.ytd` (DXT, BC4/5, BC7), пешеходы из компонентов.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/rage
+npm i @gmvjs/core @gmvjs/rage
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/rage
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { rageEngine } from '@gmv/rage';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { rageEngine } from '@gmvjs/rage';
 
 const session = new ViewerSession(createRegistry([rageEngine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([rageEngine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import gta5 from '@gmv/rage/gta5';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import gta5 from '@gmvjs/rage/gta5';
 
 const session = new ViewerSession(createRegistry([gta5.engine]), gta5.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([gta5.engine]), gta5.preset.id)
 
 | Импорт | Пресет | Игра | Статус | Только для этой игры |
 |---|---|---|---|---|
-| `@gmv/rage/gta5` | `gta5` | GTA V (моды: ydr/ydd/yft/ytd) | 🟡 бета | — |
+| `@gmvjs/rage/gta5` | `gta5` | GTA V (моды: ydr/ydd/yft/ytd) | 🟡 бета | — |
 
 ## Форматы
 
@@ -46,7 +46,7 @@ const session = new ViewerSession(createRegistry([gta5.engine]), gta5.preset.id)
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
 ## Не сделано
 

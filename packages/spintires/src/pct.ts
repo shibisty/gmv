@@ -1,9 +1,9 @@
 // SnowRunner .pct (prebuild/textures/pct): блоки «u16 тег, u32 абсолютный конец»:
 // 0xF0 «TCIP», 0x102 размеры (w, h, глубина, грани), 0xF2 формат, 0xF9 число мипов, 0x107 таблица (смещение, размер) мипов,
 // 0xFF данные (мипы от крупного к мелкому). Форматы 0x33/0x34 — BC7 (1 байт на пиксель), 0.5 байта на пиксель — BC1.
-import { decodeBC7 } from '@gmv/core/images/bc7';
-import { decodeDXT } from '@gmv/core/images/dds';
-import type { DecodedImage } from '@gmv/core/types';
+import { decodeBC7 } from '@gmvjs/core/images/bc7';
+import { decodeDXT } from '@gmvjs/core/images/dds';
+import type { DecodedImage } from '@gmvjs/core/types';
 
 export function decodePct(buf: ArrayBuffer, maxSide = 2048): DecodedImage {
   const u8 = new Uint8Array(buf), dv = new DataView(buf), ch = new Map<number, [number, number]>();

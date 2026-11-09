@@ -6,7 +6,7 @@
 // Расстановку игра считает сама при показе (CDetailManager::cache_Decompress): сетка точек с дрожанием, выбор модели
 // по интерполированной плотности с упорядоченным дизерингом, высота — луч вниз по коллизии уровня (level.cform),
 // поворот вокруг Y и масштаб — случайные. Здесь тот же порядок; при большом числе треугольников трава прореживается.
-import type { Mesh } from '@gmv/core/types';
+import type { Mesh } from '@gmvjs/core/types';
 
 export interface DetailModel { shader: string; texture: string; flags: number; minScale: number; maxScale: number; pos: Float32Array; uv: Float32Array; indices: Uint16Array }
 

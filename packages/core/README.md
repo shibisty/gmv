@@ -1,20 +1,20 @@
-# @gmv/core — ядро Game Model Viewer
+# @gmvjs/core — ядро Game Model Viewer
 
-Ядро библиотеки чтения игровых моделей. Здесь нет ни одного игрового формата: только API плагинов, общие типы модели, реестр с автоопределением формата, сессия просмотра, архивы, текстуры и вспомогательная математика. Игры подключаются пакетами движков (`@gmv/xray-v1`, `@gmv/source1`…), рендер — пакетом `@gmv/renderer`.
+Ядро библиотеки чтения игровых моделей. Здесь нет ни одного игрового формата: только API плагинов, общие типы модели, реестр с автоопределением формата, сессия просмотра, архивы, текстуры и вспомогательная математика. Игры подключаются пакетами движков (`@gmvjs/xray-v1`, `@gmvjs/source1`…), рендер — пакетом `@gmvjs/renderer`.
 
 Работает в браузере, в Web Worker (без DOM) и в Node ≥ 20. Только ESM, `sideEffects: false`.
 
 ## Установка
 
 ```sh
-npm i @gmv/core
+npm i @gmvjs/core
 ```
 
 ## Быстрый старт
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { gamebryoEngine } from '@gmv/gamebryo';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { gamebryoEngine } from '@gmvjs/gamebryo';
 
 const session = new ViewerSession(createRegistry([gamebryoEngine]), 'skyrimse');
 session.on('status', ({ text, error }) => console[error ? 'error' : 'log'](text));
@@ -31,8 +31,8 @@ await session.openEntry(session.archiveModels('chair').items[0]);
 Только разбор файла, без сессии (Node, Worker):
 
 ```ts
-import { createRegistry } from '@gmv/core';
-import { idtech3Engine } from '@gmv/idtech3';
+import { createRegistry } from '@gmvjs/core';
+import { idtech3Engine } from '@gmvjs/idtech3';
 
 const reg = createRegistry([idtech3Engine]);
 const det = await reg.detect(file); // { format, confidence, candidates }
@@ -42,7 +42,7 @@ const model = await det!.format.load(file, { files: [file], archives: [], siblin
 ## Свой движок
 
 ```ts
-import { defineEngine, createRegistry, binary, type Model } from '@gmv/core';
+import { defineEngine, createRegistry, binary, type Model } from '@gmvjs/core';
 
 export const myEngine = defineEngine({
   id: 'my',
@@ -57,7 +57,7 @@ export const myEngine = defineEngine({
 });
 ```
 
-Пакет движка по соглашению экспортирует `<id>Engine` из корня и по подпути на каждую игру: `@gmv/<движок>/<игра>` → `{ preset, engine }`, где `engine` — тот же движок, ограниченный пресетом этой игры (`pickGames(engine, id)`).
+Пакет движка по соглашению экспортирует `<id>Engine` из корня и по подпути на каждую игру: `@gmvjs/<движок>/<игра>` → `{ preset, engine }`, где `engine` — тот же движок, ограниченный пресетом этой игры (`pickGames(engine, id)`).
 
 ## Что внутри
 
@@ -86,11 +86,11 @@ export const myEngine = defineEngine({
 - **`MotionKinds`** — виды анимаций по полю `kind` (в ядре `node` и `vertex`). Движок добавляет свой вид расширением интерфейса, и сужение по `m.kind` работает в коде приложения:
 
   ```ts
-  declare module '@gmv/core/types' { interface MotionKinds { xray: XrayMotion } }
+  declare module '@gmvjs/core/types' { interface MotionKinds { xray: XrayMotion } }
   ```
-- **`pickGames(engine, ...ids)`** — движок только с выбранными пресетами и форматами, на которые они ссылаются (архивы, кодеки и выгрузка — все). На нём построены подпути `@gmv/<движок>/<игра>`. Два среза одного движка в одном реестре объединяются.
-- **`Registry.presetAvailable(preset)`** — есть ли формат пресета в реестре. Пресет-мост с форматом другого пакета (`@gmv/source2/gltf`, `@gmv/cryengine3/dae` → `@gmv/assimp`) без него недоступен, но реестр не ломается.
-- **Подпути модулей** `@gmv/core/<модуль>` (`binary`, `geometry`, `math`, `levelbuilder`, `images/dds`, `archives/common`…) — для пакетов движков.
+- **`pickGames(engine, ...ids)`** — движок только с выбранными пресетами и форматами, на которые они ссылаются (архивы, кодеки и выгрузка — все). На нём построены подпути `@gmvjs/<движок>/<игра>`. Два среза одного движка в одном реестре объединяются.
+- **`Registry.presetAvailable(preset)`** — есть ли формат пресета в реестре. Пресет-мост с форматом другого пакета (`@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae` → `@gmvjs/assimp`) без него недоступен, но реестр не ломается.
+- **Подпути модулей** `@gmvjs/core/<модуль>` (`binary`, `geometry`, `math`, `levelbuilder`, `images/dds`, `archives/common`…) — для пакетов движков.
 
 ## Зависимости
 

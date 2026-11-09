@@ -1,7 +1,7 @@
 // PAK (Quake / Quake II): «PACK», каталог из записей по 64 байта (имя[56], смещение, размер).
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface PakEntry extends ArchiveEntry { off: number; size: number }
 

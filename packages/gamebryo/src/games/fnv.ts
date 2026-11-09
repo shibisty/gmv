@@ -1,5 +1,5 @@
-// Fallout: New Vegas — подпуть `@gmv/gamebryo/fnv`: пресет игры и движок только с ней.
-import { pickGames } from '@gmv/core/plugin';
+// Fallout: New Vegas — подпуть `@gmvjs/gamebryo/fnv`: пресет игры и движок только с ней.
+import { pickGames } from '@gmvjs/core/plugin';
 import { gamebryoEngine } from '../index';
 
 export const engine = pickGames(gamebryoEngine, 'fnv');

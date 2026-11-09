@@ -1,4 +1,4 @@
-// Сборка всех публикуемых пакетов @gmv/* в порядке зависимостей (пакету нужны .d.ts тех, от кого он зависит).
+// Сборка всех публикуемых пакетов @gmvjs/* в порядке зависимостей (пакету нужны .d.ts тех, от кого он зависит).
 import { execSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -11,7 +11,7 @@ for (const d of readdirSync(join(root, 'packages'))) {
   if (!existsSync(f)) continue;
   const j = JSON.parse(readFileSync(f, 'utf8'));
   if (j.private || !j.scripts?.build) continue;
-  pkgs.set(j.name, { dir: join(root, 'packages', d), deps: Object.keys(j.dependencies ?? {}).filter((n) => n.startsWith('@gmv/')) });
+  pkgs.set(j.name, { dir: join(root, 'packages', d), deps: Object.keys(j.dependencies ?? {}).filter((n) => n.startsWith('@gmvjs/')) });
 }
 const only = process.argv.slice(2);
 const done = new Set(), order = [];

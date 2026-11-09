@@ -1,9 +1,9 @@
 // BSA (TES4-формат): Oblivion v103, Fallout 3 / New Vegas / Skyrim LE v104, Skyrim SE v105.
-import { ascii, normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import { inflateZlib } from '@gmv/core/codecs/zlib';
-import { lz4Frame } from '@gmv/codecs';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { ascii, normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import { inflateZlib } from '@gmvjs/core/codecs/zlib';
+import { lz4Frame } from '@gmvjs/codecs';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface BsaEntry extends ArchiveEntry { off: number; size: number; compressed: boolean }
 

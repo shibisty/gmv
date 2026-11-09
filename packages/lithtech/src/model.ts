@@ -15,8 +15,8 @@
 //   номер материала, длина палитры костей, её начало в палитрах, объявление].
 // Назначения элементов: 0 позиция, 1 нормаль, 2 касательная, 3 бинормаль, 4 UV, 5 цвет, 6 веса (D3DCOLOR), 7 индексы костей.
 // Система координат левая (Y вверх, Z вперёд), единица — сантиметр.
-import { boundsOf } from '@gmv/core/geometry';
-import type { Mesh, Model } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import type { Mesh, Model } from '@gmvjs/core/types';
 
 const TYPE_SIZE: Record<number, number> = { 1: 8, 2: 12, 3: 16, 4: 4, 8: 4 };
 

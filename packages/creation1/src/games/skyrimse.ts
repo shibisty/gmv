@@ -1,5 +1,5 @@
-// The Elder Scrolls V: Skyrim Special Edition — подпуть `@gmv/creation1/skyrimse`: пресет игры и движок только с ней.
-import { pickGames } from '@gmv/core/plugin';
+// The Elder Scrolls V: Skyrim Special Edition — подпуть `@gmvjs/creation1/skyrimse`: пресет игры и движок только с ней.
+import { pickGames } from '@gmvjs/core/plugin';
 import { creation1Engine } from '../index';
 
 export const engine = pickGames(creation1Engine, 'skyrimse');

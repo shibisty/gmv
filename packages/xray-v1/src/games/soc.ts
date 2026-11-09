@@ -1,5 +1,5 @@
-// S.T.A.L.K.E.R.: Тень Чернобыля — подпуть `@gmv/xray-v1/soc`: пресет игры и движок только с ней.
-import { pickGames } from '@gmv/core/plugin';
+// S.T.A.L.K.E.R.: Тень Чернобыля — подпуть `@gmvjs/xray-v1/soc`: пресет игры и движок только с ней.
+import { pickGames } from '@gmvjs/core/plugin';
 import { xrayV1Engine } from '../index';
 
 export const engine = pickGames(xrayV1Engine, 'stalker-soc');

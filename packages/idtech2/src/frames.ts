@@ -1,6 +1,6 @@
-// Покадровые модели (вершинная анимация): общие для Quake MDL, Quake II MD2 (@gmv/idtech2) и Quake III MD3 (@gmv/idtech3).
-import { boundsOf, computeNormals, makeIndices } from '@gmv/core/geometry';
-import type { Mesh, Model, Motion, VertexMotion } from '@gmv/core/types';
+// Покадровые модели (вершинная анимация): общие для Quake MDL, Quake II MD2 (@gmvjs/idtech2) и Quake III MD3 (@gmvjs/idtech3).
+import { boundsOf, computeNormals, makeIndices } from '@gmvjs/core/geometry';
+import type { Mesh, Model, Motion, VertexMotion } from '@gmvjs/core/types';
 
 export type FrameMesh = Mesh & { frames: { pos: Float32Array[]; nor: Float32Array[] } };
 

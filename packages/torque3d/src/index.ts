@@ -1,5 +1,5 @@
 // BeamNG.drive: машина собирается из .pc (конфигурация) + .jbeam (детали и слоты) + .dae (меши flexbody) + *.materials.json.
-import { defineEngine } from '@gmv/core/plugin';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 export const torque3dEngine = defineEngine({

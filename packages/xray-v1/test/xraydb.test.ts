@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { lzhufDecompress } from '../src/lzhuf';
 import { openXrayDb, resetSocKeys } from '../src/db';
-import { createRegistry } from '@gmv/core';
+import { createRegistry } from '@gmvjs/core';
 import { xrayV1Engine } from '../src/index';
-import { lzhufCompress, makeXrayDb } from '@gmv/test-utils/xray';
-import { file } from '@gmv/test-utils/bin';
+import { lzhufCompress, makeXrayDb } from '@gmvjs/test-utils/xray';
+import { file } from '@gmvjs/test-utils/bin';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -42,8 +42,8 @@ describe('X-Ray: LZHUF и архивы .db', () => {
 });
 
 import { findSocKey, peDataWords } from '../src/soc-key';
-import { makePe, makeSocDb } from '@gmv/test-utils/xray';
-import { ViewerSession } from '@gmv/core';
+import { makePe, makeSocDb } from '@gmvjs/test-utils/xray';
+import { ViewerSession } from '@gmvjs/core';
 
 describe('X-Ray: зашифрованные архивы «Тени Чернобыля»', () => {
   const key = { tableSeed: 0x1a2b3c4d, encryptSeed: 0x5e6f7081, iterations: 2048 };

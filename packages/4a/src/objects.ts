@@ -2,7 +2,7 @@
 // level.bin = «levl», u32 размер, QuickLZ -> бинарный конфиг (см. config.ts). Поза — матрица 4×4 по строкам (вектор-строка × M).
 // Объекты, прикреплённые к другим (parent_id ≠ 0xffff: оружие в руках, руки игрока), не показываются.
 import { quicklzDecompress } from './quicklz';
-import type { InstancedScene, Mesh, PlacementRange } from '@gmv/core/types';
+import type { InstancedScene, Mesh, PlacementRange } from '@gmvjs/core/types';
 import { metroEntities, parseMetroConfig, type MetroEntity } from './config';
 import { partsToMeshes, readMetroModel, type MetroPart } from './model';
 

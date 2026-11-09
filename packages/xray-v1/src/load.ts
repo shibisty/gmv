@@ -1,6 +1,6 @@
-import { boundsOf, makeIndices } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf, makeIndices } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import type { XrayMotion } from './motion';
 import { parseOGF, parseOMF, type OgfBone } from './ogf';
 import { XraySkeleton } from './skeleton';

@@ -1,5 +1,5 @@
 // Синтетические файлы Dunia (Far Cry 2): .fat/.dat, LZO1X (повторы), контейнер HSEM (.xbg/.xbm), .xbt.
-import { crc32 } from '@gmv/core/writers/zip';
+import { crc32 } from '@gmvjs/core/writers/zip';
 import { Bin } from './bin';
 
 export const fc2Hash = (p: string) => crc32(new TextEncoder().encode(p.replace(/\//g, '\\').toLowerCase()));

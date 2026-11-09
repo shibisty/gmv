@@ -1,11 +1,11 @@
 // Текстуры Enfusion (.edds): заголовок DDS (+ DX10), затем таблица мипов от меньшего к большему: {«COPY» | «LZ4 », u32 размер},
 // затем данные в том же порядке. «LZ4 »: u32 распакованный размер, затем блоки {u24 размер, u8 признак последнего}; словарь —
 // весь предыдущий вывод (блоки по 64 КБ). Форматы: BC1–BC5, BC7, RGBA8/BGRA8/BGRX8, несжатые по маскам.
-import { lz4Block } from '@gmv/codecs';
-import { decodeBC7 } from '@gmv/core/images/bc7';
-import { decodeDDS, decodeDXT } from '@gmv/core/images/dds';
-import type { DecodedImage } from '@gmv/core/types';
-import { decodeBC45 } from '@gmv/core/images/bc45';
+import { lz4Block } from '@gmvjs/codecs';
+import { decodeBC7 } from '@gmvjs/core/images/bc7';
+import { decodeDDS, decodeDXT } from '@gmvjs/core/images/dds';
+import type { DecodedImage } from '@gmvjs/core/types';
+import { decodeBC45 } from '@gmvjs/core/images/bc45';
 
 const DDS = 0x20534444, DX10 = 0x30315844;
 

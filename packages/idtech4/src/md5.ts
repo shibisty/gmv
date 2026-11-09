@@ -1,9 +1,9 @@
 // id Tech 4: Doom 3 / Quake 4 MD5 — скелет (.md5mesh) и анимации (.md5anim).
-import { cstr, decodeText } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmv/core/geometry';
-import { mulCol, quatMat, rigidInv } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Mesh, Model, Motion, NodeChannel, NodeMotion, VertexMotion } from '@gmv/core/types';
+import { cstr, decodeText } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Mesh, Model, Motion, NodeChannel, NodeMotion, VertexMotion } from '@gmvjs/core/types';
 
 
 // ---------- Doom 3 / Quake 4: MD5 ----------

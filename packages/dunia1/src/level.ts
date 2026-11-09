@@ -11,11 +11,11 @@
 //   объекты сектора — .fcb с корнем WorldSector (Id, X, Y): слои миссий → Entity (hidPos, hidAngles в градусах;
 //     модель — значение 0xBF9B3A5C компонента CGraphicComponent или его object; hidMeshName — список видимых частей кита;
 //     у объектов-архетипов (0x346AAB33 = «OA_Buildings.Buildings.ShantyShelter01») — модель из entitylibrary.fcb по hidName).
-import { boundsOf } from '@gmv/core/geometry';
-import { LevelBuilder, markerMesh } from '@gmv/core/levelbuilder';
-import { compose } from '@gmv/core/math';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Archive, Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import { LevelBuilder, markerMesh } from '@gmvjs/core/levelbuilder';
+import { compose } from '@gmvjs/core/math';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { duniaApi, LEVEL_MARK, type DuniaArchiveApi, type DuniaWorld, type FatRef, type LevelSpec } from './fat';
 import { fcbFind, fcbHash, fcbString, fcbVec3, parseFcb, type FcbObject } from './fcb';
 import { xmlElements } from './rml';

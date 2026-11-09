@@ -4,7 +4,7 @@
 //   u32 хеш типа (CRC-32 имени класса: «Sector», «Entity», «CGraphicComponent»…), счётчик значений,
 //   значения: u32 хеш имени, размер (счётчик; 0xFE — u32 смещение назад до такого же значения), байты; затем дети.
 // Имён в файле нет — только CRC-32 (по описанию классов Gibbed.Dunia, configs/Far Cry 2/binary_classes.xml).
-import { crc32 } from '@gmv/core/writers/zip';
+import { crc32 } from '@gmvjs/core/writers/zip';
 
 export interface FcbObject { type: number; values: Map<number, Uint8Array>; children: FcbObject[] }
 

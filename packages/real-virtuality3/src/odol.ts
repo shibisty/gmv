@@ -1,7 +1,7 @@
 // ODOL — бинаризованные модели P3D (Arma: Armed Assault … Arma 3, DayZ), версии 28–75.
 // Читаются заголовок, ModelInfo (чтобы дойти до адресов LOD), затем нужные LOD целиком:
 // вершины, нормали, UV, грани, секции (текстура/материал), именованные выделения и прокси.
-import { lzo1xDecompress } from '@gmv/codecs';
+import { lzo1xDecompress } from '@gmvjs/codecs';
 import { lzssDecompress } from './lzss';
 
 export interface OdolSection { faceLo: number; faceHi: number; texture: number; material: number; materialName?: string }

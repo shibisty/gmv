@@ -1,7 +1,7 @@
 // PBO (Arma, DayZ, OFP): заголовок из записей «имя\0 + 5×u32», запись-расширение «Vers» со свойствами (prefix=…), данные подряд.
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { lzssDecompress } from './lzss';
 
 interface PboEntry extends ArchiveEntry { off: number; size: number; orig: number; packed: boolean; virtual?: string; title?: string }

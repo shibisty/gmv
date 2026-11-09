@@ -1,8 +1,8 @@
 // assimp 'assjson' -> модель gmv. Поля сцены — как в экспортёре assimp JSON (rootnode, meshes, materials, animations).
-import { computeNormals, makeIndices, skinnedBounds, sumTris, sumVerts } from '@gmv/core/geometry';
-import { identity, transpose } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Keys, Mesh, Model, NodeChannel, NodeMotion, SurfaceInfo } from '@gmv/core/types';
+import { computeNormals, makeIndices, skinnedBounds, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import { identity, transpose } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Keys, Mesh, Model, NodeChannel, NodeMotion, SurfaceInfo } from '@gmvjs/core/types';
 
 const TPS_DEFAULT = 25;
 

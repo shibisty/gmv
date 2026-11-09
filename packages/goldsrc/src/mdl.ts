@@ -1,10 +1,10 @@
 // GoldSrc (Half-Life 1, MDL «IDST» v10): скелет, анимации, внешние T.mdl / 01.mdl.
-import { cstr } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmv/core/geometry';
-import { quatMat } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { DecodedImage, Mesh, Model, Motion, NodeChannel, NodeMotion, VFile } from '@gmv/core/types';
+import { cstr } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { quatMat } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { DecodedImage, Mesh, Model, Motion, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
 
 // ================= GoldSrc =================
 const angleQuat = (a: number[]): number[] => { // Quake AngleQuaternion -> [w,x,y,z]

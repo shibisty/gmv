@@ -1,5 +1,5 @@
 // Анимации X-Ray (OGF/OMF/SDK): квантованные кватернионы и позиции по кадрам, части тела (S_SMPARAMS).
-import type { Motion, MotionBase } from '@gmv/core/types';
+import type { Motion, MotionBase } from '@gmvjs/core/types';
 
 export interface XrayTrack {
   rot: Int16Array;
@@ -17,7 +17,7 @@ export interface XrayMotion extends MotionBase {
   layers?: XrayMotion[];
 }
 
-declare module '@gmv/core/types' {
+declare module '@gmvjs/core/types' {
   interface MotionKinds { xray: XrayMotion }
 }
 

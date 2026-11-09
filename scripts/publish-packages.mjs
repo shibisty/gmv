@@ -1,4 +1,4 @@
-// Публикация пакетов @gmv/* в npm: по порядку зависимостей, только публикуемые (не private), уже опубликованные версии
+// Публикация пакетов @gmvjs/* в npm: по порядку зависимостей, только публикуемые (не private), уже опубликованные версии
 // пропускаются — после сбоя скрипт можно просто запустить снова. Аргументы передаются в `npm publish` (--dry-run, --otp=…, --tag …).
 // Перед запуском: `npm login`, затем `npm run build` (или `npm run release`, где сборка и проверки — первыми).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -15,7 +15,7 @@ for (const d of readdirSync(join(root, 'packages'))) {
   if (!existsSync(f)) continue;
   const j = JSON.parse(readFileSync(f, 'utf8'));
   if (j.private) continue;
-  pkgs.set(j.name, { dir: join(root, 'packages', d), version: j.version, deps: Object.keys(j.dependencies ?? {}).filter((n) => n.startsWith('@gmv/')) });
+  pkgs.set(j.name, { dir: join(root, 'packages', d), version: j.version, deps: Object.keys(j.dependencies ?? {}).filter((n) => n.startsWith('@gmvjs/')) });
 }
 const order = [], seen = new Set();
 const visit = (n) => { if (seen.has(n) || !pkgs.has(n)) return; seen.add(n); for (const d of pkgs.get(n).deps) visit(d); order.push(n); };

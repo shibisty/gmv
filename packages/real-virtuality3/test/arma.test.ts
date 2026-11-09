@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { realVirtuality3Engine } from '../src/index';
 import { realVirtuality4Engine } from '../../real-virtuality4/src/index';
-import { lzo1xDecompress } from '@gmv/codecs';
+import { lzo1xDecompress } from '@gmvjs/codecs';
 import { lzssDecompress } from '../src/lzss';
 import { parsePboHeader } from '../src/pbo';
 import { decodePaa } from '../src/paa';
 import { mergeRap, parseRap, rapGet } from '../src/rap';
 import { parseOdol, lodKind } from '../src/odol';
-import { file } from '@gmv/test-utils/bin';
-import { LZO_SAMPLE_B64, lzoSampleInput, lzssLiterals, makeOdol, makePaaArgb, makePaaDxt1, makePbo, rapify, type OdolIn } from '@gmv/test-utils/arma';
+import { file } from '@gmvjs/test-utils/bin';
+import { LZO_SAMPLE_B64, lzoSampleInput, lzssLiterals, makeOdol, makePaaArgb, makePaaDxt1, makePbo, rapify, type OdolIn } from '@gmvjs/test-utils/arma';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

@@ -1,5 +1,5 @@
 // Мост через assimp (WASM): glTF, FBX, OBJ, Collada и ещё ~25 форматов. Используется и как «мост» для экспортов из утилит движков.
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 export const ASSIMP_EXTENSIONS = ['gltf', 'glb', 'fbx', 'obj', 'dae', '3ds', 'stl', 'ply', 'blend', 'x', 'md5mesh', 'md2', 'md3', 'bvh', 'lwo', 'off', 'dxf', 'ms3d', 'smd', '3mf', 'ase', 'ac', 'ifc', 'xgl', 'cob', 'b3d', 'ogex'];

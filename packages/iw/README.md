@@ -1,13 +1,13 @@
-# @gmv/iw — IW Engine (Call of Duty), через экспорт Cast
+# @gmvjs/iw — IW Engine (Call of Duty), через экспорт Cast
 
 IW Engine (Call of Duty): пока мост — модели и анимации, выгруженные Greyhound / Wraith / Mako / Legion в формат Cast.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/iw
+npm i @gmvjs/core @gmvjs/iw
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/iw
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { iwEngine } from '@gmv/iw';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { iwEngine } from '@gmvjs/iw';
 
 const session = new ViewerSession(createRegistry([iwEngine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([iwEngine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import cod from '@gmv/iw/cod';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import cod from '@gmvjs/iw/cod';
 
 const session = new ViewerSession(createRegistry([cod.engine]), cod.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([cod.engine]), cod.preset.id);
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/iw/cod` | `cod` | Call of Duty (CoD4 и новее, Black Ops, MW, Warzone…) — экспорт Cast | 🔌 мост (через экспорт) | — |
+| `@gmvjs/iw/cod` | `cod` | Call of Duty (CoD4 и новее, Black Ops, MW, Warzone…) — экспорт Cast | 🔌 мост (через экспорт) | — |
 
 ## Форматы
 
@@ -44,7 +44,7 @@ const session = new ViewerSession(createRegistry([cod.engine]), cod.preset.id);
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
 ## Не сделано
 

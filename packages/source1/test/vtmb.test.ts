@@ -9,8 +9,8 @@ import { loadVtmb, pickIdle } from '../src/mdl';
 import { angleMatrix, loadSourceBsp, vmtScreenFx } from '../src/bsp';
 import { vmtInfo } from '../src/vmt';
 import { decodeVtmbAnim, vtmbAnimList, vtmbBones, vtmbCompose } from '../src/vtmbanim';
-import { B } from '@gmv/test-utils/blackbox';
-import { NodeSkeleton } from '@gmv/core/skeleton';
+import { B } from '@gmvjs/test-utils/blackbox';
+import { NodeSkeleton } from '@gmvjs/core/skeleton';
 import { vtmbSeqList } from '../src/vtmbanim';
 
 const blob = (u: Uint8Array, name: string) => Object.assign(new Blob([u.slice().buffer]), { name }) as unknown as File;

@@ -1,5 +1,5 @@
 // Скелет X-Ray: углы bind-позы из IK-данных, анимации — квантованные кватернионы (row-vector матрицы, как в движке).
-import type { Mesh, Motion, SkeletonRuntime } from '@gmv/core/types';
+import type { Mesh, Motion, SkeletonRuntime } from '@gmvjs/core/types';
 import type { XrayMotion, XrayTrack } from './motion';
 import { FPS, type OgfBone } from './ogf';
 

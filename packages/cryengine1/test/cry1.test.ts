@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { cry1Model, isCryTek, parseCal, parseCry1 } from '../src/cry1';
 
-import { cryFile, ident, mesh, mtl, node, tri } from '@gmv/test-utils/cry1';
+import { cryFile, ident, mesh, mtl, node, tri } from '@gmvjs/test-utils/cry1';
 
 describe('CryEngine 1 (Far Cry)', () => {
   it('статика: сантиметры → метры, матрица узла, материал 0x746, UV снизу вверх', () => {

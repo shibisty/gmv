@@ -3,10 +3,10 @@
 // poseToBone 3×4 @88. Описание анимации — 72 байта: имя @0, fps @4, кадров @12, данные @48 (от начала описания).
 // Данные: на каждую кость 32 байта — float, 7 смещений (от начала записи) RLE-потоков (как в GoldSrc): x, y, z позиции
 // (значение × масштаб + позиция покоя) и x, y, z, w кватерниона (значение × масштаб, абсолютный). Нет потоков — поза покоя.
-import { cstr } from '@gmv/core/binary';
-import { quatMat } from '@gmv/core/math';
-import type { SkeletonNode } from '@gmv/core/skeleton';
-import type { NodeChannel, NodeMotion } from '@gmv/core/types';
+import { cstr } from '@gmvjs/core/binary';
+import { quatMat } from '@gmvjs/core/math';
+import type { SkeletonNode } from '@gmvjs/core/skeleton';
+import type { NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 export interface VBone { name: string; parent: number; pos: number[]; q: number[]; ps: number[]; rs: number[]; poseToBone: number[]; flags: number }
 

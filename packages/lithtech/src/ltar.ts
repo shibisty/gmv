@@ -4,9 +4,9 @@
 // [u32 имя, u64 смещение, u64 размер в архиве, u64 размер, u32 сжатие] и записи папок по 16 байт
 // [u32 имя (полный путь), u32 первая вложенная, u32 следующая соседняя, u32 число файлов]. Файлы идут подряд по папкам
 // в порядке записей папок. Сжатие (не 0) — zlib (в F.E.A.R. Online не встречается: все 25 тыс. файлов без сжатия).
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface LtarEntry extends ArchiveEntry { off: number; packed: number; size: number; comp: number }
 

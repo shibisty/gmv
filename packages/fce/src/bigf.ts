@@ -1,8 +1,8 @@
 // EA BIGF: VIV (Need for Speed 3/4 car.viv) и .big. Заголовок: «BIGF», размер, число файлов (BE), смещение пула (BE);
 // записи: смещение (BE), размер (BE), имя с нулём.
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface BigEntry extends ArchiveEntry { off: number; size: number }
 

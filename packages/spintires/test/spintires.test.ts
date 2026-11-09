@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { spintiresEngine } from '../src/index';
 import { parseMeshCache } from '../src/mesh';
 import { parseXml, attrsOf, find, vec3 } from '../src/xml';
-import { file } from '@gmv/test-utils/bin';
-import { makeDdsDxt1 } from '@gmv/test-utils/fixtures';
-import { makeMeshCache } from '@gmv/test-utils/spintires';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeDdsDxt1 } from '@gmvjs/test-utils/fixtures';
+import { makeMeshCache } from '@gmvjs/test-utils/spintires';
 
 const XML = '<CombineXMesh>\n\t<Material MeshParts="body" DiffuseMap="trucks/test__d.tga" Name="m1"/>\n</CombineXMesh>';
 const ab = (u8: Uint8Array) => u8.slice().buffer;

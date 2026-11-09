@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, type ExportContext, type Model } from '@gmv/core';
+import { createRegistry, type ExportContext, type Model } from '@gmvjs/core';
 import { allEngines } from '../src/index';
-import { applyPlacement, instanceAt, pickRay, rotatePlacement, sceneLeaves, sceneTree, translatePlacement, visibleIndices } from '@gmv/core/scene';
-import { exportObj } from '@gmv/core/writers/obj';
+import { applyPlacement, instanceAt, pickRay, rotatePlacement, sceneLeaves, sceneTree, translatePlacement, visibleIndices } from '@gmvjs/core/scene';
+import { exportObj } from '@gmvjs/core/writers/obj';
 
 /** Сцена: меш «пол» (квадрат 10×10 в XZ на y=0) и меш объектов с двумя экземплярами треугольника-прототипа. */
 function scene(): Model {

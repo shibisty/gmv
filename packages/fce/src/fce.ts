@@ -1,7 +1,7 @@
 // Need for Speed III: Hot Pursuit / High Stakes: FCE3 / FCE4 (car.fce). Таблицы частей ищутся по структуре (самопроверка),
 // а не по зашитым смещениям: first/num вершин и треугольников обязаны образовать префиксные суммы.
-import { emptyBounds, makeIndices, sumTris } from '@gmv/core/geometry';
-import type { Mesh, Model } from '@gmv/core/types';
+import { emptyBounds, makeIndices, sumTris } from '@gmvjs/core/geometry';
+import type { Mesh, Model } from '@gmvjs/core/types';
 import { FCE_MAGIC } from './magic';
 const HEADER_SIZES = [0x1f04, 0x2038, 0x2128];
 

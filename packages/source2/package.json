@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/source2",
+  "name": "@gmvjs/source2",
   "version": "0.1.0",
   "description": "gmv: Source 2 (Valve), через экспорт glTF",
   "keywords": [
@@ -43,13 +43,13 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.0"
   },
   "peerDependencies": {
-    "@gmv/assimp": "^0.1.0"
+    "@gmvjs/assimp": "^0.1.0"
   },
   "devDependencies": {
-    "@gmv/test-utils": "^0.1.0"
+    "@gmvjs/test-utils": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

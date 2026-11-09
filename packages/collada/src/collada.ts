@@ -1,9 +1,9 @@
 // Быстрый разбор Collada (.dae) без DOM: только статическая геометрия, узлы с матрицами, материалы и текстуры.
 // Нужен там, где assimp слишком медленный (BeamNG: dae на 80+ МБ) или где нужна выборка узлов по имени.
 // Скин и анимации Collada по-прежнему читает мост assimp.
-import { computeNormals, makeIndices } from '@gmv/core/geometry';
-import { identity, mulCol, transpose } from '@gmv/core/math';
-import type { Mesh } from '@gmv/core/types';
+import { computeNormals, makeIndices } from '@gmvjs/core/geometry';
+import { identity, mulCol, transpose } from '@gmvjs/core/math';
+import type { Mesh } from '@gmvjs/core/types';
 
 export interface ColladaMesh extends Mesh {
   /** Имя узла сцены (name, иначе id). */

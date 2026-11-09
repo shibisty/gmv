@@ -1,7 +1,7 @@
 // RenderWare DFF (GTA III / Vice City / San Andreas, PC). Кадры -> NodeSkeleton, геометрия по материалам (BinMesh PLG), Skin PLG + HAnim.
-import { computeNormals, makeIndices, skinnedBounds, stripToTris, sumTris, sumVerts } from '@gmv/core/geometry';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Mesh, Model } from '@gmv/core/types';
+import { computeNormals, makeIndices, skinnedBounds, stripToTris, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Mesh, Model } from '@gmvjs/core/types';
 import { chunks, cstr, type RwChunk } from './chunks';
 
 const T = { STRUCT: 1, EXT: 3, MATERIAL: 7, MATLIST: 8, FRAMELIST: 0x0e, GEOMETRY: 0x0f, CLUMP: 0x10, ATOMIC: 0x14, GEOLIST: 0x1a, SKIN: 0x116, HANIM: 0x11e, BINMESH: 0x50e, FRAMENAME: 0x253f2fe };

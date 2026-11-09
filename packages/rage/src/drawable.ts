@@ -1,6 +1,6 @@
 // Drawable RAGE (GTA V, Gen8): модели LOD «High» -> геометрии (вершинный/индексный буферы) + шейдеры (текстуры).
-import { half } from '@gmv/core/binary';
-import type { Mesh } from '@gmv/core/types';
+import { half } from '@gmvjs/core/binary';
+import type { Mesh } from '@gmvjs/core/types';
 import { joaat, type Resource } from './rsc';
 
 const DIFFUSE = new Set(['diffusesampler', 'texturesampler', 'diffusesampler2', 'platebgsampler'].map(joaat));

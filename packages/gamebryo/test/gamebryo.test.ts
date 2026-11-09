@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Model, NodeMotion } from '@gmv/core';
+import type { Model, NodeMotion } from '@gmvjs/core';
 import { convertNif, hasSkin, parseSkin, parseHeader } from '../src/nif';
 import { bspline, parseSequences } from '../src/kf';
-import { skeletonNif, skinnedNif, turnKf } from '@gmv/test-utils/nif';
+import { skeletonNif, skinnedNif, turnKf } from '@gmvjs/test-utils/nif';
 
 /** Вершины меша в текущей позе скелета. */
 function posed(m: Model, mi = 0): number[][] {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeL2, l2Version, UPackage } from '../src/ue2pkg';
 import { openUe2Package, unpackRgba } from '../src/ue2archive';
 import { loadUe2StaticMesh } from '../src/ue2mesh';
-import { l2Encrypt, makeUe2Package, props, W } from '@gmv/test-utils/ue2';
+import { l2Encrypt, makeUe2Package, props, W } from '@gmvjs/test-utils/ue2';
 
 const blob = (u: Uint8Array, name: string) => Object.assign(new Blob([u.slice().buffer]), { name });
 
@@ -76,7 +76,7 @@ describe('Unreal Engine 2 (Lineage II)', () => {
 
 describe('Unreal Engine 2: карта (.unr)', () => {
   it('TerrainInfo с кадром состояния: высоты G16 из другого пакета, слой с текстурой; StaticMeshActor с поворотом и масштабом', async () => {
-    const { vec3, rot3 } = await import('@gmv/test-utils/ue2');
+    const { vec3, rot3 } = await import('@gmvjs/test-utils/ue2');
     const { loadUe2Map, actorMatrix } = await import('../src/ue2map');
     // пакет высот: Height.1_1, G16 2×2, все высоты 32768 + 256 (одна «ступень» TerrainScale.Z)
     const hn = ['None', 'Core', 'Engine', 'Package', 'Class', 'Texture', 'Format', 'USize', 'VSize', 'Height', '1_1'];

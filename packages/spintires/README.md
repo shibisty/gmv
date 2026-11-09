@@ -1,13 +1,13 @@
-# @gmv/spintires — Spintires / MudRunner
+# @gmvjs/spintires — Spintires / MudRunner
 
 Spintires / MudRunner / SnowRunner: кэш мешей `CombineXMesh`, текстуры `.pct`, целые машины из `classes/trucks/*.xml` с колёсами и навесным.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/spintires
+npm i @gmvjs/core @gmvjs/spintires
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/spintires
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { spintiresEngine } from '@gmv/spintires';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { spintiresEngine } from '@gmvjs/spintires';
 
 const session = new ViewerSession(createRegistry([spintiresEngine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([spintiresEngine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import snowrunner from '@gmv/spintires/snowrunner';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import snowrunner from '@gmvjs/spintires/snowrunner';
 
 const session = new ViewerSession(createRegistry([snowrunner.engine]), snowrunner.preset.id);
 ```
@@ -34,8 +34,8 @@ const session = new ViewerSession(createRegistry([snowrunner.engine]), snowrunne
 
 | Импорт | Пресет | Игра | Статус | Только для этой игры |
 |---|---|---|---|---|
-| `@gmv/spintires/snowrunner` | `snowrunner` | SnowRunner / Expeditions | 🟡 бета | — |
-| `@gmv/spintires/mudrunner` | `mudrunner` | MudRunner / Spintires | 🟡 бета | — |
+| `@gmvjs/spintires/snowrunner` | `snowrunner` | SnowRunner / Expeditions | 🟡 бета | — |
+| `@gmvjs/spintires/mudrunner` | `mudrunner` | MudRunner / Spintires | 🟡 бета | — |
 
 ## Форматы
 
@@ -50,7 +50,7 @@ const session = new ViewerSession(createRegistry([snowrunner.engine]), snowrunne
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
 
 ## Не сделано
 

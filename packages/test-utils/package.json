@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/test-utils",
+  "name": "@gmvjs/test-utils",
   "version": "0.1.0",
   "description": "gmv: помощники тестов",
   "type": "module",
@@ -12,8 +12,8 @@
     }
   },
   "dependencies": {
-    "@gmv/core": "^0.1.0",
-    "@gmv/rage": "^0.1.0",
-    "@gmv/xray-v1": "^0.1.0"
+    "@gmvjs/core": "^0.1.0",
+    "@gmvjs/rage": "^0.1.0",
+    "@gmvjs/xray-v1": "^0.1.0"
   }
 }

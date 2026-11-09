@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/enfusion",
+  "name": "@gmvjs/enfusion",
   "version": "0.1.0",
   "description": "gmv: Enfusion (Arma Reforger)",
   "keywords": [
@@ -44,8 +44,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/codecs": "^0.1.0",
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/codecs": "^0.1.0",
+    "@gmvjs/core": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

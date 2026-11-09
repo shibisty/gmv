@@ -2,11 +2,11 @@
 // 0x29A — текстовый [header] (ЧН/ЗП), 0 — данные, 1 — таблица файлов (флаг 0x80000000 — сжата LZHUF).
 // Запись таблицы: u16 длина, затем размер, сжатый размер, CRC, имя (без нуля), смещение в архиве.
 // Сжатые файлы (размер ≠ сжатому) — LZO1X. Тень Чернобыля шифрует таблицу файлов — такие архивы не открываются.
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { lzhufDecompress } from './lzhuf';
-import { lzo1xDecompress } from '@gmv/codecs';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { lzo1xDecompress } from '@gmvjs/codecs';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import type { SocKey } from './soc-key';
 
 interface DbEntry extends ArchiveEntry { off: number; real: number; packed: number }

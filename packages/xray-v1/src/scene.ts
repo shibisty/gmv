@@ -1,8 +1,8 @@
 // Сцена уровня X-Ray SDK 0.7 (ЗП): текстовые .level и части rawdata/levels/<уровень>/*.part (формат ini).
 // scene_object.part: объекты [object_N] с reference_name (путь в rawdata/objects без .object), position, rotation, scale.
-import { boundsOf } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import { objectMeshes, parseObject, type XrObjectMesh } from './object';
 
 export type Ini = Map<string, Map<string, string>>;

@@ -1,6 +1,6 @@
 // RenderWare (GTA III / Vice City / San Andreas): DFF + TXD, архивы IMG v1/v2.
-import { hasMagic, u32le } from '@gmv/core/binary';
-import { defineEngine, type GamePreset } from '@gmv/core/plugin';
+import { hasMagic, u32le } from '@gmvjs/core/binary';
+import { defineEngine, type GamePreset } from '@gmvjs/core/plugin';
 // TXD разбирается синхронно, поэтому модуль подключается статически (он небольшой).
 import { parseTxd } from './txd';
 import { EN } from './i18n';

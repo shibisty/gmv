@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { parseObject, placeWheels, plateQuad } from '../src/nfsgeom';
 import { decodeBbTexture, stpTexture } from '../src/blackbox';
 import { loadNfsTrack, scanTrack } from '../src/nfstrack';
-import type { Mesh } from '@gmv/core/types';
-import { B, block, cat, chunk, nfsTpk } from '@gmv/test-utils/blackbox';
+import type { Mesh } from '@gmvjs/core/types';
+import { B, block, cat, chunk, nfsTpk } from '@gmvjs/test-utils/blackbox';
 import { composeSkin, isFlat, parseVinyl } from '../src/nfscustom';
 
 /** Объект трассы: заголовок (хеш @16, имя @0xA0), список текстур, треугольник с float-вершинами шага 36. */

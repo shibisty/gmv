@@ -1,6 +1,6 @@
 // IMG: v1 (GTA III / Vice City: .dir + .img) и v2 (San Andreas: «VER2»). Размеры и смещения — в секторах по 2048 байт.
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 const SECTOR = 2048;
 const name24 = (u8: Uint8Array, a: number) => { let s = ''; for (let i = 0; i < 24 && u8[a + i]; i++) s += String.fromCharCode(u8[a + i]!); return s.toLowerCase(); };

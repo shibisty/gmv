@@ -1,9 +1,9 @@
 // Готовый просмотрщик для страницы: холст + камера с мышью + цикл анимации. Без привязки к интерфейсу расширения.
-import type { DecodedImage, Model, Motion } from '@gmv/core/types';
+import type { DecodedImage, Model, Motion } from '@gmvjs/core/types';
 import { OrbitCamera, type CameraMode } from './camera';
 import { DARK_THEME, Renderer, type DrawOptions, type RendererTheme } from './renderer';
-import type { NormalPacking } from '@gmv/core/normals';
-import { pickRay, type RayHit } from '@gmv/core/scene';
+import type { NormalPacking } from '@gmvjs/core/normals';
+import { pickRay, type RayHit } from '@gmvjs/core/scene';
 import { invert } from './mat4';
 
 /** Инструмент мыши: camera — только камера; select — щелчок выбирает объект; rotate — щелчок выбирает, перетаскивание поворачивает выбранное. */

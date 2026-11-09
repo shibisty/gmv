@@ -1,10 +1,10 @@
 // Меши Unreal Engine 2 из пакетов (Lineage II): StaticMesh (.usx) и SkeletalMesh (.ukx) с анимациями MeshAnimation.
 // Пространство UE — левое, Z вверх, сантиметры: в просмотрщике Y отражается (x, −y, z), ×0.01 — метры. Одно отражение
 // делает исходный порядок вершин треугольников правильным (лицевые — против часовой).
-import { boundsOf, skinnedBounds } from '@gmv/core/geometry';
-import { compose, mulCol } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmv/core/types';
+import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
+import { compose, mulCol } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
 import { findMaterialByName, findMaterialMatching, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';

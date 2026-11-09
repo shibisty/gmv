@@ -1,11 +1,11 @@
 // Unreal Engine 1–5 через экспорт ActorX: PSK (скелетная модель), PSKX (статическая), PSA (анимации).
 // ANIMINFO = 168 байт: name[64], group[64], totalBones@128, rate@152, firstRawFrame@160, numRawFrames@164.
 // Так сохраняют модели UModel (UEViewer) и FModel. Нативные пакеты (.upk/.pak/.uasset) здесь не читаются.
-import { cstr } from '@gmv/core/binary';
-import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmv/core/geometry';
-import { mulCol, quatMat, rigidInv } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Mesh, Model, NodeChannel, NodeMotion } from '@gmv/core/types';
+import { cstr } from '@gmvjs/core/binary';
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Mesh, Model, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 interface Chunk { size: number; count: number; start: number }
 export function readPskChunks(buf: ArrayBuffer): Record<string, Chunk> {

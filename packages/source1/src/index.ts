@@ -1,11 +1,11 @@
-// Source 1 (Valve) и Troika Source (VTMB): MDL, карты BSP, архивы VPK, текстуры VTF, материалы VMT. GoldSrc и Source 2 — пакеты @gmv/goldsrc и @gmv/source2.
-import { baseName, hasMagic, normPath, u32le } from '@gmv/core/binary';
-import { defineEngine } from '@gmv/core/plugin';
+// Source 1 (Valve) и Troika Source (VTMB): MDL, карты BSP, архивы VPK, текстуры VTF, материалы VMT. GoldSrc и Source 2 — пакеты @gmvjs/goldsrc и @gmvjs/source2.
+import { baseName, hasMagic, normPath, u32le } from '@gmvjs/core/binary';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { decodeVTF } from './vtf';
 import { matStem, vmtInfo, vmtKey } from './vmt';
-import type { EngineMaps } from '@gmv/core/plugin';
-import type { Mesh } from '@gmv/core/types';
-import type { TextureLibrary, TextureSource } from '@gmv/core/textures';
+import type { EngineMaps } from '@gmvjs/core/plugin';
+import type { Mesh } from '@gmvjs/core/types';
+import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
 import { EN } from './i18n';
 
 /** Файл текстуры по пути без расширения: .vtf или .tth+.ttz (VTMB, склеиваются в VTF). */
@@ -69,7 +69,7 @@ export const source1Engine = defineEngine({
       sniff: (h) => {
         if (!hasMagic(h, 'IDST')) return 0;
         const v = u32le(h, 4);
-        return (v >= 44 && v <= 49) || v === 2531 ? 1 : v === 10 ? 0 : 0.5; // v10 — GoldSrc (@gmv/goldsrc)
+        return (v >= 44 && v <= 49) || v === 2531 ? 1 : v === 10 ? 0 : 0.5; // v10 — GoldSrc (@gmvjs/goldsrc)
       },
       load: async (main, ctx) => (await import('./mdl')).loadSourceMdl(main, ctx),
       resolveTexture: (mesh, _model, lib) => resolveVmt(mesh.materialPaths ?? [], lib),

@@ -1,7 +1,7 @@
 // Синтетический ресурс RAGE (RSC7) для тестов: drawable (.ydr) или словарь (.ydd) с одной геометрией,
 // шейдером «DiffuseSampler» и встроенной DXT1-текстурой; отдельный словарь текстур (.ytd).
 import { deflateRawSync } from 'node:zlib';
-import { joaat } from '@gmv/rage';
+import { joaat } from '@gmvjs/rage';
 
 const SEG = 0x2000; // размер каждого сегмента: флаги 1 << 17 (16 × 0x200)
 const FLAGS = 1 << 17;

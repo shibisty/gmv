@@ -1,5 +1,5 @@
 // Английские тексты движка source2 (русские — в самих плагинах).
-import type { EngineTexts } from '@gmv/core/plugin';
+import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {
   "title": "Source 2 (Valve), via glTF export",

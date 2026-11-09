@@ -1,4 +1,4 @@
-// Выгрузка в X-Ray SDK 0.7 — подпуть `@gmv/xray-v1/sdk`.
+// Выгрузка в X-Ray SDK 0.7 — подпуть `@gmvjs/xray-v1/sdk`.
 import { xrayV1Engine } from '../index';
 
 export { exportXraySdk, type XrayExportOptions, type XrayExportResult, type TextureForExport } from '../index';

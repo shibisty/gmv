@@ -3,12 +3,12 @@
 // визуал: 0x15 — [формат, начало и число вершин, начало и число индексов], 1 — заголовок (u16 версия, u16 шейдер, AABB, сфера);
 // level.geom_pc: 9 — вершины (32 байта: позиция, нормаль/касательная/бинормаль D3DCOLOR, UV × 1024 и лайтмап в short), 10 — индексы u16.
 // Система координат — как у X-Ray: левосторонняя, Y вверх, внешняя нормаль = (b − a) × (c − a) (сверено с нормалями вершин).
-import { boundsOf } from '@gmv/core/geometry';
-import { decodeDDS } from '@gmv/core/images/dds';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { TextureLibrary, TextureSource } from '@gmv/core/textures';
-import type { EngineMaps } from '@gmv/core/plugin';
-import type { DecodedImage, Mesh, Model, VFile } from '@gmv/core/types';
+import { boundsOf } from '@gmvjs/core/geometry';
+import { decodeDDS } from '@gmvjs/core/images/dds';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { TextureLibrary, TextureSource } from '@gmvjs/core/textures';
+import type { EngineMaps } from '@gmvjs/core/plugin';
+import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { ddsFromPieces } from './texture';
 
 const STRIDE = 32;

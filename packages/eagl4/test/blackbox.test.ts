@@ -5,7 +5,7 @@ import { eaHuff } from '../src/eahuff';
 import { jdlz } from '../src/jdlz';
 import { bbBlocks, binHash, decodeBbTexture, readTpks } from '../src/blackbox';
 import { loadNfsCar, nfsPartVisible, parseNfsGeometry } from '../src/nfsgeom';
-import { block, cat, huffBlock, huffEncode, jdlzSample, nfsGeometry, nfsObject, nfsTpk } from '@gmv/test-utils/blackbox';
+import { block, cat, huffBlock, huffEncode, jdlzSample, nfsGeometry, nfsObject, nfsTpk } from '@gmvjs/test-utils/blackbox';
 
 const text = (u: Uint8Array) => new TextDecoder().decode(u);
 

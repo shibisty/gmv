@@ -8,9 +8,9 @@
 // единичный поворот = «без изменений»); так записаны слои дыхания, жесты, бинокль — спина, шея, голова поверх основной
 // анимации. Абсолютной их применять нельзя: кость падает в начало родителя и меш растягивается.
 // Разобрано по файлам игры.
-import { identity, matToTRS, quatMat, rigidInv, mulCol } from '@gmv/core/math';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Keys, NodeChannel, NodeMotion } from '@gmv/core/types';
+import { identity, matToTRS, quatMat, rigidInv, mulCol } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Keys, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 import type { XobHead } from './xob';
 
 const tag4 = (u: Uint8Array, p: number) => String.fromCharCode(u[p]!, u[p + 1]!, u[p + 2]!, u[p + 3]!);

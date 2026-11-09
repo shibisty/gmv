@@ -179,8 +179,8 @@ describe('Enfusion: префабы, анимации, миры', () => {
   });
   it('ANM: аддитивная дорожка (флаг 0x10000) — от позы привязки, абсолютная — как есть', async () => {
     const { anmMotion } = await import('../src/anm');
-    const { NodeSkeleton } = await import('@gmv/core/skeleton');
-    const { quatMat, identity } = await import('@gmv/core/math');
+    const { NodeSkeleton } = await import('@gmvjs/core/skeleton');
+    const { quatMat, identity } = await import('@gmvjs/core/math');
     const sk = new NodeSkeleton([{ name: 'Neck1', parent: -1, local: quatMat([Math.SQRT1_2, Math.SQRT1_2, 0, 0], [0, 0.29, 0]), offset: identity() }, { name: 'Head', parent: 0, local: quatMat([1, 0, 0, 0], [0, 0.04, 0]), offset: identity() }]);
     const tr = (name: string, additive: boolean) => ({ name, flags: additive ? 0x7010000 : 0x7200000, additive, pos: [[0, [0, 0.01, 0]]] as Array<[number, number[]]>, rot: [[0, [1, 0, 0, 0]]] as Array<[number, number[]]> });
     const m = anmMotion({ frames: 1, fps: 30, tracks: [tr('Neck1', true), tr('Head', false)] }, 'x', new Map([['neck1', 0], ['head', 1]]), sk);
@@ -286,8 +286,8 @@ describe('Enfusion: префабы, анимации, миры', () => {
     expect(got[1]![2][63]).toBe(5);
   });
   it('слои: аддитивный слой складывается с основой, абсолютный в маске заменяет её; подбор слоя прицеливания', async () => {
-    const { NodeSkeleton } = await import('@gmv/core/skeleton');
-    const { quatMat, identity } = await import('@gmv/core/math');
+    const { NodeSkeleton } = await import('@gmvjs/core/skeleton');
+    const { quatMat, identity } = await import('@gmvjs/core/math');
     const { autoAimLayer } = await import('../src/xob');
     const sk = new NodeSkeleton([{ name: 'Hips', parent: -1, local: quatMat([1, 0, 0, 0], [0, 1, 0]), offset: identity() }, { name: 'Spine1', parent: 0, local: quatMat([1, 0, 0, 0], [0, 0.1, 0]), offset: identity() }]);
     const key = (v: number[]): Array<[number, number[]]> => [[0, v]];
@@ -307,8 +307,8 @@ describe('Enfusion: префабы, анимации, миры', () => {
     expect(autoAimLayer('npc/male/body/others/semi_low_idle_sk', by)).toEqual([]);
   });
   it('сетка поз: билинейное смешение 4 соседних кадров (прицел)', async () => {
-    const { NodeSkeleton } = await import('@gmv/core/skeleton');
-    const { quatMat, identity } = await import('@gmv/core/math');
+    const { NodeSkeleton } = await import('@gmvjs/core/skeleton');
+    const { quatMat, identity } = await import('@gmvjs/core/math');
     const sk = new NodeSkeleton([{ name: 'Hips', parent: -1, local: quatMat([1, 0, 0, 0], [0, 0, 0]), offset: identity() }]);
     // 3×3 кадра: позиция x = столбец, y = строка
     const pos: Array<[number, number[]]> = []; for (let f = 0; f < 9; f++) pos.push([f, [f % 3, Math.floor(f / 3), 0]]);

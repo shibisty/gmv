@@ -1,8 +1,8 @@
 // VPK Troika (Vampire: The Masquerade – Bloodlines): packNNN.vpk — данные подряд, каталог в конце файла.
 // Хвост 9 байт: u32 число файлов, u32 смещение каталога, u8 версия (0). Запись: u32 длина имени, имя, u32 смещение, u32 размер.
-import { normPath } from '@gmv/core/binary';
-import { createArchive, readRange } from '@gmv/core/archives/common';
-import type { Archive, ArchiveEntry, BlobFile } from '@gmv/core/types';
+import { normPath } from '@gmvjs/core/binary';
+import { createArchive, readRange } from '@gmvjs/core/archives/common';
+import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
 interface TroikaEntry extends ArchiveEntry { offset: number; length: number }
 

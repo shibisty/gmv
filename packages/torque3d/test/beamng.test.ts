@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { torque3dEngine } from '../src/index';
 import { evalExpr, evalNumber, parseJbeam } from '../src/jbeam';
 import { readMaterialsCs, readMaterialsJson, type MaterialTex } from '../src/vehicle';
 import { parseCollada } from '../../collada/src/collada';
-import { file } from '@gmv/test-utils/bin';
-import { makeDdsDxt1 } from '@gmv/test-utils/fixtures';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeDdsDxt1 } from '@gmvjs/test-utils/fixtures';
 
 /** Треугольник в узле; translate — смещение узла. */
 const daeNode = (name: string, mat: string, t: [number, number, number]) => `

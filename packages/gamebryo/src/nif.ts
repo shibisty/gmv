@@ -1,11 +1,11 @@
 // NIF (NetImmerse/Gamebryo) 20.2.0.7: Fallout 3 / New Vegas, Skyrim LE, Skyrim SE. Статическая геометрия + иерархия узлов + текстуры.
 // Каждый блок имеет размер в заголовке, поэтому разбор геометрии проверяется: он обязан закончиться ровно на границе блока.
-import { half } from '@gmv/core/binary';
-import { computeNormals, makeIndices, stripToTris, sumTris, sumVerts } from '@gmv/core/geometry';
-import { identity, mulCol } from '@gmv/core/math';
-import { skinnedBounds } from '@gmv/core/geometry';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Mesh, Model, Motion } from '@gmv/core/types';
+import { half } from '@gmvjs/core/binary';
+import { computeNormals, makeIndices, stripToTris, sumTris, sumVerts } from '@gmvjs/core/geometry';
+import { identity, mulCol } from '@gmvjs/core/math';
+import { skinnedBounds } from '@gmvjs/core/geometry';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Mesh, Model, Motion } from '@gmvjs/core/types';
 import { parseSequences } from './kf';
 
 class R {

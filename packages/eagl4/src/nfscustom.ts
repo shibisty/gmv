@@ -2,8 +2,8 @@
 // (библиотеки CARS/WHEELS*). Кузов покрыт «кожей» <машина>_SKIN1 — в файлах это заглушка 512×512 ровного серого; игра
 // рисует в неё цвет и винилы по общей для всех машин раскладке: левый бок слева (перед — сверху, низ — к середине),
 // правый — справа зеркально, капот — сверху посередине, багажник — снизу.
-import type { LoadContext } from '@gmv/core/plugin';
-import type { DecodedImage } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { DecodedImage } from '@gmvjs/core/types';
 import { bbBlocks, bbChunks, BB_GEOMETRY, binHash, readTpks, skipPad, unLzc, type BbTexture } from './blackbox';
 
 /** Цвета окраски (линейка близка к стандартной палитре игры). */

@@ -1,6 +1,6 @@
 // EAGL 4 (Electronic Arts, Black Box): Need for Speed World — машины (GEOMETRY.bin + TEXTURES.BIN) и город (TRACKS/*.BUN).
-import { u32le } from '@gmv/core/binary';
-import { defineEngine } from '@gmv/core/plugin';
+import { u32le } from '@gmvjs/core/binary';
+import { defineEngine } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 /** Город (L5RA.BUN) и номерные секции потоковой загрузки (STREAML5RA_5407.BUN); файлы с хешем в имени — библиотеки. */

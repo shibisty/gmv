@@ -1,13 +1,13 @@
-# @gmv/unreal4 — Unreal Engine 4, через экспорт PSK
+# @gmvjs/unreal4 — Unreal Engine 4, через экспорт PSK
 
-Unreal Engine 4 (PUBG, ARK, Borderlands 3…): пока мост — модели и анимации, выгруженные UModel / FModel в ActorX PSK/PSKX/PSA. Разбор PSK — из [`@gmv/unreal2`](../unreal2/README.md).
+Unreal Engine 4 (PUBG, ARK, Borderlands 3…): пока мост — модели и анимации, выгруженные UModel / FModel в ActorX PSK/PSKX/PSA. Разбор PSK — из [`@gmvjs/unreal2`](../unreal2/README.md).
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/unreal4 @gmv/unreal2
+npm i @gmvjs/core @gmvjs/unreal4 @gmvjs/unreal2
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/unreal4 @gmv/unreal2
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { unreal4Engine } from '@gmv/unreal4';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { unreal4Engine } from '@gmvjs/unreal4';
 
 const session = new ViewerSession(createRegistry([unreal4Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([unreal4Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import ue4 from '@gmv/unreal4/ue4';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import ue4 from '@gmvjs/unreal4/ue4';
 
 const session = new ViewerSession(createRegistry([ue4.engine]), ue4.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([ue4.engine]), ue4.preset.id);
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/unreal4/ue4` | `ue4` | Unreal Engine 4 (PUBG, ARK, Borderlands 3…) — экспорт PSK/PSA (FModel/UModel) | 🔌 мост (через экспорт) | — |
+| `@gmvjs/unreal4/ue4` | `ue4` | Unreal Engine 4 (PUBG, ARK, Borderlands 3…) — экспорт PSK/PSA (FModel/UModel) | 🔌 мост (через экспорт) | — |
 
 ## Форматы
 
@@ -44,8 +44,8 @@ const session = new ViewerSession(createRegistry([ue4.engine]), ue4.preset.id);
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/unreal2` — разбор PSK/PSA
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/unreal2` — разбор PSK/PSA
 
 ## Не сделано
 

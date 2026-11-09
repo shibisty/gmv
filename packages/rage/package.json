@@ -1,5 +1,5 @@
 {
-  "name": "@gmv/rage",
+  "name": "@gmvjs/rage",
   "version": "0.1.0",
   "description": "gmv: RAGE (GTA V)",
   "keywords": [
@@ -44,10 +44,10 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmv/core": "^0.1.0"
+    "@gmvjs/core": "^0.1.0"
   },
   "devDependencies": {
-    "@gmv/test-utils": "^0.1.0"
+    "@gmvjs/test-utils": "^0.1.0"
   },
   "publishConfig": {
     "access": "public"

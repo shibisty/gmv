@@ -8,10 +8,10 @@
 // .skeleton: 0x0d — u32 crc, u16 число костей; кость: имя, родитель, углы f32×3, позиция f32×3, u16.
 // Поворот кости = Ry(y)·Rx(x)·Rz(z) (подобрано по геометрии: суставы лежат на осях конечностей), система левосторонняя, Y вверх.
 // Вершины меша уже в позе привязки.
-import { boundsOf, skinnedBounds } from '@gmv/core/geometry';
-import type { LoadContext } from '@gmv/core/plugin';
-import { NodeSkeleton, type SkeletonNode } from '@gmv/core/skeleton';
-import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmv/core/types';
+import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { metroMotionHeader, parseMetroMotion } from './motion';
 
 interface Chunk { id: number; data: Uint8Array }

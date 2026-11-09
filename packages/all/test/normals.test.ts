@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createRegistry, ViewerSession } from '@gmv/core';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
 import { allEngines } from '../src/index';
-import { analyzeNormalMap, computeTangents, normalCandidates } from '@gmv/core/normals';
-import { file } from '@gmv/test-utils/bin';
-import { makeDdsArgb, makeMd2 } from '@gmv/test-utils/fixtures';
+import { analyzeNormalMap, computeTangents, normalCandidates } from '@gmvjs/core/normals';
+import { file } from '@gmvjs/test-utils/bin';
+import { makeDdsArgb, makeMd2 } from '@gmvjs/test-utils/fixtures';
 
 const img = (w: number, h: number, px: (i: number) => [number, number, number, number]) => {
   const rgba = new Uint8Array(w * h * 4);

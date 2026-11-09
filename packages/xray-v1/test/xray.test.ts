@@ -7,12 +7,12 @@ import { parseOGF, type OgfBone } from '../src/ogf';
 import { loadOgf } from '../src/load';
 import { cornerWeights, type XrEditMesh } from '../src/object';
 import { autoLayers } from '../src/motion';
-import type { LoadContext } from '@gmv/core/plugin';
-import type { Mesh, VFile } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Mesh, VFile } from '@gmvjs/core/types';
 import type { XrayMotion } from '../src/motion';
-import { Bin } from '@gmv/test-utils/bin';
-import { makeOgf } from '@gmv/test-utils/fixtures';
-import { lzhufCompress } from '@gmv/test-utils/xray';
+import { Bin } from '@gmvjs/test-utils/bin';
+import { makeOgf } from '@gmvjs/test-utils/fixtures';
+import { lzhufCompress } from '@gmvjs/test-utils/xray';
 
 const chunk = (b: Bin, id: number, body: Bin | Uint8Array) => { const u = body instanceof Bin ? body.toU8() : body; b.u32(id).u32(u.length).bytes(u); };
 const vfile = (buf: ArrayBuffer, name: string): VFile => ({ name, arrayBuffer: async () => buf });

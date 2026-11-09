@@ -1,13 +1,13 @@
-# @gmv/hpl1 — HPL Engine 1
+# @gmvjs/hpl1 — HPL Engine 1
 
 HPL Engine 1 (Frictional Games; Penumbra: Overture, Black Plague, Requiem): модели Collada `.dae` через мост assimp.
 
-Плагин движка для [`@gmv/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
+Плагин движка для [`@gmvjs/core`](../core/README.md): форматы, архивы и пресеты игр. Тяжёлые разборщики загружаются по требованию (`import()` внутри `load`), так что подключение пакета почти ничего не стоит, пока файл этого движка не открыт.
 
 ## Установка
 
 ```sh
-npm i @gmv/core @gmv/hpl1 @gmv/assimp
+npm i @gmvjs/core @gmvjs/hpl1 @gmvjs/assimp
 ```
 
 ## Подключение
@@ -15,8 +15,8 @@ npm i @gmv/core @gmv/hpl1 @gmv/assimp
 Весь движок (все игры):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import { hpl1Engine } from '@gmv/hpl1';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import { hpl1Engine } from '@gmvjs/hpl1';
 
 const session = new ViewerSession(createRegistry([hpl1Engine]));
 ```
@@ -24,8 +24,8 @@ const session = new ViewerSession(createRegistry([hpl1Engine]));
 Одна игра — подпуть пакета (пресет игры и движок, ограниченный этой игрой):
 
 ```ts
-import { createRegistry, ViewerSession } from '@gmv/core';
-import penumbra from '@gmv/hpl1/penumbra';
+import { createRegistry, ViewerSession } from '@gmvjs/core';
+import penumbra from '@gmvjs/hpl1/penumbra';
 
 const session = new ViewerSession(createRegistry([penumbra.engine]), penumbra.preset.id);
 ```
@@ -34,7 +34,7 @@ const session = new ViewerSession(createRegistry([penumbra.engine]), penumbra.pr
 
 | Импорт | Пресет | Игра | Статус | Особенности |
 |---|---|---|---|---|
-| `@gmv/hpl1/penumbra` | `penumbra` | Penumbra: Overture / Black Plague / Requiem (HPL1) | 🟡 бета | — |
+| `@gmvjs/hpl1/penumbra` | `penumbra` | Penumbra: Overture / Black Plague / Requiem (HPL1) | 🟡 бета | — |
 
 ## Форматы
 
@@ -44,8 +44,8 @@ const session = new ViewerSession(createRegistry([penumbra.engine]), penumbra.pr
 
 ## Зависимости
 
-- `@gmv/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
-- `@gmv/assimp` — `loadWithAssimp`
+- `@gmvjs/core` — API плагинов, типы, архивы ZIP/папка, zlib, DDS/BC, геометрия
+- `@gmvjs/assimp` — `loadWithAssimp`
 
 ## Не сделано
 

@@ -2,8 +2,8 @@
 // MatPBRBasic и родственные: BCRMap (цвет + шероховатость в альфе), NMOMap (нормаль XY, металл, AO), OpacityMap.
 // MatPBRMulti (техника, здания): до 4 слоёв (Color_N — цвет в линейном пространстве, BCR_N — тайловая текстура), маска слоёв
 // MaskMap (R/G/B — слои 2–4 поверх 1) и GlobalMCRMap в «глобальной» развёртке (UVSrcGlobalMaps) — запекаем в одну текстуру.
-import type { LoadContext } from '@gmv/core/plugin';
-import type { DecodedImage, SurfaceInfo } from '@gmv/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { DecodedImage, SurfaceInfo } from '@gmvjs/core/types';
 import { decodeEdds, eddsBytesNeeded } from './edds';
 import { enfusionPath, readPakPrefix } from './pak';
 
