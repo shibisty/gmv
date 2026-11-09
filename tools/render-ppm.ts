@@ -1,6 +1,6 @@
 // Отладка: простой программный рендер модели в PPM (без браузера). Не часть сборки.
 import { writeFileSync } from 'node:fs';
-import type { Model } from '../packages/gmv/src/index';
+import type { Model } from '../packages/core/src/index';
 export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: number; zUp?: boolean; tex?: Map<number, { width: number; height: number; rgba?: Uint8Array }>; clipY?: number; W?: number; H?: number } = {}) {
   const W = opt.W ?? 900, H = opt.H ?? 700, zb = new Float32Array(W * H).fill(-1e9), img = Buffer.alloc(W * H * 3, 40);
   // скелет: вершины в текущей позе (как в шейдере: сумма весов skin-матриц)

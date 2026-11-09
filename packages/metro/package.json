@@ -1,0 +1,31 @@
+{
+  "name": "@gmv/metro",
+  "version": "0.1.0",
+  "description": "gmv: 4A Engine (Metro)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./2033": {
+      "@gmv/source": "./src/games/2033.ts",
+      "types": "./dist/games/2033.d.ts",
+      "import": "./dist/games/2033.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  }
+}

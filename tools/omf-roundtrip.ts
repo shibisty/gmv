@@ -2,8 +2,8 @@
 //   npx vite-node tools/omf-roundtrip.ts -- <модель.ogf> <набор.omf> [ещё .omf…] [--out <папка для записанных>]
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { parseOGF, parseOMF, parseSMParams, readChunks, OGF } from '../packages/gmv/src/engines/xray/ogf';
-import { writeOMF, type OmfInput } from '../packages/gmv/src/engines/xray/write-omf';
+import { parseOGF, parseOMF, parseSMParams, readChunks, OGF } from '../packages/xray/src/ogf';
+import { writeOMF, type OmfInput } from '../packages/xray/src/write-omf';
 
 const args = process.argv.slice(2);
 const oi = args.indexOf('--out'); const OUTDIR = oi >= 0 ? args.splice(oi, 2)[1]! : '';

@@ -4,8 +4,8 @@
 // Папки открываются как «Папка игры», файлы — как архивы (PBO, ZIP, PAK, BSA…).
 import { openAsBlob, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import { createRegistry, ViewerSession, type BlobFile } from '../packages/gmv/src/index';
-import { allEngines } from '../packages/gmv/src/engines/index';
+import { createRegistry, ViewerSession, type BlobFile } from '../packages/core/src/index';
+import { allEngines } from '../packages/all/src/index';
 import { renderPPM } from './render-ppm';
 
 const args = process.argv.slice(2);

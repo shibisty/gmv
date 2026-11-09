@@ -8,9 +8,9 @@
 //   --textures — для X-Ray: брать DDS прямо по пути <папка>/<имя текстуры>.dds (без обхода всей папки).
 import { existsSync, openAsBlob, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { createRegistry, ViewerSession, writeZip, type BlobFile } from '../packages/gmv/src/index';
-import { allEngines } from '../packages/gmv/src/engines/index';
-import { exportXraySdk } from '../packages/gmv/src/engines/xray/export';
+import { createRegistry, ViewerSession, writeZip, type BlobFile } from '../packages/core/src/index';
+import { allEngines } from '../packages/all/src/index';
+import { exportXraySdk } from '../packages/xray/src/export';
 
 const args = process.argv.slice(2);
 const flag = (n: string) => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };

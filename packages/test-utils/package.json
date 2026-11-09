@@ -1,0 +1,19 @@
+{
+  "name": "@gmv/test-utils",
+  "version": "0.1.0",
+  "description": "gmv: помощники тестов",
+  "type": "module",
+  "sideEffects": false,
+  "private": true,
+  "exports": {
+    "./*": {
+      "@gmv/source": "./src/*.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0",
+    "@gmv/rage": "^0.1.0",
+    "@gmv/xray": "^0.1.0"
+  }
+}

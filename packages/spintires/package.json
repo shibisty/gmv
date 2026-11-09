@@ -1,0 +1,39 @@
+{
+  "name": "@gmv/spintires",
+  "version": "0.1.0",
+  "description": "gmv: Spintires / MudRunner",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./mudrunner": {
+      "@gmv/source": "./src/games/mudrunner.ts",
+      "types": "./dist/games/mudrunner.d.ts",
+      "import": "./dist/games/mudrunner.js"
+    },
+    "./snowrunner": {
+      "@gmv/source": "./src/games/snowrunner.ts",
+      "types": "./dist/games/snowrunner.d.ts",
+      "import": "./dist/games/snowrunner.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  }
+}

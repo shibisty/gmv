@@ -1,0 +1,42 @@
+{
+  "name": "@gmv/hpl",
+  "version": "0.1.0",
+  "description": "gmv: HPL Engine",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./amfp": {
+      "@gmv/source": "./src/games/amfp.ts",
+      "types": "./dist/games/amfp.d.ts",
+      "import": "./dist/games/amfp.js"
+    },
+    "./amnesia": {
+      "@gmv/source": "./src/games/amnesia.ts",
+      "types": "./dist/games/amnesia.d.ts",
+      "import": "./dist/games/amnesia.js"
+    },
+    "./penumbra": {
+      "@gmv/source": "./src/games/penumbra.ts",
+      "types": "./dist/games/penumbra.d.ts",
+      "import": "./dist/games/penumbra.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/assimp": "^0.1.0",
+    "@gmv/core": "^0.1.0"
+  }
+}

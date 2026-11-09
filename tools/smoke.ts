@@ -5,9 +5,9 @@
 import { openAsBlob, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, relative, resolve } from 'node:path';
-import { buildDiagnostics, createRegistry, errMsg, ViewerSession, type Archive, type ArchiveEntry, type BlobFile, type VFile } from '../packages/gmv/src/index';
-import { allEngines } from '../packages/gmv/src/engines/index';
-import { configureAssimp, type AssimpJs } from '../packages/gmv/src/engines/assimp/index';
+import { buildDiagnostics, createRegistry, errMsg, ViewerSession, type Archive, type ArchiveEntry, type BlobFile, type VFile } from '../packages/core/src/index';
+import { allEngines } from '../packages/all/src/index';
+import { configureAssimp, type AssimpJs } from '../packages/assimp/src/index';
 
 const require = createRequire(import.meta.url);
 try { configureAssimp({ factory: () => (require('assimpjs') as () => Promise<AssimpJs>)() }); } catch { /* без assimp */ }

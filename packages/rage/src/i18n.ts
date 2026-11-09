@@ -1,0 +1,11 @@
+// Английские тексты движка rage (русские — в самих плагинах).
+import type { EngineTexts } from '@gmv/core/plugin';
+
+export const EN: EngineTexts = {
+  "presets": {
+    "gta5": {
+      "title": "GTA V (mods: ydr/ydd/yft/ytd)",
+      "hint": "Mod files (Add-On, stream/). Open the folder with \"Game folder\": .ytd textures are matched by name. A character is its .yft (assembled from *_000_* components). Encrypted game RPF archives are not supported: extract files with OpenIV or CodeWalker."
+    }
+  }
+};

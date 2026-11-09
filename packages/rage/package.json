@@ -1,0 +1,34 @@
+{
+  "name": "@gmv/rage",
+  "version": "0.1.0",
+  "description": "gmv: RAGE (GTA V)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./gta5": {
+      "@gmv/source": "./src/games/gta5.ts",
+      "types": "./dist/games/gta5.d.ts",
+      "import": "./dist/games/gta5.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  }
+}

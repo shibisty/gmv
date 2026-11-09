@@ -1,0 +1,51 @@
+{
+  "name": "@gmv/all",
+  "version": "0.1.0",
+  "description": "gmv: все движки и сборка для <script>",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./iife": "./dist/gmv.iife.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs && vite build -c vite.iife.config.ts"
+  },
+  "dependencies": {
+    "@gmv/arma": "^0.1.0",
+    "@gmv/assimp": "^0.1.0",
+    "@gmv/beamng": "^0.1.0",
+    "@gmv/cast": "^0.1.0",
+    "@gmv/core": "^0.1.0",
+    "@gmv/cryengine": "^0.1.0",
+    "@gmv/dunia": "^0.1.0",
+    "@gmv/ea": "^0.1.0",
+    "@gmv/enfusion": "^0.1.0",
+    "@gmv/gamebryo": "^0.1.0",
+    "@gmv/hpl": "^0.1.0",
+    "@gmv/idtech": "^0.1.0",
+    "@gmv/lithtech": "^0.1.0",
+    "@gmv/metro": "^0.1.0",
+    "@gmv/rage": "^0.1.0",
+    "@gmv/renderer": "^0.1.0",
+    "@gmv/renderware": "^0.1.0",
+    "@gmv/spintires": "^0.1.0",
+    "@gmv/unreal": "^0.1.0",
+    "@gmv/valve": "^0.1.0",
+    "@gmv/vostok": "^0.1.0",
+    "@gmv/xray": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  }
+}

@@ -2,8 +2,8 @@
 // (позиции, нормали по сглаживанию, UV) как мультимножества.
 //   npx tsx tools/xray-roundtrip.ts <файлы .object…>
 import { readFileSync } from 'node:fs';
-import { objectMeshes, parseObject } from '../packages/gmv/src/engines/xray/object';
-import { writeObject } from '../packages/gmv/src/engines/xray/write-object';
+import { objectMeshes, parseObject } from '../packages/xray/src/object';
+import { writeObject } from '../packages/xray/src/write-object';
 
 const r4 = (x: number) => (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4);
 /** Треугольники: ключ (поверхность, позиции и UV углов с сохранением обхода) -> нормали углов. */

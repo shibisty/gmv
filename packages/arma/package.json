@@ -1,0 +1,40 @@
+{
+  "name": "@gmv/arma",
+  "version": "0.1.0",
+  "description": "gmv: Real Virtuality (Arma)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./arma2": {
+      "@gmv/source": "./src/games/arma2.ts",
+      "types": "./dist/games/arma2.d.ts",
+      "import": "./dist/games/arma2.js"
+    },
+    "./arma3": {
+      "@gmv/source": "./src/games/arma3.ts",
+      "types": "./dist/games/arma3.d.ts",
+      "import": "./dist/games/arma3.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/codecs": "^0.1.0",
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  }
+}

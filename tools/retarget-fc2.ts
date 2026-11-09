@@ -11,15 +11,16 @@
 // Отчёт (--report): по клипу - минимальная высота стоп и таза по кадрам (ноги в полу / в воздухе видно числом).
 import { openAsBlob, readdirSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import type { BlobFile, XrayMotion, XrayTrack } from '../packages/gmv/src/index';
-import { openDuniaArchive } from '../packages/gmv/src/engines/dunia/fat';
-import { parseMab, parseSkeleton, type MabAnim, type DuniaSkelBone } from '../packages/gmv/src/engines/dunia/mab';
-import { openVfi } from '../packages/gmv/src/engines/metro/vfs';
-import { parseMetroSkeletonInfo, metroBoneLocal } from '../packages/gmv/src/engines/metro/model';
-import { parseMetroMotion } from '../packages/gmv/src/engines/metro/motion';
-import { parseOGF, parseSMParams, readChunks, OGF } from '../packages/gmv/src/engines/xray/ogf';
-import { XraySkeleton } from '../packages/gmv/src/engines/xray/skeleton';
-import { writeOMF, quantRot, ESM, type OmfMotionDef } from '../packages/gmv/src/engines/xray/write-omf';
+import type { BlobFile } from '../packages/core/src/index';
+import type { XrayMotion, XrayTrack } from '../packages/xray/src/motion';
+import { openDuniaArchive } from '../packages/dunia/src/fat';
+import { parseMab, parseSkeleton, type MabAnim, type DuniaSkelBone } from '../packages/dunia/src/mab';
+import { openVfi } from '../packages/metro/src/vfs';
+import { parseMetroSkeletonInfo, metroBoneLocal } from '../packages/metro/src/model';
+import { parseMetroMotion } from '../packages/metro/src/motion';
+import { parseOGF, parseSMParams, readChunks, OGF } from '../packages/xray/src/ogf';
+import { XraySkeleton } from '../packages/xray/src/skeleton';
+import { writeOMF, quantRot, ESM, type OmfMotionDef } from '../packages/xray/src/write-omf';
 
 console.warn = () => {};
 const args = process.argv.slice(2);

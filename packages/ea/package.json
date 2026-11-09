@@ -1,0 +1,39 @@
+{
+  "name": "@gmv/ea",
+  "version": "0.1.0",
+  "description": "gmv: Electronic Arts (NFS3/HS, NFS World)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./nfs3": {
+      "@gmv/source": "./src/games/nfs3.ts",
+      "types": "./dist/games/nfs3.d.ts",
+      "import": "./dist/games/nfs3.js"
+    },
+    "./nfsw": {
+      "@gmv/source": "./src/games/nfsw.ts",
+      "types": "./dist/games/nfsw.d.ts",
+      "import": "./dist/games/nfsw.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  }
+}

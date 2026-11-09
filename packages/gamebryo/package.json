@@ -1,0 +1,50 @@
+{
+  "name": "@gmv/gamebryo",
+  "version": "0.1.0",
+  "description": "gmv: Gamebryo (Bethesda)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./fnv": {
+      "@gmv/source": "./src/games/fnv.ts",
+      "types": "./dist/games/fnv.d.ts",
+      "import": "./dist/games/fnv.js"
+    },
+    "./fo3": {
+      "@gmv/source": "./src/games/fo3.ts",
+      "types": "./dist/games/fo3.d.ts",
+      "import": "./dist/games/fo3.js"
+    },
+    "./skyrim": {
+      "@gmv/source": "./src/games/skyrim.ts",
+      "types": "./dist/games/skyrim.d.ts",
+      "import": "./dist/games/skyrim.js"
+    },
+    "./skyrimse": {
+      "@gmv/source": "./src/games/skyrimse.ts",
+      "types": "./dist/games/skyrimse.d.ts",
+      "import": "./dist/games/skyrimse.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmv/codecs": "^0.1.0",
+    "@gmv/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0"
+  }
+}

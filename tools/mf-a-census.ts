@@ -6,13 +6,13 @@
 // с лицевыми костями - список костей лица и папки движений. X-Ray: имена движений модели для сравнения «что уже есть».
 import { openAsBlob, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import type { BlobFile } from '../packages/gmv/src/index';
-import { openDuniaArchive } from '../packages/gmv/src/engines/dunia/fat';
-import { parseMab, parseSkeleton } from '../packages/gmv/src/engines/dunia/mab';
-import { openVfi } from '../packages/gmv/src/engines/metro/vfs';
-import { parseMetroSkeletonInfo } from '../packages/gmv/src/engines/metro/model';
-import { metroMotionHeader } from '../packages/gmv/src/engines/metro/motion';
-import { parseOGF, parseOMF } from '../packages/gmv/src/engines/xray/ogf';
+import type { BlobFile } from '../packages/core/src/index';
+import { openDuniaArchive } from '../packages/dunia/src/fat';
+import { parseMab, parseSkeleton } from '../packages/dunia/src/mab';
+import { openVfi } from '../packages/metro/src/vfs';
+import { parseMetroSkeletonInfo } from '../packages/metro/src/model';
+import { metroMotionHeader } from '../packages/metro/src/motion';
+import { parseOGF, parseOMF } from '../packages/xray/src/ogf';
 
 console.warn = () => {};
 const args = process.argv.slice(2);

@@ -3,9 +3,9 @@
 //   npx tsx tools/metro-subset.ts <папка Metro 2033> <путь в архиве, напр. maps/000/level> <папка вывода> [ещё пути…]
 import { openAsBlob, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createRegistry, ViewerSession } from '../packages/gmv/src/index';
-import { allEngines } from '../packages/gmv/src/engines/index';
-import { makeVfi } from '../packages/gmv/test/helpers/metro';
+import { createRegistry, ViewerSession } from '../packages/core/src/index';
+import { allEngines } from '../packages/all/src/index';
+import { makeVfi } from '../packages/test-utils/src/metro';
 
 const [dir, ...rest] = process.argv.slice(2), out = rest.pop()!, targets = rest;
 const s = new ViewerSession(createRegistry(allEngines), 'metro2033');

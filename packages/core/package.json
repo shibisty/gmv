@@ -1,0 +1,32 @@
+{
+  "name": "@gmv/core",
+  "version": "0.1.0",
+  "description": "gmv: ядро — API плагинов, типы модели, реестр, сессия, архивы, текстуры",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@gmv/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./*": {
+      "@gmv/source": "./src/*.ts",
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "devDependencies": {
+    "@gmv/test-utils": "^0.1.0",
+    "@gmv/codecs": "^0.1.0"
+  }
+}
