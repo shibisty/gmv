@@ -93,6 +93,7 @@ gmv/
     cryengine/  dunia/  arma/  enfusion/  lithtech/  ea/  spintires/  beamng/  hpl/  cast/
   scripts/             build-package.mjs (один пакет), build-packages.mjs (все, по зависимостям)
   tools/               smoke, peek, render-ppm, экспорт X-Ray, ретаргетинг и проверки на файлах игр
+  docs/ARCHITECTURE.md устройство: слои, API плагинов, сессия, рендерер, как добавить движок
   docs/SPLIT.md        как библиотека выделялась из ext-mv
   tsconfig.base.json   общие настройки TypeScript (customConditions: @gmv/source)
   vite.config.ts       Vite/vite-node: пакеты из исходников
