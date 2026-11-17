@@ -69,6 +69,7 @@ async function createdPackages() {
   return names;
 }
 const created = await createdPackages();
+console.log(`created on JSR: ${created.size}${created.size ? ' (' + [...created].map((n) => n.slice(SCOPE.length)).sort().join(', ') + ')' : ''}`);
 
 // State on JSR: 'new' (no package), 'exists' (package without this version), 'published'.
 async function state(p) {
