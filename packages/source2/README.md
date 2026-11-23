@@ -1,29 +1,37 @@
-# @gmvjs/source2 — Source 2 (Valve), via glTF export
+# @gmvjs/source2 — Source 2 (Valve)
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Source 2 (Valve; Dota 2, CS2, Half-Life: Alyx): a bridge for now; models exported to glTF/GLB (Source 2 Viewer / ValveResourceFormat) are read by the `assimp` format from [`@gmvjs/assimp`](../assimp/README.md).
+Source 2 (Valve), Counter-Strike 2 first: compiled resources read natively — models `vmdl_c`, maps `vmap_c` / `vwrld_c` (world nodes, aggregates, entity models), materials `vmat_c` and textures `vtex_c`; VPK v2 archives come from [`@gmvjs/source1`](../source1/README.md). For other Source 2 games there is still a bridge: models exported to glTF/GLB (Source 2 Viewer / ValveResourceFormat) are read by the `assimp` format from [`@gmvjs/assimp`](../assimp/README.md).
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
 ## Installation
 
 ```sh
-npm i @gmvjs/core @gmvjs/source2 @gmvjs/assimp
+npm i @gmvjs/core @gmvjs/source1 @gmvjs/source2
 ```
 
 Deno ([JSR](https://jsr.io/@gmvjs)):
 
 ```sh
-deno add jsr:@gmvjs/core jsr:@gmvjs/source2 jsr:@gmvjs/assimp
+deno add jsr:@gmvjs/core jsr:@gmvjs/source1 jsr:@gmvjs/source2
 ```
 
 ## Usage
 
-The bridge format comes from `@gmvjs/assimp`; register its engine alongside:
+Counter-Strike 2: the subpath exports the game preset and `engines` — the CS2 slice of this engine plus the VPK reader of `@gmvjs/source1` (a source1 slice without games):
 
 ```ts
 import { createRegistry, ViewerSession } from '@gmvjs/core';
+import cs2 from '@gmvjs/source2/cs2';
+
+const session = new ViewerSession(createRegistry(cs2.engines), cs2.preset.id);
+```
+
+The whole engine: register `@gmvjs/source1` too (for VPK). glTF bridge: the format comes from `@gmvjs/assimp`:
+
+```ts
 import { assimpEngine } from '@gmvjs/assimp';
 import gltf from '@gmvjs/source2/gltf';
 
@@ -34,20 +42,60 @@ const session = new ViewerSession(createRegistry([gltf.engine, assimpEngine]), g
 
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/source2/gltf` | `source2` | Source 2: Dota 2, CS2, Half-Life: Alyx — via glTF export | 🔌 bridge (via export) | the `assimp` format from `@gmvjs/assimp` |
+| `@gmvjs/source2/cs2` | `cs2` | Counter-Strike 2 | 🟡 beta | open the game folder `game/csgo` (`pak01_dir.vpk` + parts, `maps/*.vpk`) and pick `maps/<map>.vmap_c` |
+| `@gmvjs/source2/gltf` | `source2` | Source 2: Dota 2, Half-Life: Alyx — via glTF export | 🔌 bridge (via export) | the `assimp` format from `@gmvjs/assimp` |
+
+## Formats
+
+| id | What | Files | Status |
+|---|---|---|---|
+| `source2-vmdl` | Source 2 model | `.vmdl_c` | 🟡 beta |
+| `source2-vmap` | Source 2 map | `.vmap_c`, `.vwrld_c` | 🟡 beta |
+| codec `vtex_c` | Source 2 texture | `.vtex_c` | 🟡 beta |
+
+### Resources
+
+- **Container:** the compiled resource header (version 12) and its blocks; external references (`RERL`).
+- **KeyValues3:** binary KV3 versions 1–5 (two buffers in v5), LZ4 and Zstandard compression, binary blobs, typed and auxiliary-buffer arrays.
+
+### Models (`vmdl_c`)
+
+- Embedded meshes (`CTRL` + `MDAT`, buffers in `MVTX` / `MIDX`) or referenced `vmesh_c`; LOD 0 only.
+- Buffers: meshopt vertex and index codecs (v0/v1), optionally Zstandard; several vertex streams per draw call.
+- Attributes: position, CS2 packed normals (`R32_UINT`) and the older RGBA8 frame, UV (`R32G32`, `R16G16` float / snorm / unorm).
+- Materials `vmat_c`: the color texture (`g_tColor`, layer 1 of blend materials), alpha test (`F_ALPHA_TEST`, `F_TRANSLUCENT`, overlays and decals); tool materials, sky and additive effects are hidden.
+
+### Maps (`vmap_c` / `vwrld_c`)
+
+- World nodes (`vwnod_c`): scene objects with their 3×4 transforms and aggregates (draw calls of one model placed as fragments, each with its transform, the lowest LOD per setup).
+- Entities (`vents_c`): brush entities and props with models (origin, angles, scales); triggers, buy zones, lights, info entities are skipped.
+- Instances keep their placements (selecting, hiding, export by reference), merged by material.
+
+### Textures (`vtex_c`)
+
+DXT1/DXT5, BC4/BC5 (ATI1N/ATI2N), BC7, RGBA8888/BGRA8888, I8/IA88; mips are stored smallest first, LZ4-compressed mips are supported; the largest mip up to 1024 px is used.
 
 ## Dependencies
 
-- `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
-- `@gmvjs/assimp` (peer) — the `assimp` format: glTF/GLB
+- `@gmvjs/core` — plugin API, types, BC decoders, geometry, level builder
+- `@gmvjs/codecs` — LZ4
+- `@gmvjs/source1` — VPK v1/v2 archives
+- `fzstd` — Zstandard (MIT)
+- `@gmvjs/assimp` (peer) — the `assimp` format for the glTF bridge
 
 ## Not done yet
 
-- Native `vmdl_c` / `vtex_c`
+- Lighting: lightmaps (BC6H irradiance, directional), light probes
+- Sky (`env_sky` cubemap, the 3D skybox map), normal maps, tints and vertex paint
+- Skeletons, animations (`vanim`, AnimGraph), morphs, physics
+- Embedded PNG/JPEG/WebP textures, ZSTD-compressed mips, BC6H
+- Other Source 2 games natively (Dota 2, Half-Life: Alyx, Deadlock) — not checked
 
 ## License
 
 MIT
+
+Parsing follows [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT) and [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT).
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 

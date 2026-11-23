@@ -24,6 +24,7 @@ export class Bin {
   u32be(v: number) { this.ensure(4); this.dv.setUint32(this.pos, v >>> 0, false); this.pos += 4; return this; }
   u64(v: bigint) { this.ensure(8); this.dv.setBigUint64(this.pos, v, this.le); this.pos += 8; return this; }
   f32(v: number) { this.ensure(4); this.dv.setFloat32(this.pos, v, this.le); this.pos += 4; return this; }
+  f64(v: number) { this.ensure(8); this.dv.setFloat64(this.pos, v, this.le); this.pos += 8; return this; }
   f32s(...v: number[]) { for (const x of v) this.f32(x); return this; }
   bytes(b: ArrayLike<number>) { this.ensure(b.length); this.buf.set(b, this.pos); this.pos += b.length; return this; }
   /** ASCII without a zero. */
@@ -36,6 +37,7 @@ export class Bin {
   /** Move to an offset (growing the buffer). */
   seek(p: number) { if (p > this.buf.length) this.ensure(p - this.pos); this.pos = p; return this; }
   /** Write a u32 at an offset without moving the position. */
+  patchU8(at: number, v: number) { this.dv.setUint8(at, v); return this; }
   patchU32(at: number, v: number) { this.dv.setUint32(at, v >>> 0, this.le); return this; }
   patchI32(at: number, v: number) { this.dv.setInt32(at, v, this.le); return this; }
   align(n: number) { while (this.pos % n) this.u8(0); return this; }

@@ -1,11 +1,15 @@
 {
   "name": "@gmvjs/source2",
   "version": "0.1.1",
-  "description": "gmv: Source 2 (Valve), via glTF export",
+  "description": "gmv: Source 2 (Valve) — Counter-Strike 2 models and maps (vmdl_c, vmap_c, vtex_c, vmat_c), glTF bridge",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./gltf": "./src/games/gltf.ts"
+    "./gltf": "./src/games/gltf.ts",
+    "./cs2": "./src/games/cs2.ts"
+  },
+  "imports": {
+    "fzstd": "npm:fzstd@^0.1.1"
   },
   "publish": {
     "include": [

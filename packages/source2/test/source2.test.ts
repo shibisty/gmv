@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { kv3, makeEntities, makeNode, makeVmat, makeVmdl, makeVtex, makeWorld, meshoptIndices, meshoptVertices, resource } from '@gmvjs/test-utils/source2';
+import { readKV3 } from '../src/kv3';
+import { decodeIndexBuffer, decodeVertexBuffer } from '../src/meshopt';
+import { readResource } from '../src/resource';
+import { decodeVtex } from '../src/texture';
+import { loadVmap, loadVmdl } from '../src/map';
+import { source2Engine } from '../src/index';
+import type { LoadContext } from '@gmvjs/core/plugin';
+
+const file = (name: string, u8: Uint8Array, path = name) => ({ name, path, size: u8.length, arrayBuffer: async () => u8.slice().buffer }) as never;
+const ctxOf = (files: Record<string, Uint8Array>): LoadContext => ({
+  files: [], archives: [], sibling: async () => null,
+  readPath: async (p) => files[p.toLowerCase()] ?? null,
+});
+const quad = (z: number) => [
+  { pos: [0, 0, z], uv: [0, 0] }, { pos: [64, 0, z], uv: [1, 0] }, { pos: [64, 64, z], uv: [1, 1] }, { pos: [0, 64, z], uv: [0, 1] },
+] as Array<{ pos: [number, number, number]; uv: [number, number] }>;
+
+describe('Source 2: KV3, meshopt, resources', () => {
+  it('reads binary KV3 v5: objects, arrays, typed arrays, strings, numbers', () => {
+    const v = readKV3(kv3({ a: 1, b: 'x', c: [true, false, null], d: new Float32Array([1.5, -2]), e: { f: 0.25, g: -7 } })) as Record<string, unknown>;
+    expect(v.a).toBe(1);
+    expect(v.b).toBe('x');
+    expect(v.c).toEqual([true, false, null]);
+    expect(Array.from(v.d as Float32Array)).toEqual([1.5, -2]);
+    expect(v.e).toEqual({ f: 0.25, g: -7 });
+  });
+
+  it('decodes meshopt vertex and index buffers', () => {
+    const data = new Uint8Array(40 * 8).map((_, i) => (i * 37 + (i >> 3)) & 255);
+    expect(Array.from(decodeVertexBuffer(40, 8, meshoptVertices(data, 40, 8)))).toEqual(Array.from(data));
+    const idx = [0, 1, 2, 2, 3, 0, 5, 4, 300, 1000, 7, 6];
+    expect(Array.from(decodeIndexBuffer(idx.length, 4, meshoptIndices(idx)))).toEqual(idx);
+  });
+
+  it('reads the block table and external references', () => {
+    const r = readResource(resource([['DATA', kv3({ x: 3 })]], ['materials/a.vmat', 'materials/b.vtex']));
+    expect(r.blocks.map((b) => b.type)).toEqual(['RERL', 'DATA']);
+    expect(r.refs).toEqual(['materials/a.vmat', 'materials/b.vtex']);
+    expect(r.kv()).toEqual({ x: 3 });
+  });
+
+  it('decodes an RGBA vtex', () => {
+    const t = decodeVtex(makeVtex(4, 2, [10, 20, 30, 255]));
+    expect([t.width, t.height]).toEqual([4, 2]);
+    expect(Array.from(t.rgba!.slice(4, 8))).toEqual([10, 20, 30, 255]);
+  });
+});
+
+describe('Source 2: models and maps', () => {
+  const box = makeVmdl('models/box.vmdl', [...quad(0), ...quad(32)], [
+    { material: 'materials/wall.vmat', indices: [0, 1, 2, 0, 2, 3] },
+    { material: 'materials/tools/toolsclip.vmat', indices: [4, 5, 6, 4, 6, 7] },
+  ]);
+  const files: Record<string, Uint8Array> = {
+    'models/box.vmdl_c': box,
+    'materials/wall.vmat_c': makeVmat('materials/wall.vmat', 'materials/wall_color.vtex', 'csgo_complex.vfx', { F_ALPHA_TEST: 1 }),
+    'materials/wall_color.vtex_c': makeVtex(2, 2, [200, 100, 50, 255]),
+    'maps/test/world.vwrld_c': makeWorld('maps/test/worldnodes/n0', 'maps/test/entities/default_ents.vents'),
+    'maps/test/worldnodes/n0.vwnod_c': makeNode(
+      [{ model: 'models/box.vmdl', transform: [1, 0, 0, 100, 0, 1, 0, 0, 0, 0, 1, 0] }],
+      [{ model: 'models/box.vmdl', fragments: [{ draw: 0, transform: [1, 0, 0, 0, 0, 1, 0, 500, 0, 0, 1, 0] }, { draw: 1 }] }],
+    ),
+    'maps/test/entities/default_ents.vents_c': makeEntities([
+      { classname: 'prop_dynamic', model: 'models/box.vmdl', origin: new Float32Array([0, 0, 1000]), angles: new Float32Array([0, 90, 0]) },
+      { classname: 'trigger_multiple', model: 'models/box.vmdl', origin: new Float32Array([0, 0, 0]) },
+    ]),
+  };
+
+  it('loads a model: draw calls, meshopt buffers, material color texture, tools hidden', async () => {
+    const m = await loadVmdl(file('box.vmdl_c', box), ctxOf(files));
+    expect(m.meshes).toHaveLength(2);
+    const [wall, clip] = m.meshes;
+    expect(wall!.vertexCount).toBe(4);
+    expect(Array.from(wall!.pos.slice(3, 6))).toEqual([64, 0, 0]);
+    expect(Array.from(wall!.uv.slice(4, 6))).toEqual([1, 1]);
+    expect(wall!.alphaTest).toBe(true);
+    expect(wall!.materialPaths![0]).toBe('materials/wall_color.vtex_c');
+    expect(clip!.defaultHidden).toBe(true);
+    expect(Array.from(clip!.pos.slice(0, 3))).toEqual([0, 0, 32]);
+  });
+
+  it('loads a map: scene objects, aggregate fragments with transforms, entities with models', async () => {
+    const world = files['maps/test/world.vwrld_c']!;
+    const m = await loadVmap(file('world.vwrld_c', world, 'maps/test/world.vwrld_c'), ctxOf(files));
+    expect(m.meshes).toHaveLength(1); // tools geometry is dropped, all wall instances share one mesh
+    expect(m.instances!.placements.map((p) => p.group)).toEqual(['world', 'world', 'prop_dynamic']);
+    const xs = new Set<number>(), ys = new Set<number>(), zs = new Set<number>();
+    const pos = m.meshes[0]!.pos;
+    for (let i = 0; i < pos.length; i += 3) { xs.add(Math.round(pos[i]!)); ys.add(Math.round(pos[i + 1]!)); zs.add(Math.round(pos[i + 2]!)); }
+    expect(xs.has(164)).toBe(true); // scene object moved by +100 in X
+    expect(ys.has(564)).toBe(true); // fragment moved by +500 in Y
+    expect(zs.has(1000)).toBe(true); // entity origin
+    expect(xs.has(-64)).toBe(true); // yaw 90°: X → Y, Y → -X
+  });
+
+  it('resolves the color texture through the material and decodes it with the vtex_c codec', async () => {
+    const fmt = source2Engine.formats!.find((f) => f.id === 'source2-vmdl')!;
+    const entry = (p: string) => (files[p] ? [{ fileOf: () => ({ name: p.split('/').pop()!, path: p, arrayBuffer: async () => files[p]!.slice().buffer }), read: async () => files[p]! }, p] : null);
+    const lib = { findEntry: (p: string) => entry(p) } as never;
+    const src = await fmt.resolveTexture!({ materialPaths: ['materials/wall.vmat_c'] } as never, {} as never, lib);
+    expect(src!.name).toBe('wall_color.vtex_c');
+    const codec = source2Engine.codecs!.find((c) => c.id === 'vtex_c')!;
+    const img = await codec.decode(await src!.arrayBuffer(), src!.name);
+    expect(Array.from(img.rgba!.slice(0, 4))).toEqual([200, 100, 50, 255]);
+  });
+});

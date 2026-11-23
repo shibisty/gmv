@@ -87,6 +87,8 @@ export const source1Engine: EnginePlugin = defineEngine({
     {
       id: 'vpk', title: 'Valve VPK v1/v2', engine: 'source1', extensions: ['vpk'],
       sniff: (h, name) => (u32le(h, 0) === 0x55aa1234 ? 1 : /^pack\d{3}\.vpk$/i.test(name) ? 0 : 0.5),
+      // "Game folder": *_dir.vpk and single VPKs (CS2 maps/<map>.vpk) have the signature, the numbered parts do not
+      openFromFolder: (h) => u32le(h, 0) === 0x55aa1234,
       async open(file, siblings) {
         const { openVpk, vpkPart } = await import('./vpk');
         const me = vpkPart(file.name);

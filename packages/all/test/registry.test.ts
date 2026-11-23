@@ -130,6 +130,18 @@ describe('срезы движков по играм (pickGames) — подпут
     expect(pickGames(pickGames(xrayV1Engine, 'stalker-cop'), 'stalker-cs').games!.map((g) => g.id)).toEqual(['stalker-cs']);
   });
 
+  it('срез после полного движка ничего не меняет; CS2: срез source2 + VPK из source1', async () => {
+    const { source1Engine, source2Engine } = await import('../src/index');
+    const cs2 = await import('@gmvjs/source2/cs2');
+    const r = createRegistry([source1Engine, source2Engine, ...cs2.engines]);
+    expect(r.game('vtmb')).toBeTruthy();
+    expect(r.game('source2')).toBeTruthy();
+    const alone = createRegistry(cs2.engines);
+    expect(alone.games.map((g) => g.id)).toEqual(['cs2']);
+    expect(alone.archives.map((a) => a.id)).toContain('vpk');
+    expect(alone.presetAvailable(alone.game('cs2')!)).toBe(true);
+  });
+
   it('пресет-мост с форматом другого движка без него недоступен, но реестр не ломается', async () => {
     const { source1Engine, source2Engine, assimpEngine } = await import('../src/index');
     const r = createRegistry([source1Engine, source2Engine]);

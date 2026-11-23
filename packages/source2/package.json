@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/source2",
   "version": "0.1.1",
-  "description": "gmv: Source 2 (Valve), via glTF export",
+  "description": "gmv: Source 2 (Valve) — Counter-Strike 2 models and maps (vmdl_c, vmap_c, vtex_c, vmat_c), glTF bridge",
   "keywords": [
     "gmv",
     "source2",
@@ -30,6 +30,11 @@
       "gmv-source": "./src/games/gltf.ts",
       "types": "./dist/games/gltf.d.ts",
       "import": "./dist/games/gltf.js"
+    },
+    "./cs2": {
+      "gmv-source": "./src/games/cs2.ts",
+      "types": "./dist/games/cs2.d.ts",
+      "import": "./dist/games/cs2.js"
     }
   },
   "main": "./dist/index.js",
@@ -43,7 +48,10 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.1"
+    "@gmvjs/core": "^0.1.1",
+    "fzstd": "^0.1.1",
+    "@gmvjs/codecs": "^0.1.1",
+    "@gmvjs/source1": "^0.1.1"
   },
   "peerDependencies": {
     "@gmvjs/assimp": "^0.1.1"

@@ -33,6 +33,8 @@ export class Registry implements ImageDecoder {
     if (old >= 0) {
       // a second slice of the same engine (another game's subpath): games are merged
       const prev = this.engines[old]!, base = engine.base ?? engine;
+      // the whole engine is already attached: a slice of it adds nothing
+      if (!prev.base && engine.base === prev) return this;
       if (prev.base && engine.base && prev.base === engine.base) engine = pickGames(base, ...new Set([...(prev.games ?? []), ...(engine.games ?? [])].map((g) => g.id)));
       this.remove(engine.id);
     }

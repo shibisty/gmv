@@ -17,7 +17,7 @@ A package is named after the engine, not the publisher or series: `@gmvjs/4a` (M
 - the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/goldsrc`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
 - the engine has no name: the package is named after the format, `@gmvjs/fce` (NFS III / High Stakes).
 
-Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing).
+Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK).
 
 ```sh
 npm i @gmvjs/core @gmvjs/renderer @gmvjs/xray-v1             # npm
@@ -62,7 +62,7 @@ viewer.start();
 | [`@gmvjs/rage`](packages/rage/README.md) | `gta5` | core |
 | [`@gmvjs/goldsrc`](packages/goldsrc/README.md) | `cs16` — Counter-Strike 1.6; `hl1` — Half-Life 1 (BSP v30 maps with WAD textures, MDL) | core |
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
-| [`@gmvjs/source2`](packages/source2/README.md) | `gltf` — Dota 2, CS2, HL: Alyx via glTF export | core, assimp |
+| [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
 | [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake`, `quake2` | core |
 | [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` | core, idtech2 |
 | [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3`, `quake4` | core |
@@ -93,7 +93,8 @@ graph LR
   collada["@gmvjs/collada"] --> core
   assimp["@gmvjs/assimp"] --> core
   renderer["@gmvjs/renderer"] --> core
-  xray["xray-v1"] & gamebryo & rv3["real-virtuality3"] & dunia1 & enfusion --> codecs
+  xray["xray-v1"] & gamebryo & rv3["real-virtuality3"] & dunia1 & enfusion & source2 --> codecs
+  source2 --> source1
   creation1 --> gamebryo
   idtech3 --> idtech2
   cryengine3 --> cryengine1

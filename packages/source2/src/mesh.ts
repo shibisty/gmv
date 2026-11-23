@@ -1,0 +1,181 @@
+// Source 2 render meshes: vertex/index buffers (MVTX/MIDX blocks, meshopt and ZSTD, or inline m_pData), draw calls → Mesh.
+import { decompress as zstd } from 'fzstd';
+import type { Mesh } from '@gmvjs/core/types';
+import { decodeIndexBuffer, decodeVertexBuffer } from './meshopt';
+import { kvArr, kvNum, kvNums, kvObj, kvStr, readResource, type Resource } from './resource';
+import type { KV } from './kv3';
+
+interface Field { name: string; index: number; format: number; offset: number }
+interface Buffer { count: number; stride: number; fields: Field[]; data: Uint8Array }
+
+const DXGI = { RGBA32F: 2, RGB32F: 6, RGBA16F: 10, RG32F: 16, RGBA8: 28, RG16F: 34, RG16UN: 35, RG16SN: 37, R32U: 42, R32F: 41 } as const;
+
+function half(h: number): number {
+  const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+  return e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15);
+}
+
+function blobOrString(v: KV | undefined): string {
+  if (typeof v === 'string') return v;
+  if (v instanceof Uint8Array) { let e = v.indexOf(0); if (e < 0) e = v.length; return new TextDecoder().decode(v.subarray(0, e)); }
+  return '';
+}
+
+function readBuffer(res: Resource, d: Record<string, KV>, vertex: boolean): Buffer {
+  const count = kvNum(d.m_nElementCount), stride = kvNum(d.m_nElementSizeInBytes);
+  const fields: Field[] = kvArr(d.m_inputLayoutFields).map((f) => { const o = kvObj(f)!; return { name: blobOrString(o.m_pSemanticName).toUpperCase(), index: kvNum(o.m_nSemanticIndex), format: kvNum(o.m_Format), offset: kvNum(o.m_nOffset) }; });
+  let raw: Uint8Array;
+  const inline = d.m_pData;
+  let meshopt = kvNum(d.m_bMeshoptCompressed) === 1, zs = kvNum(d.m_bCompressedZSTD) === 1;
+  if (inline instanceof Uint8Array) { raw = inline; meshopt = raw.length !== count * stride; zs = false; }
+  else {
+    const b = res.blocks[kvNum(d.m_nBlockIndex, -1)];
+    if (!b) throw new Error('Source 2: нет блока буфера');
+    raw = res.u8.subarray(b.offset, b.offset + b.size);
+  }
+  if (kvNum(d.m_bCompressedZ3) === 1) throw new Error('Source 2: сжатие Z3 не поддерживается');
+  if (zs && raw.length) raw = zstd(raw);
+  let data: Uint8Array;
+  if (!meshopt) data = raw;
+  else if (vertex) data = decodeVertexBuffer(count, stride, raw);
+  else {
+    if (kvNum(d.m_bMeshoptIndexSequence) === 1) throw new Error('Source 2: индексная последовательность meshopt не поддерживается');
+    const ib = decodeIndexBuffer(count, stride === 4 ? 4 : 2, raw);
+    data = new Uint8Array(ib.buffer, ib.byteOffset, ib.byteLength);
+  }
+  return { count, stride, fields, data };
+}
+
+/** Normals from the CS2 packed tangent frame (R32_UINT). */
+function unpackFrame2(p: number, out: Float32Array, o: number) {
+  let x = (((p >>> 12) & 0x3ff) / 1023) * 2 - 1, y = (((p >>> 22) & 0x3ff) / 1023) * 2 - 1;
+  const z = 1 - Math.abs(x) - Math.abs(y), nz = Math.min(Math.max(-z, 0), 1);
+  x += x >= 0 ? -nz : nz; y += y >= 0 ? -nz : nz;
+  const l = Math.hypot(x, y, z) || 1;
+  out[o] = x / l; out[o + 1] = y / l; out[o + 2] = z / l;
+}
+/** Normals from the older RGBA8 compressed frame. */
+function unpackFrame1(bx: number, by: number, out: Float32Array, o: number) {
+  let x = bx - 128, y = by - 128;
+  const zsb = x < 0 ? 1 : 0, tsb = y < 0 ? 1 : 0, zs = 1 - 2 * zsb, ts = 1 - 2 * tsb;
+  x = x * zs - zsb - 64; y = y * ts - tsb - 64;
+  const xsb = x < 0 ? 1 : 0, ysb = y < 0 ? 1 : 0, xs = 1 - 2 * xsb, ys = 1 - 2 * ysb;
+  x = (x * xs - xsb) / 63; y = (y * ys - ysb) / 63;
+  const z = 1 - x - y, l = 1 / Math.sqrt(x * x + y * y + z * z);
+  out[o] = x * l * xs; out[o + 1] = y * l * ys; out[o + 2] = z * l * zs;
+}
+
+interface Attribs { pos: Float32Array; nor: Float32Array; uv: Float32Array; color: Uint8Array | null }
+/** Vertex attributes of n vertices; each stream is a buffer with the index of its first vertex (a draw call may bind several). */
+function attributes(streams: Array<{ b: Buffer; first: number }>, n: number): Attribs {
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  let color: Uint8Array | null = null;
+  const find = (name: string, idx = 0) => { for (const s of streams) { const f = s.b.fields.find((x) => x.name === name && x.index === idx); if (f) return { ...s, f, dv: new DataView(s.b.data.buffer, s.b.data.byteOffset, s.b.data.byteLength) }; } return null; };
+  const P = find('POSITION'), N = find('NORMAL'), T = find('TEXCOORD'), C = find('COLOR') ?? find('VERTEXPAINTTINTCOLOR');
+  for (let i = 0; i < n; i++) {
+    if (P) { const o = (P.first + i) * P.b.stride + P.f.offset; for (let k = 0; k < 3; k++) pos[i * 3 + k] = P.dv.getFloat32(o + k * 4, true); }
+    if (N) {
+      const o = (N.first + i) * N.b.stride + N.f.offset;
+      if (N.f.format === DXGI.R32U) unpackFrame2(N.dv.getUint32(o, true), nor, i * 3);
+      else if (N.f.format === DXGI.RGBA8) unpackFrame1(N.b.data[o]!, N.b.data[o + 1]!, nor, i * 3);
+      else if (N.f.format === DXGI.RGB32F || N.f.format === DXGI.RGBA32F) for (let k = 0; k < 3; k++) nor[i * 3 + k] = N.dv.getFloat32(o + k * 4, true);
+      else nor[i * 3 + 2] = 1;
+    } else nor[i * 3 + 2] = 1;
+    if (T) {
+      const o = (T.first + i) * T.b.stride + T.f.offset, dv = T.dv, fm = T.f.format;
+      if (fm === DXGI.RG32F) { uv[i * 2] = dv.getFloat32(o, true); uv[i * 2 + 1] = dv.getFloat32(o + 4, true); }
+      else if (fm === DXGI.RG16F) { uv[i * 2] = half(dv.getUint16(o, true)); uv[i * 2 + 1] = half(dv.getUint16(o + 2, true)); }
+      else if (fm === DXGI.RG16SN) { uv[i * 2] = dv.getInt16(o, true) / 32767; uv[i * 2 + 1] = dv.getInt16(o + 2, true) / 32767; }
+      else if (fm === DXGI.RG16UN) { uv[i * 2] = dv.getUint16(o, true) / 65535; uv[i * 2 + 1] = dv.getUint16(o + 2, true) / 65535; }
+    }
+    if (C && C.f.format === DXGI.RGBA8) { const o = (C.first + i) * C.b.stride + C.f.offset; color ??= new Uint8Array(n * 4); color.set(C.b.data.subarray(o, o + 4), i * 4); }
+  }
+  return { pos, nor, uv, color };
+}
+
+export interface DrawMesh extends Mesh { tint?: number[] }
+
+/**
+ * A render mesh (MDAT/DATA of a vmesh, CRenderMesh) plus its buffer description (CTRL entry or VBIB) → draw calls as meshes.
+ * The array is indexed by draw call (aggregates refer to draw calls by number); skipped calls are holes.
+ */
+export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: Record<string, KV>, label: string): Array<DrawMesh | undefined> {
+  const vbs = kvArr(vbib.m_vertexBuffers).map((v) => readBuffer(res, kvObj(v)!, true));
+  const ibs = kvArr(vbib.m_indexBuffers).map((v) => readBuffer(res, kvObj(v)!, false));
+  const out: Array<DrawMesh | undefined> = [];
+  let k = 0;
+  for (const so of kvArr(data.m_sceneObjects)) {
+    for (const dcv of kvArr(kvObj(so)?.m_drawCalls)) {
+      const dc = kvObj(dcv)!;
+      const dk = k++;
+      out.length = k;
+      const prim = dc.m_nPrimitiveType;
+      if (prim !== 'RENDER_PRIM_TRIANGLES' && prim !== 5) continue;
+      const vbRefs = kvArr(dc.m_vertexBuffers).map((r) => kvObj(r)).filter((r) => !!r);
+      const ibRef = kvObj(dc.m_indexBuffer);
+      const ib = ibs[kvNum(ibRef?.m_hBuffer)];
+      const binds = vbRefs.map((r) => ({ b: vbs[kvNum(r.m_hBuffer)]!, off: kvNum(r.m_nBindOffsetBytes) })).filter((x) => x.b);
+      if (!binds.length || !ib) continue;
+      const baseV = kvNum(dc.m_nBaseVertex), nV = kvNum(dc.m_nVertexCount), start = kvNum(dc.m_nStartIndex), nI = kvNum(dc.m_nIndexCount);
+      const ibOff = kvNum(ibRef?.m_nBindOffsetBytes) / (ib.stride || 2);
+      const idv = new DataView(ib.data.buffer, ib.data.byteOffset, ib.data.byteLength);
+      // indices relative to the base vertex; find the actual vertex range used
+      const raw = new Uint32Array(nI);
+      let lo = Infinity, hi = -1;
+      for (let i = 0; i < nI; i++) {
+        const at = (ibOff + start + i) * ib.stride;
+        const v = ib.stride === 4 ? idv.getUint32(at, true) : idv.getUint16(at, true);
+        raw[i] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+      }
+      if (hi < 0) continue;
+      void nV;
+      const n = hi - lo + 1;
+      const streams = binds.map(({ b, off }) => ({ b, first: off / (b.stride || 1) + baseV + lo }));
+      if (streams.some((s) => s.first + n > s.b.count)) continue;
+      const a = attributes(streams, n);
+      const indices = n > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
+      for (let i = 0; i < nI; i++) indices[i] = raw[i]! - lo;
+      const mat = kvStr(dc.m_material) || kvStr(dc.m_pMaterial);
+      const tint = kvNums(dc.m_vTintColor);
+      out[dk] = ({
+        name: `${label} #${dk}`, texture: mat.replace(/^materials\//, '').replace(/\.vmat$/, ''), materialPaths: mat ? [mat.replace(/\.vmat$/, '') + '.vmat_c'] : [], ...(mat ? { material: mat.replace(/\.vmat$/, '') + '.vmat_c' } : {}),
+        vertexCount: n, pos: a.pos, nor: a.nor, uv: a.uv, bone: new Float32Array(0), weight: new Float32Array(0), indices, skinned: false,
+        ...(a.color ? { vertexShade: a.color } : {}),
+        ...(tint.length >= 3 && (tint[0] !== 1 || tint[1] !== 1 || tint[2] !== 1) ? { tint } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** Meshes of a compiled model (vmdl_c): embedded meshes (CTRL + MDAT) of the highest LOD, or referenced vmesh_c files. */
+export async function modelMeshes(res: Resource, label: string, readPath: (p: string) => Promise<Uint8Array | null>): Promise<DrawMesh[]> {
+  const data = kvObj(res.kv('DATA')) ?? {};
+  const lodMasks = kvNums(data.m_refLODGroupMasks);
+  const inLod0 = (i: number) => lodMasks.length <= i || (lodMasks[i]! & 1) !== 0;
+  const out: DrawMesh[] = [];
+  const ctrl = kvObj(res.kv('CTRL'));
+  for (const em of kvArr(ctrl?.embedded_meshes)) {
+    const e = kvObj(em)!;
+    if (!inLod0(kvNum(e.m_nMeshIndex))) continue;
+    const md = kvObj(res.kvAt(kvNum(e.m_nDataBlock, -1)));
+    if (!md) continue;
+    for (const m of meshesFromRender(res, md, e, label)) if (m) out.push(m);
+  }
+  if (!out.length) {
+    const refs = kvArr(data.m_refMeshes);
+    for (let i = 0; i < refs.length; i++) {
+      if (!inLod0(i)) continue;
+      const path = kvStr(refs[i]);
+      if (!path) continue;
+      const u8 = await readPath(path.replace(/\.vmesh$/, '') + '.vmesh_c');
+      if (!u8) continue;
+      const mr = readResource(u8);
+      const md = kvObj(mr.kv('DATA'));
+      const vb = kvObj(mr.kv('MBUF')) ?? kvObj(mr.kv('VBIB'));
+      if (md && vb) for (const m of meshesFromRender(mr, md, vb, label)) if (m) out.push(m);
+    }
+  }
+  return out;
+}
+
