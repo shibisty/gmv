@@ -6,7 +6,7 @@ export const EN: EngineTexts = {
   "presets": {
     "cs2": {
       "title": "Counter-Strike 2 (Source 2)",
-      "hint": "vmdl_c models (meshopt meshes, LOD 0) and maps: open maps/<map>.vpk and pick <map>.vmap_c — world geometry, aggregates and entity models. Materials (vmat_c) and textures (vtex_c: DXT, BC4/5/7) come from pak01_dir.vpk — open the \"Game folder…\" (game/csgo). Lighting: the baked irradiance (BC6H) and the sun with shadows; the sky is a cube (hidden by default). No animation yet.",
+      "hint": "vmdl_c models (meshopt meshes, LOD 0) and maps: open maps/<map>.vpk and pick <map>.vmap_c — world geometry, aggregates and entity models. Materials (vmat_c) and textures (vtex_c: DXT, BC4/5/7) come from pak01_dir.vpk — open the \"Game folder…\" (game/csgo). Lighting: the baked irradiance (BC6H) and the sun with shadows; the sky is a cube (hidden by default). Characters and weapons with skeletons; animations are vnmclip_c clips listed by the model's graphs (read when chosen).",
       "archiveLabel": "Open pak01_dir.vpk (+ parts) and maps/<map>.vpk…"
     },
     "source2": {

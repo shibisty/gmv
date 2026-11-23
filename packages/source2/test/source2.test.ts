@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bc6hBlock, kv3, makeEntities, makeLitWorld, makeNode, makeVmat, makeVmdl, makeVtex, makeVtexRaw, makeWorld, meshoptIndices, meshoptVertices, resource } from '@gmvjs/test-utils/source2';
+import { bc6hBlock, kv3, makeNmClip, makeNmGraph, makeNmSkel, makeEntities, makeLitWorld, makeNode, makeVmat, makeVmdl, makeVtex, makeVtexRaw, makeWorld, meshoptIndices, meshoptVertices, resource } from '@gmvjs/test-utils/source2';
 import { decodeBC6H } from '@gmvjs/core/images/bc6h';
 import { readKV3 } from '../src/kv3';
 import { decodeIndexBuffer, decodeVertexBuffer } from '../src/meshopt';
@@ -143,5 +143,46 @@ describe('BC6H', () => {
     expect(out[1]).toBeCloseTo(toHalf((unq(256) * 31) >> 6), 6);
     expect(out[2]).toBe(0);
     expect(out[3]).toBe(65504); // index 15 → e1, the largest half
+  });
+});
+
+describe('Source 2: skeletons and AnimGraph 2 clips', () => {
+  const h = Math.SQRT1_2;
+  const verts = [
+    { pos: [0, 0, 0], uv: [0, 0], bone: 0 }, { pos: [10, 0, 0], uv: [1, 0], bone: 0 }, { pos: [0, 0, 10], uv: [0, 1], bone: 1 },
+  ] as Array<{ pos: [number, number, number]; uv: [number, number]; bone: number }>;
+  const files: Record<string, Uint8Array> = {
+    'models/arm.vmdl_c': makeVmdl('models/arm.vmdl', verts, [{ material: 'materials/none.vmat', indices: [0, 1, 2] }], {
+      bones: [{ name: 'root', parent: -1, pos: [0, 0, 0], rot: [0, 0, 0, 1] }, { name: 'tip', parent: 0, pos: [0, 0, 10], rot: [0, 0, 0, 1] }],
+      refs: ['animation/graphs/arm.vnmgraph'],
+    }),
+    'animation/graphs/arm.vnmgraph_c': makeNmGraph(['animation/anims/arm/bend.vnmclip', 'animation/graphs/arm_sub.vnmgraph', 'animation/skeletons/arm.vnmskel']),
+    'animation/graphs/arm_sub.vnmgraph_c': makeNmGraph(['animation/anims/arm/wave.vnmclip']),
+    'animation/skeletons/arm.vnmskel_c': makeNmSkel(['root', 'tip'], [-1, 0]),
+    // root turns 90° about Z over two frames; tip keeps its constant rotation and the reference offset
+    'animation/anims/arm/bend.vnmclip_c': makeNmClip('animation/skeletons/arm.vnmskel', 2, 1, [
+      { rot: [[0, 0, 0, 1], [0, 0, h, h]] },
+      { constRot: [0, 0, 0, 1], pos: [0, 0, 10] },
+    ]),
+  };
+  it('builds the skeleton, skins by remapped blend indices and lists clips from the graphs', async () => {
+    const m = await loadVmdl(file('arm.vmdl_c', files['models/arm.vmdl_c']!), ctxOf(files));
+    expect(m.skeleton!.n).toBe(2);
+    expect(m.meshes[0]!.skinned).toBe(true);
+    expect(Array.from(m.meshes[0]!.bone.filter((_, i) => i % 4 === 0))).toEqual([0, 0, 1]);
+    expect(m.motions.map((x) => x.name)).toEqual(['arm/bend', 'arm/wave']);
+    const bend = await m.motions[0]!.load!();
+    expect(bend.kind).toBe('node');
+    if (bend.kind !== 'node') return;
+    expect(bend.duration).toBeCloseTo(1, 5);
+    const q = bend.chan.get(0)!.rot![1]![1]; // [w, x, y, z]
+    expect(q[0]).toBeCloseTo(h, 3);
+    expect(q[3]).toBeCloseTo(h, 3);
+    expect(Array.from(bend.chan.get(1)!.pos![0]![1])).toEqual([0, 0, 10]);
+    // posed at the end: the tip bone (child of the turned root) keeps its offset up the Z axis
+    m.skeleton!.pose(bend, 1, false);
+    expect(m.skeleton!.worldV[1]![14]).toBeCloseTo(10, 3);
+    expect(m.skeleton!.worldV[0]![1]).toBeCloseTo(1, 3); // root X axis now points along +Y
+    await expect(m.motions[1]!.load!()).rejects.toThrow(/wave/);
   });
 });

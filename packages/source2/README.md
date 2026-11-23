@@ -60,10 +60,17 @@ const session = new ViewerSession(createRegistry([gltf.engine, assimpEngine]), g
 
 ### Models (`vmdl_c`)
 
-- Embedded meshes (`CTRL` + `MDAT`, buffers in `MVTX` / `MIDX`) or referenced `vmesh_c`; LOD 0 only.
+- Embedded meshes (`CTRL` + `MDAT`, buffers in `MVTX` / `MIDX`) or referenced `vmesh_c`; LOD 0 and the default body group (`m_nDefaultMeshGroupMask`: third-person body, no defuse kit…).
+- Skeleton (`m_modelSkeleton`) and skinning: up to 4 bones per vertex, mesh-local indices remapped by the model's table.
 - Buffers: meshopt vertex and index codecs (v0/v1), optionally Zstandard; several vertex streams per draw call.
 - Attributes: position, CS2 packed normals (`R32_UINT`) and the older RGBA8 frame, UV (`R32G32`, `R16G16` float / snorm / unorm).
 - Materials `vmat_c`: the color texture (`g_tColor`, layer 1 of blend materials), alpha test (`F_ALPHA_TEST`, `F_TRANSLUCENT`, overlays and decals); tool materials, sky and additive effects are hidden.
+
+### Animations (AnimGraph 2)
+
+- Clips `vnmclip_c`: 48-bit quaternions, quantized translation and scale per track; tracks follow the clip's `vnmskel_c` and are matched to the model bones by name.
+- The list comes from the model's graphs (`vnmgraph_c` and their sub-graphs, as referenced); a clip is read when chosen. A `vnmclip_c` can also be added to the model by hand.
+- Not yet: root motion, additive layers, the weapon tracks of secondary skeletons, the graph's own blending and state machines.
 
 ### Maps (`vmap_c` / `vwrld_c`)
 
@@ -89,7 +96,7 @@ DXT1/DXT5, BC4/BC5 (ATI1N/ATI2N), BC7, BC6H (HDR, shown tone-mapped), RGBA8888/B
 
 - Directional lightmaps, light probes for props, stationary point / spot lights
 - The 3D skybox map (`skybox_reference`), normal maps, tints and vertex paint
-- Skeletons, animations (`vanim`, AnimGraph), morphs, physics
+- Legacy embedded animations (`ANIM` / `ASEQ` blocks), morphs, physics, attachments (weapon in hand)
 - Embedded PNG/JPEG/WebP textures, ZSTD-compressed mips
 - Other Source 2 games natively (Dota 2, Half-Life: Alyx, Deadlock) — not checked
 

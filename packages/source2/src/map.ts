@@ -3,7 +3,7 @@
 import { boundsOf } from '@gmvjs/core/geometry';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { LoadContext } from '@gmvjs/core/plugin';
-import type { Lightmap, Mesh, Model, VFile } from '@gmvjs/core/types';
+import type { Lightmap, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { modelMeshes, meshesFromRender, type DrawMesh } from './mesh';
 import { kvArr, kvNum, kvNums, kvObj, kvStr, readResource, type Resource } from './resource';
 
@@ -84,10 +84,67 @@ export async function loadVmdl(main: VFile, ctx: LoadContext): Promise<Model> {
   const meshes: Mesh[] = await modelMeshes(res, name, (p) => ctx.readPath(compiled(p)));
   if (!meshes.length) throw new Error(`${main.name}: в модели нет сеток (или они в неподдерживаемом формате)`);
   await applyMaterials(meshes, ctx, new Map());
-  const d = kvObj(res.kv('DATA'));
-  const info = [`Source 2 · ${kvStr(d?.m_name) || main.name}`, `сеток: ${meshes.length}, треугольников: ${meshes.reduce((s, m) => s + m.indices.length / 3, 0)}`];
+  const d = kvObj(res.kv('DATA')) ?? {};
+  const info = [`Source 2 · ${kvStr(d.m_name) || main.name}`, `сеток: ${meshes.length}, треугольников: ${meshes.reduce((s, m) => s + m.indices.length / 3, 0)}`];
   const vis = meshes.filter((m) => !m.defaultHidden);
-  return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: true, cameraYaw: 0, info };
+  const { modelSkeleton, nmSkeletonBones, readNmClip } = await import('./anim');
+  const sk = modelSkeleton(d);
+  if (!sk) {
+    for (const m of meshes) { m.skinned = false; m.bone = new Float32Array(0); m.weight = new Float32Array(0); }
+    return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: true, cameraYaw: 0, info };
+  }
+  // rigid parts without blend indices follow bone 0
+  for (const m of meshes) if (!m.skinned) { m.skinned = true; m.bone = new Float32Array(m.vertexCount * 4); m.weight = new Float32Array(m.vertexCount * 4).map((_, i) => (i % 4 ? 0 : 1)); }
+  const boneIndex = new Map(sk.names.map((n, i) => [n, i] as const));
+  info.push(`костей: ${sk.names.length}`);
+
+  // animation clips: the model's AnimGraph 2 graphs (and their sub-graphs) list them; data is read on selection
+  const nmSkels = new Map<string, Promise<string[] | null>>();
+  const nmBones = (path: string) => {
+    const key = strip(path);
+    let p = nmSkels.get(key);
+    if (!p) { p = ctx.readPath(key + '_c').then((u8) => (u8 ? nmSkeletonBones(u8) : null)); nmSkels.set(key, p); }
+    return p;
+  };
+  const clipMotion = async (u8: Uint8Array, label: string, source: string) => {
+    const clip = readNmClip(u8);
+    const bones = (await nmBones(clip.skeleton)) ?? [];
+    if (!bones.length) throw new Error(`нет скелета ${clip.skeleton}_c`);
+    const m = clip.motion(bones, boneIndex, label);
+    if (!m.chan.size) throw new Error(`анимация для другого скелета (${clip.skeleton})`);
+    return { ...m, source };
+  };
+  const clips = new Set<string>();
+  const graphs = res.refs.filter((r) => /\.vnmgraph$/i.test(r));
+  const seenGraphs = new Set<string>();
+  for (let depth = 0; depth < 3 && graphs.length; depth++) {
+    const next: string[] = [];
+    for (const g of graphs) {
+      const key = strip(g);
+      if (seenGraphs.has(key)) continue;
+      seenGraphs.add(key);
+      const u8 = await ctx.readPath(key + '_c');
+      if (!u8) continue;
+      for (const r of readResource(u8).refs) {
+        if (/\.vnmclip$/i.test(r)) clips.add(strip(r));
+        else if (/\.vnmgraph$/i.test(r)) next.push(r);
+      }
+    }
+    graphs.splice(0, graphs.length, ...next);
+  }
+  const motions: NodeMotion[] = [...clips].sort().map((path) => {
+    const label = path.replace(/^animation\/anims\//, '').replace(/\.vnmclip$/, '');
+    return {
+      kind: 'node', name: label, tps: 30, chan: new Map(), duration: 0, source: 'model',
+      load: async () => { const u8 = await ctx.readPath(path + '_c'); if (!u8) throw new Error(`нет ${path}_c`); return clipMotion(u8, label, 'model'); },
+    } as NodeMotion;
+  });
+  if (seenGraphs.size) info.push(`анимаций в графах: ${motions.length} (читаются при выборе)`);
+  const { skinnedBounds } = await import('@gmvjs/core/geometry');
+  return {
+    meshes, skeleton: sk.skeleton, motions, bounds: skinnedBounds(sk.skeleton, vis.length ? vis : meshes), defaultZUp: true, cameraYaw: 0, info,
+    loadMotions: async (f: VFile) => [await clipMotion(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.vnmclip_c$/i, ''), f.name)],
+  };
 }
 
 /** Cube faces in the GL / D3D cubemap convention, world Z-up as Source 2 samples it: (s, t) → direction. */

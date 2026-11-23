@@ -3,13 +3,13 @@
 import { Bin } from './bin';
 
 /** A float32 array in KV3 (packed typed array); plain JS numbers: integers → INT32, others → DOUBLE. */
-export type KVIn = null | boolean | number | string | Float32Array | KVIn[] | { [k: string]: KVIn };
+export type KVIn = null | boolean | number | string | Float32Array | Uint8Array | KVIn[] | { [k: string]: KVIn };
 
 /** Binary KV3 version 5, no compression, no binary blobs. */
 export function kv3(root: KVIn): Uint8Array {
   const strings: string[] = [], sIndex = new Map<string, number>();
   const str = (s: string) => { let i = sIndex.get(s); if (i === undefined) { i = strings.length; strings.push(s); sIndex.set(s, i); } return i; };
-  const types: number[] = [], b4 = new Bin(), b8 = new Bin(), objLens: number[] = [];
+  const types: number[] = [], b1: number[] = [], b4 = new Bin(), b8 = new Bin(), objLens: number[] = [];
   let n4 = 0, n8 = 0;
   const put4i = (v: number) => { b4.i32(v); n4++; }, put4f = (v: number) => { b4.f32(v); n4++; };
   const value = (v: KVIn) => {
@@ -20,6 +20,7 @@ export function kv3(root: KVIn): Uint8Array {
       if (Number.isInteger(v) && Math.abs(v) < 2 ** 31) { types.push(11); put4i(v); }
       else { types.push(5); b8.f64(v); n8++; }
     } else if (typeof v === 'string') { types.push(6); put4i(str(v)); }
+    else if (v instanceof Uint8Array) { types.push(10); put4i(v.length); types.push(23); b1.push(...v); }
     else if (v instanceof Float32Array) { types.push(10); put4i(v.length); types.push(19); for (const x of v) put4f(x); }
     else if (Array.isArray(v)) { types.push(8); put4i(v.length); for (const x of v) value(x); }
     else {
@@ -39,6 +40,8 @@ export function kv3(root: KVIn): Uint8Array {
   // buffer 2: object lengths, 4-byte lane, 8-byte lane, types, trailer
   const buf2 = new Bin();
   for (const n of objLens) buf2.i32(n);
+  buf2.bytes(b1);
+  buf2.align(4);
   buf2.bytes(b4.toU8());
   if (n8) { buf2.align(8); buf2.bytes(b8.toU8()); }
   buf2.bytes(types);
@@ -50,7 +53,7 @@ export function kv3(root: KVIn): Uint8Array {
     .i32(u1.length + u2.length).i32(u1.length + u2.length).i32(0).i32(0)
     .i32(0).i32(0)
     .i32(u1.length).i32(u1.length).i32(u2.length).i32(u2.length)
-    .i32(0).i32(0).i32(n4).i32(n8).i32(0).i32(objLens.length).i32(0).i32(0);
+    .i32(b1.length).i32(0).i32(n4).i32(n8).i32(0).i32(objLens.length).i32(0).i32(0);
   h.bytes(u1).bytes(u2);
   return h.toU8();
 }
@@ -124,17 +127,22 @@ export function meshoptIndices(idx: ArrayLike<number>): Uint8Array {
   return b.toU8();
 }
 
-export interface S2Vertex { pos: [number, number, number]; uv: [number, number]; /** Lightmap coordinates (a texcoord without shader semantic). */ lm?: [number, number] }
+export interface S2Vertex { pos: [number, number, number]; uv: [number, number]; /** Lightmap coordinates (a texcoord without shader semantic). */ lm?: [number, number]; /** Bone (mesh-local index, one weight). */ bone?: number }
+
+export interface S2Bone { name: string; parent: number; pos: [number, number, number]; /** x y z w */ rot: [number, number, number, number] }
+export interface S2ModelOptions { bones?: S2Bone[]; /** mesh-local bone index → model bone */ remap?: number[]; refs?: string[] }
 
 /** A model with one embedded mesh: one vertex buffer (POSITION f32×3, TEXCOORD f32×2), one draw call per material. */
-export function makeVmdl(name: string, verts: S2Vertex[], draws: Array<{ material: string; indices: number[] }>): Uint8Array {
-  const withLm = verts.some((v) => v.lm), stride = withLm ? 28 : 20, vb = new Bin();
-  for (const v of verts) { vb.f32s(...v.pos, ...v.uv); if (withLm) vb.f32s(...(v.lm ?? [0, 0])); }
+export function makeVmdl(name: string, verts: S2Vertex[], draws: Array<{ material: string; indices: number[] }>, opts: S2ModelOptions = {}): Uint8Array {
+  const withLm = verts.some((v) => v.lm), withBone = verts.some((v) => v.bone !== undefined);
+  const stride = 20 + (withLm ? 8 : 0) + (withBone ? 4 : 0), vb = new Bin();
+  for (const v of verts) { vb.f32s(...v.pos, ...v.uv); if (withLm) vb.f32s(...(v.lm ?? [0, 0])); if (withBone) vb.u8(v.bone ?? 0).u8(0).u8(0).u8(0); }
   const allIdx = draws.flatMap((d) => d.indices);
   const layout: KVIn[] = [
     { m_pSemanticName: 'POSITION', m_nSemanticIndex: 0, m_Format: 6, m_nOffset: 0, m_nSlot: 0 },
     { m_pSemanticName: 'TEXCOORD', m_nSemanticIndex: 0, m_Format: 16, m_nOffset: 12, m_nSlot: 0, m_szShaderSemantic: 'LowPrecisionUv' },
     ...(withLm ? [{ m_pSemanticName: 'texcoord', m_nSemanticIndex: 3, m_Format: 16, m_nOffset: 20, m_nSlot: 0, m_szShaderSemantic: '' }] : []),
+    ...(withBone ? [{ m_pSemanticName: 'BLENDINDICES', m_nSemanticIndex: 0, m_Format: 30, m_nOffset: withLm ? 28 : 20, m_nSlot: 0, m_szShaderSemantic: '' }] : []),
   ];
   const ctrl = kv3({ embedded_meshes: [{
     m_Name: 'meshset_0', m_nMeshIndex: 0, m_nDataBlock: 4, // RERL comes first: 0 RERL, 1 CTRL, 2 MVTX, 3 MIDX, 4 MDAT
@@ -148,14 +156,22 @@ export function makeVmdl(name: string, verts: S2Vertex[], draws: Array<{ materia
     start += d.indices.length;
     return dc;
   }) }] });
-  const data = kv3({ m_name: name, m_refMeshes: [], m_refLODGroupMasks: [255] });
+  const bones = opts.bones ?? [];
+  const data = kv3({
+    m_name: name, m_refMeshes: [], m_refLODGroupMasks: [255],
+    m_modelSkeleton: {
+      m_boneName: bones.map((b) => b.name), m_nParent: bones.map((b) => b.parent),
+      m_bonePosParent: bones.map((b) => new Float32Array(b.pos)), m_boneRotParent: bones.map((b) => new Float32Array(b.rot)),
+    },
+    m_remappingTable: opts.remap ?? bones.map((_, i) => i), m_remappingTableStarts: [0],
+  });
   return resource([
     ['CTRL', ctrl],
     ['MVTX', meshoptVertices(vb.toU8(), verts.length, stride)],
     ['MIDX', meshoptIndices(allIdx)],
     ['MDAT', mdat],
     ['DATA', data],
-  ], draws.map((d) => d.material));
+  ], [...draws.map((d) => d.material), ...(opts.refs ?? [])]);
 }
 
 /** A material with a color texture and optional int params (F_ALPHA_TEST…). */
@@ -225,4 +241,45 @@ export function makeNode(objects: Array<{ model: string; transform: number[] }>,
 /** An entity lump: entities as key/value objects (classname, model, origin, angles…). */
 export function makeEntities(ents: Array<Record<string, KVIn>>): Uint8Array {
   return resource([['DATA', kv3({ m_name: 'default_ents', m_entityKeyValues: ents.map((v) => ({ m_connections: [], keyValues3Data: { version: 1, values: v } })) })]]);
+}
+
+/** An AnimGraph 2 skeleton (vnmskel_c): bone names and parents. */
+export function makeNmSkel(names: string[], parents: number[]): Uint8Array {
+  return resource([['DATA', kv3({ m_boneIDs: names, m_parentIndices: parents })]]);
+}
+
+/** A graph (vnmgraph_c): only its external references (clips, sub-graphs) matter to the viewer. */
+export function makeNmGraph(refs: string[]): Uint8Array {
+  return resource([['DATA', kv3({ m_nodePaths: [] })]], refs);
+}
+
+const QMIN = -1 / Math.SQRT2, QLEN = 2 / Math.SQRT2;
+/** 48-bit quaternion (x y z w): the largest component dropped, its index in the top bits of the first two words. */
+export function nmQuat(q: [number, number, number, number]): number[] {
+  let L = 0;
+  for (let i = 1; i < 4; i++) if (Math.abs(q[i]!) > Math.abs(q[L]!)) L = i;
+  const s = q[L]! < 0 ? -1 : 1, rest = q.filter((_, i) => i !== L).map((c) => Math.round(((c * s - QMIN) / QLEN) * 0x7fff));
+  return [rest[0]! | ((L >> 1) << 15), rest[1]! | ((L & 1) << 15), rest[2]!];
+}
+
+export interface NmTrack { rot?: Array<[number, number, number, number]>; constRot?: [number, number, number, number]; pos?: [number, number, number] }
+/** A clip (vnmclip_c): per bone either animated rotations (one per frame) or a constant rotation; static translations. */
+export function makeNmClip(skeleton: string, frames: number, duration: number, tracks: NmTrack[]): Uint8Array {
+  const words: number[] = [], offsets: number[] = [];
+  for (let f = 0; f < frames; f++) {
+    offsets.push(words.length);
+    for (const t of tracks) if (t.rot) words.push(...nmQuat(t.rot[f]!));
+  }
+  const data = new Uint8Array(words.length * 2);
+  words.forEach((w, i) => { data[i * 2] = w & 255; data[i * 2 + 1] = w >> 8; });
+  const range = (start: number) => ({ m_flRangeStart: start, m_flRangeLength: 1 });
+  const kv = kv3({
+    m_skeleton: skeleton, m_nNumFrames: frames, m_flDuration: duration,
+    m_trackCompressionSettings: tracks.map((t) => ({
+      m_translationRangeX: range(t.pos?.[0] ?? 0), m_translationRangeY: range(t.pos?.[1] ?? 0), m_translationRangeZ: range(t.pos?.[2] ?? 0), m_scaleRange: range(1),
+      m_constantRotation: new Float32Array(t.constRot ?? [0, 0, 0, 1]), m_bIsRotationStatic: !t.rot, m_bIsTranslationStatic: true, m_bIsScaleStatic: true,
+    })),
+    m_compressedPoseOffsets: offsets, m_compressedPoseData: data, m_bIsAdditive: false,
+  });
+  return resource([['DATA', kv]], [skeleton]);
 }

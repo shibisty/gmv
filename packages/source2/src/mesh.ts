@@ -65,7 +65,7 @@ function unpackFrame1(bx: number, by: number, out: Float32Array, o: number) {
   out[o] = x * l * xs; out[o + 1] = y * l * ys; out[o + 2] = z * l * zs;
 }
 
-interface Attribs { pos: Float32Array; nor: Float32Array; uv: Float32Array; uv2: Float32Array | null; color: Uint8Array | null }
+interface Attribs { pos: Float32Array; nor: Float32Array; uv: Float32Array; uv2: Float32Array | null; color: Uint8Array | null; bone: Float32Array | null; weight: Float32Array | null }
 /** Vertex attributes of n vertices; each stream is a buffer with the index of its first vertex (a draw call may bind several). */
 function attributes(streams: Array<{ b: Buffer; first: number }>, n: number): Attribs {
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
@@ -76,6 +76,9 @@ function attributes(streams: Array<{ b: Buffer; first: number }>, n: number): At
   let L: ReturnType<typeof find> = null;
   for (const s of streams) { const f = s.b.fields.find((x) => x.name === 'TEXCOORD' && x.index > 0 && !x.semantic); if (f) { L = { ...s, f, dv: new DataView(s.b.data.buffer, s.b.data.byteOffset, s.b.data.byteLength) }; break; } }
   const uv2 = L ? new Float32Array(n * 2) : null;
+  // skinning: up to 4 bone indices (local to the mesh, remapped by the model) and weights
+  const BI = find('BLENDINDICES'), BW = find('BLENDWEIGHT');
+  const bone = BI ? new Float32Array(n * 4) : null, weight = BI ? new Float32Array(n * 4) : null;
   for (let i = 0; i < n; i++) {
     if (P) { const o = (P.first + i) * P.b.stride + P.f.offset; for (let k = 0; k < 3; k++) pos[i * 3 + k] = P.dv.getFloat32(o + k * 4, true); }
     if (N) {
@@ -100,7 +103,25 @@ function attributes(streams: Array<{ b: Buffer; first: number }>, n: number): At
     }
     if (C && C.f.format === DXGI.RGBA8) { const o = (C.first + i) * C.b.stride + C.f.offset; color ??= new Uint8Array(n * 4); color.set(C.b.data.subarray(o, o + 4), i * 4); }
   }
-  return { pos, nor, uv, uv2, color };
+  if (BI && bone && weight) {
+    for (let i = 0; i < n; i++) {
+      const o = (BI.first + i) * BI.b.stride + BI.f.offset, dv = BI.dv;
+      const ix = BI.f.format === 30 ? [dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3)]
+        : BI.f.format === 38 || BI.f.format === 36 ? [dv.getInt16(o, true), dv.getInt16(o + 2, true), 0, 0]
+          : BI.f.format === 12 || BI.f.format === 14 ? [dv.getUint16(o, true), dv.getUint16(o + 2, true), dv.getUint16(o + 4, true), dv.getUint16(o + 6, true)]
+            : [0, 0, 0, 0];
+      let w = [1, 0, 0, 0];
+      if (BW) {
+        const q = (BW.first + i) * BW.b.stride + BW.f.offset, d2 = BW.dv;
+        if (BW.f.format === 28) w = [d2.getUint8(q) / 255, d2.getUint8(q + 1) / 255, d2.getUint8(q + 2) / 255, d2.getUint8(q + 3) / 255];
+        else if (BW.f.format === 35) w = [d2.getUint16(q, true) / 65535, d2.getUint16(q + 2, true) / 65535, 0, 0];
+        else if (BW.f.format === 11) w = [0, 1, 2, 3].map((k) => d2.getUint16(q + k * 2, true) / 65535);
+      }
+      const sum = w[0]! + w[1]! + w[2]! + w[3]! || 1;
+      for (let k = 0; k < 4; k++) { bone[i * 4 + k] = ix[k]!; weight[i * 4 + k] = w[k]! / sum; }
+    }
+  }
+  return { pos, nor, uv, uv2, color, bone, weight };
 }
 
 export interface DrawMesh extends Mesh { tint?: number[] }
@@ -109,7 +130,7 @@ export interface DrawMesh extends Mesh { tint?: number[] }
  * A render mesh (MDAT/DATA of a vmesh, CRenderMesh) plus its buffer description (CTRL entry or VBIB) → draw calls as meshes.
  * The array is indexed by draw call (aggregates refer to draw calls by number); skipped calls are holes.
  */
-export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: Record<string, KV>, label: string): Array<DrawMesh | undefined> {
+export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: Record<string, KV>, label: string, remap?: ArrayLike<number>): Array<DrawMesh | undefined> {
   const vbs = kvArr(vbib.m_vertexBuffers).map((v) => readBuffer(res, kvObj(v)!, true));
   const ibs = kvArr(vbib.m_indexBuffers).map((v) => readBuffer(res, kvObj(v)!, false));
   const out: Array<DrawMesh | undefined> = [];
@@ -143,13 +164,14 @@ export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: 
       const streams = binds.map(({ b, off }) => ({ b, first: off / (b.stride || 1) + baseV + lo }));
       if (streams.some((s) => s.first + n > s.b.count)) continue;
       const a = attributes(streams, n);
+      if (a.bone && remap) for (let i = 0; i < a.bone.length; i++) a.bone[i] = remap[a.bone[i]!] ?? 0;
       const indices = n > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
       for (let i = 0; i < nI; i++) indices[i] = raw[i]! - lo;
       const mat = kvStr(dc.m_material) || kvStr(dc.m_pMaterial);
       const tint = kvNums(dc.m_vTintColor);
       out[dk] = ({
         name: `${label} #${dk}`, texture: mat.replace(/^materials\//, '').replace(/\.vmat$/, ''), materialPaths: mat ? [mat.replace(/\.vmat$/, '') + '.vmat_c'] : [], ...(mat ? { material: mat.replace(/\.vmat$/, '') + '.vmat_c' } : {}),
-        vertexCount: n, pos: a.pos, nor: a.nor, uv: a.uv, bone: new Float32Array(0), weight: new Float32Array(0), indices, skinned: false,
+        vertexCount: n, pos: a.pos, nor: a.nor, uv: a.uv, bone: a.bone ?? new Float32Array(0), weight: a.weight ?? new Float32Array(0), indices, skinned: !!a.bone,
         ...(a.color ? { vertexShade: a.color } : {}),
         ...(a.uv2 ? { uv2: a.uv2 } : {}),
         ...(tint.length >= 3 && (tint[0] !== 1 || tint[1] !== 1 || tint[2] !== 1) ? { tint } : {}),
@@ -159,19 +181,30 @@ export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: 
   return out;
 }
 
+/** a & b for 64-bit masks read as numbers: values beyond 2^53 are "all groups". */
+function maskAnd(a: number, b: number): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a >= 2 ** 53 || b >= 2 ** 53) return true;
+  return (BigInt(Math.max(0, a)) & BigInt(Math.max(0, b))) !== 0n;
+}
+
 /** Meshes of a compiled model (vmdl_c): embedded meshes (CTRL + MDAT) of the highest LOD, or referenced vmesh_c files. */
 export async function modelMeshes(res: Resource, label: string, readPath: (p: string) => Promise<Uint8Array | null>): Promise<DrawMesh[]> {
   const data = kvObj(res.kv('DATA')) ?? {};
   const lodMasks = kvNums(data.m_refLODGroupMasks);
-  const inLod0 = (i: number) => lodMasks.length <= i || (lodMasks[i]! & 1) !== 0;
+  // the default body group (mesh group mask) and LOD 0
+  const groupMasks = kvNums(data.m_refMeshGroupMasks), defMask = data.m_nDefaultMeshGroupMask === undefined ? Infinity : kvNum(data.m_nDefaultMeshGroupMask);
+  const inLod0 = (i: number) => (lodMasks.length <= i || (lodMasks[i]! & 1) !== 0) && (groupMasks.length <= i || maskAnd(groupMasks[i]!, defMask));
+  const table = kvNums(data.m_remappingTable), starts = kvNums(data.m_remappingTableStarts);
+  const remapOf = (i: number) => (starts.length > i ? table.slice(starts[i]!, starts[i + 1] ?? table.length) : undefined);
   const out: DrawMesh[] = [];
   const ctrl = kvObj(res.kv('CTRL'));
   for (const em of kvArr(ctrl?.embedded_meshes)) {
     const e = kvObj(em)!;
-    if (!inLod0(kvNum(e.m_nMeshIndex))) continue;
+    const mi = kvNum(e.m_nMeshIndex);
+    if (!inLod0(mi)) continue;
     const md = kvObj(res.kvAt(kvNum(e.m_nDataBlock, -1)));
     if (!md) continue;
-    for (const m of meshesFromRender(res, md, e, label)) if (m) out.push(m);
+    for (const m of meshesFromRender(res, md, e, kvStr(e.m_Name) || label, remapOf(mi))) if (m) out.push(m);
   }
   if (!out.length) {
     const refs = kvArr(data.m_refMeshes);
@@ -184,7 +217,7 @@ export async function modelMeshes(res: Resource, label: string, readPath: (p: st
       const mr = readResource(u8);
       const md = kvObj(mr.kv('DATA'));
       const vb = kvObj(mr.kv('MBUF')) ?? kvObj(mr.kv('VBIB'));
-      if (md && vb) for (const m of meshesFromRender(mr, md, vb, label)) if (m) out.push(m);
+      if (md && vb) for (const m of meshesFromRender(mr, md, vb, label, remapOf(i))) if (m) out.push(m);
     }
   }
   return out;
