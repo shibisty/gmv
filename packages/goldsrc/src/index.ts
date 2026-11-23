@@ -1,4 +1,5 @@
-// GoldSrc (Half-Life 1, Counter-Strike 1.6): MDL v10 with skeleton and animations, textures inside the model or in an external *T.mdl.
+// GoldSrc (Half-Life 1, Counter-Strike 1.6): MDL v10 with skeleton and animations, textures inside the model or in an external *T.mdl;
+// BSP v30 maps with WAD3 textures, lightmaps, brush entities, entity models and the sky.
 import { hasMagic, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
@@ -17,9 +18,16 @@ export const goldsrcEngine: EnginePlugin = defineEngine({
       },
       load: async (main, ctx) => (await import('./mdl')).loadGoldsrcMdl(main, ctx),
     },
+    {
+      id: 'goldsrc-bsp', title: 'GoldSrc BSP (v30)', engine: 'goldsrc', extensions: ['bsp'], status: 'beta',
+      sniff: (h) => (h.length >= 4 && u32le(h, 0) === 30 ? 1 : 0),
+      load: async (main, ctx) => (await import('./bsp')).loadGoldsrcBsp(main, ctx),
+    },
   ],
   games: [
-    { id: 'goldsrc', group: 'Игры', title: 'Half-Life 1 / Counter-Strike 1.6 (GoldSrc)', engine: 'goldsrc', formats: ['goldsrc-mdl'], ui: { zUp: true }, status: 'beta', markers: ['valve/liblist.gam'],
-      hint: 'MDL с анимациями. Текстуры во внешнем *T.mdl и анимации в *01.mdl подтянутся, если открыть «Папку игры…» (папка models). Карты BSP/WAD пока нет.' },
+    { id: 'cs16', group: 'Игры', title: 'Counter-Strike 1.6 (GoldSrc)', engine: 'goldsrc', formats: ['goldsrc-bsp', 'goldsrc-mdl'], ui: { zUp: true }, status: 'beta', markers: ['cstrike/liblist.gam'],
+      hint: 'Карты cstrike/maps/*.bsp с текстурами из WAD и освещением, модели MDL с анимациями. Откройте «Папку игры…» — папку Half-Life целиком: WAD, текстуры моделей (*T.mdl) и небо лежат в cstrike и valve.' },
+    { id: 'goldsrc', group: 'Игры', title: 'Half-Life 1 (GoldSrc)', engine: 'goldsrc', formats: ['goldsrc-bsp', 'goldsrc-mdl'], ui: { zUp: true }, status: 'beta', markers: ['valve/liblist.gam'],
+      hint: 'Карты valve/maps/*.bsp с текстурами из WAD и освещением, модели MDL с анимациями. Текстуры во внешнем *T.mdl и анимации в *01.mdl подтянутся, если открыть «Папку игры…».' },
   ],
 });

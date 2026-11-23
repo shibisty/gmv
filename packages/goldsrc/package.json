@@ -3,10 +3,13 @@
   "version": "0.1.1",
   "description": "gmv: GoldSrc (Valve)",
   "keywords": [
+    "bsp",
+    "counter-strike",
     "gmv",
     "goldsrc",
     "half-life",
-    "mdl"
+    "mdl",
+    "wad"
   ],
   "license": "MIT",
   "author": "Alexander Shibisty",
@@ -31,6 +34,11 @@
       "gmv-source": "./src/games/hl1.ts",
       "types": "./dist/games/hl1.d.ts",
       "import": "./dist/games/hl1.js"
+    },
+    "./cs16": {
+      "gmv-source": "./src/games/cs16.ts",
+      "types": "./dist/games/cs16.d.ts",
+      "import": "./dist/games/cs16.js"
     }
   },
   "main": "./dist/index.js",

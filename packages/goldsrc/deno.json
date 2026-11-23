@@ -5,7 +5,8 @@
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./hl1": "./src/games/hl1.ts"
+    "./hl1": "./src/games/hl1.ts",
+    "./cs16": "./src/games/cs16.ts"
   },
   "publish": {
     "include": [

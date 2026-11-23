@@ -60,7 +60,7 @@ viewer.start();
 | [`@gmvjs/creation1`](packages/creation1/README.md) | `skyrim`, `skyrimse` | core, gamebryo |
 | [`@gmvjs/renderware-v3`](packages/renderware-v3/README.md) | `gta3`, `gtavc`, `gtasa` | core |
 | [`@gmvjs/rage`](packages/rage/README.md) | `gta5` | core |
-| [`@gmvjs/goldsrc`](packages/goldsrc/README.md) | `hl1` — Half-Life 1 / CS 1.6 | core |
+| [`@gmvjs/goldsrc`](packages/goldsrc/README.md) | `cs16` — Counter-Strike 1.6; `hl1` — Half-Life 1 (BSP v30 maps with WAD textures, MDL) | core |
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmvjs/source2`](packages/source2/README.md) | `gltf` — Dota 2, CS2, HL: Alyx via glTF export | core, assimp |
 | [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake`, `quake2` | core |
