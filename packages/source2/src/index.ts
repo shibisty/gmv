@@ -53,7 +53,7 @@ export const source2Engine: EnginePlugin = defineEngine({
   games: [
     { id: 'cs2', group: 'Игры', title: 'Counter-Strike 2 (Source 2)', engine: 'source2', formats: ['source2-vmdl', 'source2-vmap'], status: 'beta', markers: ['game/csgo/pak01_dir.vpk', 'csgo/pak01_dir.vpk'],
       ui: { archives: true, archiveExts: ['vpk'], archiveLabel: 'Открыть pak01_dir.vpk (+ части) и maps/<карта>.vpk…', zUp: true },
-      hint: 'Модели vmdl_c (сетки meshopt, LOD 0) и карты: откройте maps/<карта>.vpk и выберите <карта>.vmap_c — мировая геометрия, агрегаты и модели сущностей. Материалы vmat_c и текстуры vtex_c (DXT, BC4/5/7) берутся из pak01_dir.vpk — откройте «Папку игры…» (game/csgo). Пока без освещения (лайтмапы BC6H), неба и анимации.' },
+      hint: 'Модели vmdl_c (сетки meshopt, LOD 0) и карты: откройте maps/<карта>.vpk и выберите <карта>.vmap_c — мировая геометрия, агрегаты и модели сущностей. Материалы vmat_c и текстуры vtex_c (DXT, BC4/5/7) берутся из pak01_dir.vpk — откройте «Папку игры…» (game/csgo). Освещение: запечённая карта (BC6H) и солнце с тенями; небо — куб (скрыт по умолчанию). Пока без анимаций.' },
     { id: 'source2', group: 'Игры', title: 'Source 2: Dota 2, Half-Life: Alyx — через экспорт glTF', engine: 'source2', formats: ['assimp'], extensions: ['glb', 'gltf'], ui: { zUp: true }, status: 'bridge',
       hint: 'Для игр кроме CS2 экспортируйте модели в glTF/GLB в Source 2 Viewer (ValveResourceFormat) и откройте здесь. Файлы vmdl_c можно попробовать открыть и напрямую (пресет CS2).' },
   ],

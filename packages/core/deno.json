@@ -16,6 +16,7 @@
     "./geometry": "./src/geometry.ts",
     "./i18n": "./src/i18n.ts",
     "./images/bc45": "./src/images/bc45.ts",
+    "./images/bc6h": "./src/images/bc6h.ts",
     "./images/bc7": "./src/images/bc7.ts",
     "./images/dds": "./src/images/dds.ts",
     "./images/pcx": "./src/images/pcx.ts",

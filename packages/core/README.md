@@ -81,7 +81,7 @@ By convention an engine package exports `<id>Engine` from its root and a subpath
 | `scene`, `levelbuilder` | scene tree, ray picking, moving instances; building a level from instances by material |
 | `archives` | `createArchive`, folder (`openFolder`), ZIP (`openZip`; PK3/PK4/IWD/PAK) |
 | `codecs` | zlib / raw deflate (`DecompressionStream`) |
-| `images` | DDS (DXT1–5, uncompressed), TGA, PCX; BC4/BC5 (`decodeBC45`) and BC7 (`decodeBC7`) decoders for engines |
+| `images` | DDS (DXT1–5, uncompressed), TGA, PCX; BC4/BC5 (`decodeBC45`), BC6H (`decodeBC6H`, HDR floats) and BC7 (`decodeBC7`) decoders for engines |
 | `writers` | ZIP, DDS (RGBA), OBJ + MTL (the `obj` export) |
 | `i18n` | `setLocale('ru' / 'en')`, `tr()`, `presetText()`, `engineTitle()`, `exporterText()`: English preset texts come from `EnginePlugin.i18n` |
 | `diagnostics` | `buildDiagnostics`, `hexDump`: a report about a failed load |

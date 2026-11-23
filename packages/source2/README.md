@@ -70,14 +70,16 @@ const session = new ViewerSession(createRegistry([gltf.engine, assimpEngine]), g
 - World nodes (`vwnod_c`): scene objects with their 3×4 transforms and aggregates (draw calls of one model placed as fragments, each with its transform, the lowest LOD per setup).
 - Entities (`vents_c`): brush entities and props with models (origin, angles, scales); triggers, buy zones, lights, info entities are skipped.
 - Instances keep their placements (selecting, hiding, export by reference), merged by material.
+- **Lighting:** the baked irradiance (BC6H) plus the sun of `light_environment` (color, brightness, angles) through the baked shadow mask (`direct_light_shadows`, the light's `bakedshadowindex` channel), N·L rasterized in lightmap space into one RGB lightmap; props without lightmap coordinates get ambient + sun by N·L.
+- **Sky:** the `env_sky` material's cubemap (BC6H) as a cube around the map, hidden by default (it closes the view from outside).
 
 ### Textures (`vtex_c`)
 
-DXT1/DXT5, BC4/BC5 (ATI1N/ATI2N), BC7, RGBA8888/BGRA8888, I8/IA88; mips are stored smallest first, LZ4-compressed mips are supported; the largest mip up to 1024 px is used.
+DXT1/DXT5, BC4/BC5 (ATI1N/ATI2N), BC7, BC6H (HDR, shown tone-mapped), RGBA8888/BGRA8888, I8/IA88; mips are stored smallest first, LZ4-compressed mips are supported; the largest mip up to 1024 px is used.
 
 ## Dependencies
 
-- `@gmvjs/core` — plugin API, types, BC decoders, geometry, level builder
+- `@gmvjs/core` — plugin API, types, BC decoders (BC6H among them), geometry, level builder
 - `@gmvjs/codecs` — LZ4
 - `@gmvjs/source1` — VPK v1/v2 archives
 - `fzstd` — Zstandard (MIT)
@@ -85,10 +87,10 @@ DXT1/DXT5, BC4/BC5 (ATI1N/ATI2N), BC7, RGBA8888/BGRA8888, I8/IA88; mips are stor
 
 ## Not done yet
 
-- Lighting: lightmaps (BC6H irradiance, directional), light probes
-- Sky (`env_sky` cubemap, the 3D skybox map), normal maps, tints and vertex paint
+- Directional lightmaps, light probes for props, stationary point / spot lights
+- The 3D skybox map (`skybox_reference`), normal maps, tints and vertex paint
 - Skeletons, animations (`vanim`, AnimGraph), morphs, physics
-- Embedded PNG/JPEG/WebP textures, ZSTD-compressed mips, BC6H
+- Embedded PNG/JPEG/WebP textures, ZSTD-compressed mips
 - Other Source 2 games natively (Dota 2, Half-Life: Alyx, Deadlock) — not checked
 
 ## License

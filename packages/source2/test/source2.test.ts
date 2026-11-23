@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { kv3, makeEntities, makeNode, makeVmat, makeVmdl, makeVtex, makeWorld, meshoptIndices, meshoptVertices, resource } from '@gmvjs/test-utils/source2';
+import { bc6hBlock, kv3, makeEntities, makeLitWorld, makeNode, makeVmat, makeVmdl, makeVtex, makeVtexRaw, makeWorld, meshoptIndices, meshoptVertices, resource } from '@gmvjs/test-utils/source2';
+import { decodeBC6H } from '@gmvjs/core/images/bc6h';
 import { readKV3 } from '../src/kv3';
 import { decodeIndexBuffer, decodeVertexBuffer } from '../src/meshopt';
 import { readResource } from '../src/resource';
@@ -104,5 +105,43 @@ describe('Source 2: models and maps', () => {
     const codec = source2Engine.codecs!.find((c) => c.id === 'vtex_c')!;
     const img = await codec.decode(await src!.arrayBuffer(), src!.name);
     expect(Array.from(img.rgba!.slice(0, 4))).toEqual([200, 100, 50, 255]);
+  });
+
+  it('bakes the lightmap: irradiance (BC6H) + the sun by N·L; parts without lightmap coordinates use the palette', async () => {
+    const lit = makeVmdl('models/floor.vmdl', [
+      { pos: [0, 0, 0], uv: [0, 0], lm: [0, 0] }, { pos: [64, 0, 0], uv: [1, 0], lm: [1, 0] }, { pos: [64, 64, 0], uv: [1, 1], lm: [1, 1] }, { pos: [0, 64, 0], uv: [0, 1], lm: [0, 1] },
+    ], [{ material: 'materials/wall.vmat', indices: [0, 1, 2, 0, 2, 3] }]);
+    const lf: Record<string, Uint8Array> = {
+      ...files,
+      'models/floor.vmdl_c': lit,
+      'maps/lit/world.vwrld_c': makeLitWorld('maps/lit/worldnodes/n0', 'maps/lit/entities/default_ents.vents', ['maps/lit/lightmaps/irradiance.vtex']),
+      'maps/lit/lightmaps/irradiance.vtex_c': makeVtexRaw(4, 4, 19, bc6hBlock([0, 0, 0], [0, 0, 0], new Array(16).fill(0))),
+      'maps/lit/worldnodes/n0.vwnod_c': makeNode([
+        { model: 'models/floor.vmdl', transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
+        { model: 'models/box.vmdl', transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 100] },
+      ]),
+      'maps/lit/entities/default_ents.vents_c': makeEntities([{ classname: 'light_environment', angles: new Float32Array([90, 0, 0]), color: new Float32Array([255, 255, 255]), brightness: 1 }]),
+    };
+    const m = await loadVmap(file('world.vwrld_c', lf['maps/lit/world.vwrld_c']!, 'maps/lit/world.vwrld_c'), ctxOf(lf));
+    expect(m.lightmap).toMatchObject({ width: 4, height: 8, rgb: true, scale: 2 });
+    const sunlit = Math.round(127.5 * Math.pow(0.55, 1 / 2.2));
+    expect(m.lightmap!.data[(1 * 4 + 1) * 3]).toBe(sunlit); // floor texel: no irradiance, the sun from straight above
+    const mesh = m.meshes[0]!;
+    expect(mesh.uv2).toBeTruthy();
+    for (const v of mesh.uv2!) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+    // the box (no lightmap coordinates) samples the palette rows below the lightmap
+    expect(Array.from(mesh.uv2!).some((v, i) => i % 2 === 1 && v > 0.5)).toBe(true);
+  });
+});
+
+describe('BC6H', () => {
+  it('decodes a mode 11 block: unquantized endpoints, interpolation, half floats', () => {
+    const out = decodeBC6H(bc6hBlock([512, 256, 0], [1023, 1023, 1023], [0, 15, ...new Array(14).fill(0)]), 0, 4, 4);
+    const unq = (x: number) => (x === 0 ? 0 : x === 1023 ? 0xffff : ((x << 15) + 0x4000) >> 9);
+    const toHalf = (h: number) => { const e = h >> 10, mm = h & 1023; return e === 0 ? mm * 2 ** -24 : (1 + mm / 1024) * 2 ** (e - 15); };
+    expect(out[0]).toBeCloseTo(toHalf((unq(512) * 31) >> 6), 6);
+    expect(out[1]).toBeCloseTo(toHalf((unq(256) * 31) >> 6), 6);
+    expect(out[2]).toBe(0);
+    expect(out[3]).toBe(65504); // index 15 → e1, the largest half
   });
 });

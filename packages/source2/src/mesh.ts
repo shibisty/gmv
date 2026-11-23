@@ -5,7 +5,7 @@ import { decodeIndexBuffer, decodeVertexBuffer } from './meshopt';
 import { kvArr, kvNum, kvNums, kvObj, kvStr, readResource, type Resource } from './resource';
 import type { KV } from './kv3';
 
-interface Field { name: string; index: number; format: number; offset: number }
+interface Field { name: string; index: number; format: number; offset: number; semantic: string }
 interface Buffer { count: number; stride: number; fields: Field[]; data: Uint8Array }
 
 const DXGI = { RGBA32F: 2, RGB32F: 6, RGBA16F: 10, RG32F: 16, RGBA8: 28, RG16F: 34, RG16UN: 35, RG16SN: 37, R32U: 42, R32F: 41 } as const;
@@ -23,7 +23,7 @@ function blobOrString(v: KV | undefined): string {
 
 function readBuffer(res: Resource, d: Record<string, KV>, vertex: boolean): Buffer {
   const count = kvNum(d.m_nElementCount), stride = kvNum(d.m_nElementSizeInBytes);
-  const fields: Field[] = kvArr(d.m_inputLayoutFields).map((f) => { const o = kvObj(f)!; return { name: blobOrString(o.m_pSemanticName).toUpperCase(), index: kvNum(o.m_nSemanticIndex), format: kvNum(o.m_Format), offset: kvNum(o.m_nOffset) }; });
+  const fields: Field[] = kvArr(d.m_inputLayoutFields).map((f) => { const o = kvObj(f)!; return { name: blobOrString(o.m_pSemanticName).toUpperCase(), index: kvNum(o.m_nSemanticIndex), format: kvNum(o.m_Format), offset: kvNum(o.m_nOffset), semantic: blobOrString(o.m_szShaderSemantic) }; });
   let raw: Uint8Array;
   const inline = d.m_pData;
   let meshopt = kvNum(d.m_bMeshoptCompressed) === 1, zs = kvNum(d.m_bCompressedZSTD) === 1;
@@ -65,13 +65,17 @@ function unpackFrame1(bx: number, by: number, out: Float32Array, o: number) {
   out[o] = x * l * xs; out[o + 1] = y * l * ys; out[o + 2] = z * l * zs;
 }
 
-interface Attribs { pos: Float32Array; nor: Float32Array; uv: Float32Array; color: Uint8Array | null }
+interface Attribs { pos: Float32Array; nor: Float32Array; uv: Float32Array; uv2: Float32Array | null; color: Uint8Array | null }
 /** Vertex attributes of n vertices; each stream is a buffer with the index of its first vertex (a draw call may bind several). */
 function attributes(streams: Array<{ b: Buffer; first: number }>, n: number): Attribs {
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
   let color: Uint8Array | null = null;
   const find = (name: string, idx = 0) => { for (const s of streams) { const f = s.b.fields.find((x) => x.name === name && x.index === idx); if (f) return { ...s, f, dv: new DataView(s.b.data.buffer, s.b.data.byteOffset, s.b.data.byteLength) }; } return null; };
   const P = find('POSITION'), N = find('NORMAL'), T = find('TEXCOORD'), C = find('COLOR') ?? find('VERTEXPAINTTINTCOLOR');
+  // lightmap coordinates: a map-compiled texcoord that no shader semantic names (CS2: texcoord 3, R16G16_UNORM)
+  let L: ReturnType<typeof find> = null;
+  for (const s of streams) { const f = s.b.fields.find((x) => x.name === 'TEXCOORD' && x.index > 0 && !x.semantic); if (f) { L = { ...s, f, dv: new DataView(s.b.data.buffer, s.b.data.byteOffset, s.b.data.byteLength) }; break; } }
+  const uv2 = L ? new Float32Array(n * 2) : null;
   for (let i = 0; i < n; i++) {
     if (P) { const o = (P.first + i) * P.b.stride + P.f.offset; for (let k = 0; k < 3; k++) pos[i * 3 + k] = P.dv.getFloat32(o + k * 4, true); }
     if (N) {
@@ -88,9 +92,15 @@ function attributes(streams: Array<{ b: Buffer; first: number }>, n: number): At
       else if (fm === DXGI.RG16SN) { uv[i * 2] = dv.getInt16(o, true) / 32767; uv[i * 2 + 1] = dv.getInt16(o + 2, true) / 32767; }
       else if (fm === DXGI.RG16UN) { uv[i * 2] = dv.getUint16(o, true) / 65535; uv[i * 2 + 1] = dv.getUint16(o + 2, true) / 65535; }
     }
+    if (L && uv2) {
+      const o = (L.first + i) * L.b.stride + L.f.offset, dv = L.dv, fm = L.f.format;
+      if (fm === DXGI.RG16UN) { uv2[i * 2] = dv.getUint16(o, true) / 65535; uv2[i * 2 + 1] = dv.getUint16(o + 2, true) / 65535; }
+      else if (fm === DXGI.RG16F) { uv2[i * 2] = half(dv.getUint16(o, true)); uv2[i * 2 + 1] = half(dv.getUint16(o + 2, true)); }
+      else if (fm === DXGI.RG32F) { uv2[i * 2] = dv.getFloat32(o, true); uv2[i * 2 + 1] = dv.getFloat32(o + 4, true); }
+    }
     if (C && C.f.format === DXGI.RGBA8) { const o = (C.first + i) * C.b.stride + C.f.offset; color ??= new Uint8Array(n * 4); color.set(C.b.data.subarray(o, o + 4), i * 4); }
   }
-  return { pos, nor, uv, color };
+  return { pos, nor, uv, uv2, color };
 }
 
 export interface DrawMesh extends Mesh { tint?: number[] }
@@ -141,6 +151,7 @@ export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: 
         name: `${label} #${dk}`, texture: mat.replace(/^materials\//, '').replace(/\.vmat$/, ''), materialPaths: mat ? [mat.replace(/\.vmat$/, '') + '.vmat_c'] : [], ...(mat ? { material: mat.replace(/\.vmat$/, '') + '.vmat_c' } : {}),
         vertexCount: n, pos: a.pos, nor: a.nor, uv: a.uv, bone: new Float32Array(0), weight: new Float32Array(0), indices, skinned: false,
         ...(a.color ? { vertexShade: a.color } : {}),
+        ...(a.uv2 ? { uv2: a.uv2 } : {}),
         ...(tint.length >= 3 && (tint[0] !== 1 || tint[1] !== 1 || tint[2] !== 1) ? { tint } : {}),
       });
     }

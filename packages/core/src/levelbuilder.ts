@@ -18,6 +18,8 @@ export class LevelBuilder {
   readonly scene: InstancedScene = { meshes: [], protos: [], placements: [] };
   private readonly protoParts: number[][] = [];
   tris = 0;
+  /** Lightmap coordinates for instance parts without uv2, in meshes where other parts have them. */
+  missingUV2: [number, number] = [0, 0];
 
   private group(key: string, name: string, p: Mesh, hidden: boolean): Group {
     let g = this.groups.get(key);
@@ -54,6 +56,7 @@ export class LevelBuilder {
     const meshes: Mesh[] = [];
     for (const g of this.groups.values()) {
       const pos = new Float32Array(g.nV * 3), nor = new Float32Array(g.nV * 3), uv = new Float32Array(g.nV * 2);
+      const uv2 = g.items.some((it) => it.p.uv2) ? new Float32Array(g.nV * 2) : null;
       const indices = g.nV > 65535 ? new Uint32Array(g.nI) : new Uint16Array(g.nI);
       let v0 = 0, i0 = 0;
       for (const { p, M, flip } of g.items) {
@@ -65,6 +68,10 @@ export class LevelBuilder {
           const ax = nx * M[0]! + ny * M[4]! + nz * M[8]!, ay = nx * M[1]! + ny * M[5]! + nz * M[9]!, az = nx * M[2]! + ny * M[6]! + nz * M[10]!, l = Math.hypot(ax, ay, az) || 1;
           nor[o] = ax / l; nor[o + 1] = ay / l; nor[o + 2] = az / l;
           uv[(v0 + i) * 2] = p.uv[i * 2]!; uv[(v0 + i) * 2 + 1] = p.uv[i * 2 + 1]!;
+        }
+        if (uv2) {
+          if (p.uv2) uv2.set(p.uv2.subarray(0, n * 2), v0 * 2);
+          else for (let i = 0; i < n; i++) { uv2[(v0 + i) * 2] = this.missingUV2[0]; uv2[(v0 + i) * 2 + 1] = this.missingUV2[1]; }
         }
         const idx = p.indices;
         for (let i = 0; i + 2 < idx.length; i += 3) {
@@ -78,7 +85,7 @@ export class LevelBuilder {
       const P = g.proto;
       meshes.push({
         name: g.name, texture: P.texture, material: P.material, normalMap: P.normalMap, surface: P.surface, color: P.color, alphaTest: P.alphaTest, ...(P.image ? { image: P.image } : {}), ...(P.screenFx ? { screenFx: P.screenFx } : {}),
-        vertexCount: g.nV, pos, nor, uv, bone: new Float32Array(0), weight: new Float32Array(0), indices, skinned: false, ...(g.hidden ? { defaultHidden: true } : {}),
+        vertexCount: g.nV, pos, nor, uv, bone: new Float32Array(0), weight: new Float32Array(0), indices, skinned: false, ...(g.hidden ? { defaultHidden: true } : {}), ...(uv2 ? { uv2 } : {}),
       });
     }
     this.scene.meshes = meshes.map((_, i) => i);

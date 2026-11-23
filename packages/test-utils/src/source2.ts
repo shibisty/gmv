@@ -124,16 +124,17 @@ export function meshoptIndices(idx: ArrayLike<number>): Uint8Array {
   return b.toU8();
 }
 
-export interface S2Vertex { pos: [number, number, number]; uv: [number, number] }
+export interface S2Vertex { pos: [number, number, number]; uv: [number, number]; /** Lightmap coordinates (a texcoord without shader semantic). */ lm?: [number, number] }
 
 /** A model with one embedded mesh: one vertex buffer (POSITION f32×3, TEXCOORD f32×2), one draw call per material. */
 export function makeVmdl(name: string, verts: S2Vertex[], draws: Array<{ material: string; indices: number[] }>): Uint8Array {
-  const stride = 20, vb = new Bin();
-  for (const v of verts) vb.f32s(...v.pos, ...v.uv);
+  const withLm = verts.some((v) => v.lm), stride = withLm ? 28 : 20, vb = new Bin();
+  for (const v of verts) { vb.f32s(...v.pos, ...v.uv); if (withLm) vb.f32s(...(v.lm ?? [0, 0])); }
   const allIdx = draws.flatMap((d) => d.indices);
-  const layout = [
+  const layout: KVIn[] = [
     { m_pSemanticName: 'POSITION', m_nSemanticIndex: 0, m_Format: 6, m_nOffset: 0, m_nSlot: 0 },
-    { m_pSemanticName: 'TEXCOORD', m_nSemanticIndex: 0, m_Format: 16, m_nOffset: 12, m_nSlot: 0 },
+    { m_pSemanticName: 'TEXCOORD', m_nSemanticIndex: 0, m_Format: 16, m_nOffset: 12, m_nSlot: 0, m_szShaderSemantic: 'LowPrecisionUv' },
+    ...(withLm ? [{ m_pSemanticName: 'texcoord', m_nSemanticIndex: 3, m_Format: 16, m_nOffset: 20, m_nSlot: 0, m_szShaderSemantic: '' }] : []),
   ];
   const ctrl = kv3({ embedded_meshes: [{
     m_Name: 'meshset_0', m_nMeshIndex: 0, m_nDataBlock: 4, // RERL comes first: 0 RERL, 1 CTRL, 2 MVTX, 3 MIDX, 4 MDAT
@@ -166,16 +167,42 @@ export function makeVmat(name: string, color: string, shader = 'csgo_complex.vfx
   })]], color ? [color] : []);
 }
 
+/** A texture with one mip: header + raw mip data (format: 4 RGBA8888, 19 BC6H, 20 BC7…; flags 16 = cube). */
+export function makeVtexRaw(w: number, h: number, format: number, data: Uint8Array, flags = 0): Uint8Array {
+  const d = new Bin();
+  d.u16(1).u16(flags).f32s(0, 0, 0, 0).u16(w).u16(h).u16(1).u8(format).u8(1).u32(0).u32(8).u32(0);
+  const res = resource([['DATA', d.toU8()]]);
+  const out = new Uint8Array(res.length + data.length);
+  out.set(res); out.set(data, res.length);
+  return out;
+}
+
 /** An RGBA8888 texture with one mip, filled with one color. */
 export function makeVtex(w: number, h: number, rgba: [number, number, number, number]): Uint8Array {
-  const d = new Bin();
-  d.u16(1).u16(0).f32s(0, 0, 0, 0).u16(w).u16(h).u16(1).u8(4).u8(1).u32(0).u32(8).u32(0);
-  const res = resource([['DATA', d.toU8()]]);
   const px = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) px.set(rgba, i * 4);
-  const out = new Uint8Array(res.length + px.length);
-  out.set(res); out.set(px, res.length);
+  return makeVtexRaw(w, h, 4, px);
+}
+
+/** A BC6H block in mode 11 (one region, 10-bit endpoints, not transformed): endpoints e0/e1 (RGB 0..1023), 4-bit indices. */
+export function bc6hBlock(e0: [number, number, number], e1: [number, number, number], indices: number[]): Uint8Array {
+  const bits: number[] = [];
+  const put = (v: number, n: number) => { for (let i = 0; i < n; i++) bits.push((v >> i) & 1); };
+  put(0b00011, 5);
+  for (const c of e0) put(c, 10);
+  for (const c of e1) put(c, 10);
+  indices.forEach((ix, i) => put(ix, i === 0 ? 3 : 4));
+  const out = new Uint8Array(16);
+  bits.forEach((b, i) => { out[i >> 3] = out[i >> 3]! | (b << (i & 7)); });
   return out;
+}
+
+/** A world with lightmaps: uv scale and the lightmap paths (irradiance, direct_light_shadows). */
+export function makeLitWorld(nodePrefix: string, entities: string, lightmaps: string[], uvScale: [number, number] = [1, 1]): Uint8Array {
+  return resource([['DATA', kv3({
+    m_worldNodes: [{ m_worldNodePrefix: nodePrefix }], m_entityLumps: [entities],
+    m_worldLightingInfo: { m_bHasLightmaps: true, m_vLightmapUvScale: new Float32Array(uvScale), m_lightMaps: lightmaps },
+  })]]);
 }
 
 /** A world (vwrld) with one node and an entity lump. */
