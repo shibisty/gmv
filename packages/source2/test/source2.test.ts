@@ -96,6 +96,14 @@ describe('Source 2: models and maps', () => {
     expect(xs.has(-64)).toBe(true); // yaw 90°: X → Y, Y → -X
   });
 
+  it('reads the older layout: binary MBUF buffers and snake_case CTRL keys', async () => {
+    const old = makeVmdl('models/old.vmdl', quad(5), [{ material: 'materials/wall.vmat', indices: [0, 1, 2, 0, 2, 3] }], { binaryBuffers: true });
+    const m = await loadVmdl(file('old.vmdl_c', old), ctxOf(files));
+    expect(m.meshes).toHaveLength(1);
+    expect(Array.from(m.meshes[0]!.pos.slice(6, 9))).toEqual([64, 64, 5]);
+    expect(Array.from(m.meshes[0]!.indices)).toEqual([0, 1, 2, 0, 2, 3]);
+  });
+
   it('resolves the color texture through the material and decodes it with the vtex_c codec', async () => {
     const fmt = source2Engine.formats!.find((f) => f.id === 'source2-vmdl')!;
     const entry = (p: string) => (files[p] ? [{ fileOf: () => ({ name: p.split('/').pop()!, path: p, arrayBuffer: async () => files[p]!.slice().buffer }), read: async () => files[p]! }, p] : null);

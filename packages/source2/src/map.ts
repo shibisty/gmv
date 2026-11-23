@@ -4,7 +4,7 @@ import { boundsOf } from '@gmvjs/core/geometry';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Lightmap, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
-import { modelMeshes, meshesFromRender, type DrawMesh } from './mesh';
+import { embeddedDraws, modelMeshes, type DrawMesh } from './mesh';
 import { kvArr, kvNum, kvNums, kvObj, kvStr, readResource, type Resource } from './resource';
 
 const strip = (p: string) => p.toLowerCase().replace(/\\/g, '/').replace(/_c$/, '');
@@ -215,7 +215,8 @@ export async function loadVmap(main: VFile, ctx: LoadContext): Promise<Model> {
       const u8 = await read(key);
       if (u8) {
         const parts = await modelMeshes(readResource(u8), key.split('/').pop()!, read);
-        read_ = parts.length > 0;
+        // a model without render meshes (physics only, e.g. a button's volume) is not an error
+        read_ = parts.length > 0 || !readResource(u8).blocks.some((b) => b.type === 'MDAT' || b.type === 'MVTX' || b.type === 'MBUF');
         await applyMaterials(parts, ctx, matCache);
         const vis = parts.filter((p) => !p.defaultHidden);
         if (vis.length) pr = { pi: B.proto(key, vis, label, (q) => `${label} · ${q.texture}`), parts: vis };
@@ -250,11 +251,8 @@ export async function loadVmap(main: VFile, ctx: LoadContext): Promise<Model> {
       const u8m = path ? await read(path) : null;
       if (!u8m) { if (path) missing.add(strip(path)); continue; }
       const res = readResource(u8m);
-      const ctrl = kvObj(res.kv('CTRL'));
-      const em = kvObj(kvArr(ctrl?.embedded_meshes)[0]);
-      const md = em ? kvObj(res.kvAt(kvNum(em.m_nDataBlock, -1))) : null;
-      if (!em || !md) { missing.add(strip(path)); continue; }
-      const draws = meshesFromRender(res, md, em, path.split('/').pop()!.replace(/\.vmdl$/, ''));
+      const draws = embeddedDraws(res, 0, path.split('/').pop()!.replace(/\.vmdl$/, ''));
+      if (!draws) { missing.add(strip(path)); continue; }
       await applyMaterials(draws.filter((d): d is DrawMesh => !!d), ctx, matCache);
       const frags = kvArr(a.m_aggregateMeshes).map((f) => kvObj(f)!);
       if (frags.length && !('m_nDrawCallIndex' in frags[0]!)) continue;

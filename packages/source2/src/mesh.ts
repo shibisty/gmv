@@ -46,6 +46,44 @@ function readBuffer(res: Resource, d: Record<string, KV>, vertex: boolean): Buff
   return { count, stride, fields, data };
 }
 
+/** Binary VBIB / MBUF block (older compiled meshes): vertex and index buffer descriptions with their data. */
+export function readBinaryVbib(res: Resource, index: number): { vbs: Buffer[]; ibs: Buffer[] } | null {
+  const b = res.blocks[index];
+  if (!b || b.size < 16) return null;
+  const dv = res.dv, u8 = res.u8, o = b.offset;
+  const list = (at: number, n: number, vertex: boolean): Buffer[] => {
+    const out: Buffer[] = [];
+    for (let i = 0; i < n; i++) {
+      const e = at + i * 24;
+      const count = dv.getUint32(e, true), sz = dv.getInt32(e + 4, true), stride = sz & 0x3ffffff;
+      const meshopt = (sz & 0x4000000) === 0, zs = (sz & 0x8000000) !== 0;
+      const aOff = e + 8 + dv.getUint32(e + 8, true), aN = dv.getUint32(e + 12, true);
+      const dOff = e + 16 + dv.getUint32(e + 16, true), total = dv.getInt32(e + 20, true);
+      const fields: Field[] = [];
+      for (let k = 0; k < aN; k++) {
+        const fo = aOff + k * 56;
+        let name = '';
+        for (let p = fo; p < fo + 32 && u8[p]; p++) name += String.fromCharCode(u8[p]!);
+        fields.push({ name: name.toUpperCase(), index: dv.getInt32(fo + 32, true), format: dv.getUint32(fo + 36, true), offset: dv.getUint32(fo + 40, true), semantic: '' });
+      }
+      let raw = u8.subarray(dOff, dOff + total);
+      let data: Uint8Array;
+      if (count * stride > total) {
+        if (zs) raw = zstd(raw);
+        if (!meshopt) data = raw;
+        else if (vertex) data = decodeVertexBuffer(count, stride, raw);
+        else { const ib = decodeIndexBuffer(count, stride === 4 ? 4 : 2, raw); data = new Uint8Array(ib.buffer, ib.byteOffset, ib.byteLength); }
+      } else data = raw;
+      out.push({ count, stride, fields, data });
+    }
+    return out;
+  };
+  return {
+    vbs: list(o + dv.getUint32(o, true), dv.getUint32(o + 4, true), true),
+    ibs: list(o + 8 + dv.getUint32(o + 8, true), dv.getUint32(o + 12, true), false),
+  };
+}
+
 /** Normals from the CS2 packed tangent frame (R32_UINT). */
 function unpackFrame2(p: number, out: Float32Array, o: number) {
   let x = (((p >>> 12) & 0x3ff) / 1023) * 2 - 1, y = (((p >>> 22) & 0x3ff) / 1023) * 2 - 1;
@@ -130,9 +168,11 @@ export interface DrawMesh extends Mesh { tint?: number[] }
  * A render mesh (MDAT/DATA of a vmesh, CRenderMesh) plus its buffer description (CTRL entry or VBIB) → draw calls as meshes.
  * The array is indexed by draw call (aggregates refer to draw calls by number); skipped calls are holes.
  */
-export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: Record<string, KV>, label: string, remap?: ArrayLike<number>): Array<DrawMesh | undefined> {
-  const vbs = kvArr(vbib.m_vertexBuffers).map((v) => readBuffer(res, kvObj(v)!, true));
-  const ibs = kvArr(vbib.m_indexBuffers).map((v) => readBuffer(res, kvObj(v)!, false));
+export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: Record<string, KV> | { vbs: Buffer[]; ibs: Buffer[] }, label: string, remap?: ArrayLike<number>): Array<DrawMesh | undefined> {
+  const pre = 'vbs' in vbib && Array.isArray(vbib.vbs) ? (vbib as { vbs: Buffer[]; ibs: Buffer[] }) : null;
+  const kvb = vbib as Record<string, KV>;
+  const vbs = pre ? pre.vbs : kvArr(kvb.m_vertexBuffers).map((v) => readBuffer(res, kvObj(v)!, true));
+  const ibs = pre ? pre.ibs : kvArr(kvb.m_indexBuffers).map((v) => readBuffer(res, kvObj(v)!, false));
   const out: Array<DrawMesh | undefined> = [];
   let k = 0;
   for (const so of kvArr(data.m_sceneObjects)) {
@@ -181,6 +221,17 @@ export function meshesFromRender(res: Resource, data: Record<string, KV>, vbib: 
   return out;
 }
 
+/** Draw calls of one embedded mesh (CTRL entry `index`), indexed by draw call; null when the model has none. */
+export function embeddedDraws(res: Resource, index = 0, label = 'mesh'): Array<DrawMesh | undefined> | null {
+  const e = kvObj(kvArr(kvObj(res.kv('CTRL'))?.embedded_meshes)[index]);
+  if (!e) return null;
+  const md = kvObj(res.kvAt(kvNum(e.m_nDataBlock ?? e.data_block, -1)));
+  if (!md) return null;
+  const vi = kvNum(e.m_nVBIBBlock ?? e.vbib_block, -1);
+  const vbib = vi >= 0 ? kvObj(res.kvAt(vi)) ?? readBinaryVbib(res, vi) ?? e : e;
+  return meshesFromRender(res, md, vbib, kvStr(e.m_Name ?? e.name) || label);
+}
+
 /** a & b for 64-bit masks read as numbers: values beyond 2^53 are "all groups". */
 function maskAnd(a: number, b: number): boolean {
   if (!Number.isFinite(a) || !Number.isFinite(b) || a >= 2 ** 53 || b >= 2 ** 53) return true;
@@ -200,11 +251,15 @@ export async function modelMeshes(res: Resource, label: string, readPath: (p: st
   const ctrl = kvObj(res.kv('CTRL'));
   for (const em of kvArr(ctrl?.embedded_meshes)) {
     const e = kvObj(em)!;
-    const mi = kvNum(e.m_nMeshIndex);
+    // newer CTRL: m_nMeshIndex / m_nDataBlock / m_nVBIBBlock; older: mesh_index / data_block / vbib_block
+    const mi = kvNum(e.m_nMeshIndex ?? e.mesh_index);
     if (!inLod0(mi)) continue;
-    const md = kvObj(res.kvAt(kvNum(e.m_nDataBlock, -1)));
+    const md = kvObj(res.kvAt(kvNum(e.m_nDataBlock ?? e.data_block, -1)));
     if (!md) continue;
-    for (const m of meshesFromRender(res, md, e, kvStr(e.m_Name) || label, remapOf(mi))) if (m) out.push(m);
+    // buffers described in the CTRL entry itself, or in a separate block (MBUF / VBIB: KV3 or binary)
+    const vi = kvNum(e.m_nVBIBBlock ?? e.vbib_block, -1);
+    const vbib = vi >= 0 ? kvObj(res.kvAt(vi)) ?? readBinaryVbib(res, vi) ?? e : e;
+    for (const m of meshesFromRender(res, md, vbib, kvStr(e.m_Name ?? e.name) || label, remapOf(mi))) if (m) out.push(m);
   }
   if (!out.length) {
     const refs = kvArr(data.m_refMeshes);
@@ -216,7 +271,8 @@ export async function modelMeshes(res: Resource, label: string, readPath: (p: st
       if (!u8) continue;
       const mr = readResource(u8);
       const md = kvObj(mr.kv('DATA'));
-      const vb = kvObj(mr.kv('MBUF')) ?? kvObj(mr.kv('VBIB'));
+      const bi = mr.blocks.findIndex((b) => b.type === 'MBUF' || b.type === 'VBIB');
+      const vb = bi < 0 ? null : kvObj(mr.kvAt(bi)) ?? readBinaryVbib(mr, bi);
       if (md && vb) for (const m of meshesFromRender(mr, md, vb, label, remapOf(i))) if (m) out.push(m);
     }
   }

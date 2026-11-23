@@ -52,7 +52,7 @@ export function kv3(root: KVIn): Uint8Array {
     .i32(c1).i32(1).i32(0).i32(types.length).u16(0).u16(0)
     .i32(u1.length + u2.length).i32(u1.length + u2.length).i32(0).i32(0)
     .i32(0).i32(0)
-    .i32(u1.length).i32(u1.length).i32(u2.length).i32(u2.length)
+    .i32(u1.length).i32(0).i32(u2.length).i32(0) // uncompressed: the game leaves the compressed sizes at 0
     .i32(b1.length).i32(0).i32(n4).i32(n8).i32(0).i32(objLens.length).i32(0).i32(0);
   h.bytes(u1).bytes(u2);
   return h.toU8();
@@ -130,7 +130,7 @@ export function meshoptIndices(idx: ArrayLike<number>): Uint8Array {
 export interface S2Vertex { pos: [number, number, number]; uv: [number, number]; /** Lightmap coordinates (a texcoord without shader semantic). */ lm?: [number, number]; /** Bone (mesh-local index, one weight). */ bone?: number }
 
 export interface S2Bone { name: string; parent: number; pos: [number, number, number]; /** x y z w */ rot: [number, number, number, number] }
-export interface S2ModelOptions { bones?: S2Bone[]; /** mesh-local bone index → model bone */ remap?: number[]; refs?: string[] }
+export interface S2ModelOptions { bones?: S2Bone[]; /** mesh-local bone index → model bone */ remap?: number[]; refs?: string[]; /** Older layout: buffers in a binary MBUF block, snake_case CTRL keys, data stored as is. */ binaryBuffers?: boolean }
 
 /** A model with one embedded mesh: one vertex buffer (POSITION f32×3, TEXCOORD f32×2), one draw call per material. */
 export function makeVmdl(name: string, verts: S2Vertex[], draws: Array<{ material: string; indices: number[] }>, opts: S2ModelOptions = {}): Uint8Array {
@@ -165,6 +165,16 @@ export function makeVmdl(name: string, verts: S2Vertex[], draws: Array<{ materia
     },
     m_remappingTable: opts.remap ?? bones.map((_, i) => i), m_remappingTableStarts: [0],
   });
+  if (opts.binaryBuffers) {
+    const ib = new Bin();
+    for (const i of allIdx) ib.u16(i);
+    return resource([
+      ['MDAT', mdat],
+      ['MBUF', binaryVbib([{ count: verts.length, stride, fields: layout as Array<Record<string, KVIn>>, data: vb.toU8() }], [{ count: allIdx.length, stride: 2, data: ib.toU8() }])],
+      ['CTRL', kv3({ embedded_meshes: [{ name: 'meshset_0', mesh_index: 0, data_block: 1, vbib_block: 2, morph_block: -1 }] })],
+      ['DATA', data],
+    ], [...draws.map((d) => d.material), ...(opts.refs ?? [])]);
+  }
   return resource([
     ['CTRL', ctrl],
     ['MVTX', meshoptVertices(vb.toU8(), verts.length, stride)],
@@ -282,4 +292,25 @@ export function makeNmClip(skeleton: string, frames: number, duration: number, t
     m_compressedPoseOffsets: offsets, m_compressedPoseData: data, m_bIsAdditive: false,
   });
   return resource([['DATA', kv]], [skeleton]);
+}
+
+/** Binary VBIB / MBUF block: 24-byte buffer headers (self-relative offsets), 56-byte attributes, uncompressed data (bit 26 set). */
+function binaryVbib(vbs: Array<{ count: number; stride: number; fields: Array<Record<string, KVIn>>; data: Uint8Array }>, ibs: Array<{ count: number; stride: number; data: Uint8Array }>): Uint8Array {
+  const b = new Bin();
+  b.u32(0).u32(vbs.length).u32(0).u32(ibs.length);
+  const vAt = b.pos; b.zeros(vbs.length * 24);
+  const iAt = b.pos; b.zeros(ibs.length * 24);
+  b.patchU32(0, vAt).patchU32(8, iAt - 8);
+  const all = [...vbs.map((v) => ({ ...v, at: 0 })), ...ibs.map((v) => ({ ...v, fields: [] as Array<Record<string, KVIn>>, at: 0 }))];
+  all.forEach((x, k) => {
+    const e = k < vbs.length ? vAt + k * 24 : iAt + (k - vbs.length) * 24;
+    b.patchU32(e, x.count).patchU32(e + 4, x.stride | 0x4000000);
+    b.align(4);
+    b.patchU32(e + 8, b.pos - (e + 8)).patchU32(e + 12, x.fields.length);
+    for (const f of x.fields) { const st = b.pos; b.fixed(String(f.m_pSemanticName), 32).i32(Number(f.m_nSemanticIndex)).u32(Number(f.m_Format)).u32(Number(f.m_nOffset)).i32(0).u32(0).i32(0); void st; }
+    b.align(4);
+    b.patchU32(e + 16, b.pos - (e + 16)).patchU32(e + 20, x.data.length);
+    b.bytes(x.data);
+  });
+  return b.toU8();
 }

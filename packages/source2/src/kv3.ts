@@ -74,8 +74,10 @@ export function readKV3(u8: Uint8Array, o = 0, end = u8.length): KV {
   } else { un1 = sizeTotal; cm1 = compTotal; }
   // before v5, zstd keeps the buffer and the blobs in one frame
   const zstdTogether = version < 5 && method === 2;
-  const buf1 = decompress(method, u8.subarray(p, p + cm1), zstdTogether ? un1 + blobBytes : un1);
-  p += method === 0 && version < 5 ? un1 : cm1;
+  // uncompressed blocks may leave the compressed sizes at 0
+  const len1 = method === 0 ? un1 : cm1;
+  const buf1 = decompress(method, u8.subarray(p, p + len1), zstdTogether ? un1 + blobBytes : un1);
+  p += len1;
   const v1 = new DataView(buf1.buffer, buf1.byteOffset, buf1.byteLength);
 
   // buffer 1: lanes, then strings (v5: in the 1-byte lane; before: after the lanes), then types (before v5)
@@ -100,8 +102,9 @@ export function readKV3(u8: Uint8Array, o = 0, end = u8.length): KV {
     // strings at the current position of the 1-byte lane
     const sEnd = readStrings(lanes1.b1.start + lanes1.b1.p);
     lanes1.b1.p = sEnd - lanes1.b1.start;
-    const buf2 = decompress(method, u8.subarray(p, p + cm2), un2);
-    p += method === 0 ? un2 : cm2;
+    const len2 = method === 0 ? un2 : cm2;
+    const buf2 = decompress(method, u8.subarray(p, p + len2), un2);
+    p += len2;
     const v2 = new DataView(buf2.buffer, buf2.byteOffset, buf2.byteLength);
     let o2 = objCount2 * 4;
     objLens = v2;

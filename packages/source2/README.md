@@ -42,7 +42,7 @@ const session = new ViewerSession(createRegistry([gltf.engine, assimpEngine]), g
 
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/source2/cs2` | `cs2` | Counter-Strike 2 | 🟡 beta | open the game folder `game/csgo` (`pak01_dir.vpk` + parts, `maps/*.vpk`) and pick `maps/<map>.vmap_c` |
+| `@gmvjs/source2/cs2` | `cs2` | Counter-Strike 2 | 🟡 beta | open the game folder `game/csgo` (`pak01_dir.vpk` + parts, `maps/*.vpk`) and pick `maps/<map>.vmap_c`; checked on de_dust2, de_mirage, de_inferno, de_nuke, de_ancient, de_anubis, de_vertigo, de_overpass, de_train, de_cache, de_cbble, de_poseidon, cs_office, cs_italy, ar_baggage |
 | `@gmvjs/source2/gltf` | `source2` | Source 2: Dota 2, Half-Life: Alyx — via glTF export | 🔌 bridge (via export) | the `assimp` format from `@gmvjs/assimp` |
 
 ## Formats
@@ -60,7 +60,7 @@ const session = new ViewerSession(createRegistry([gltf.engine, assimpEngine]), g
 
 ### Models (`vmdl_c`)
 
-- Embedded meshes (`CTRL` + `MDAT`, buffers in `MVTX` / `MIDX`) or referenced `vmesh_c`; LOD 0 and the default body group (`m_nDefaultMeshGroupMask`: third-person body, no defuse kit…).
+- Embedded meshes (`CTRL` + `MDAT`, buffers in `MVTX` / `MIDX`, or the older binary `MBUF` / `VBIB` block) or referenced `vmesh_c`; LOD 0 and the default body group (`m_nDefaultMeshGroupMask`: third-person body, no defuse kit…).
 - Skeleton (`m_modelSkeleton`) and skinning: up to 4 bones per vertex, mesh-local indices remapped by the model's table.
 - Buffers: meshopt vertex and index codecs (v0/v1), optionally Zstandard; several vertex streams per draw call.
 - Attributes: position, CS2 packed normals (`R32_UINT`) and the older RGBA8 frame, UV (`R32G32`, `R16G16` float / snorm / unorm).
