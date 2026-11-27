@@ -15,6 +15,7 @@
     "./packages/4a",
     "./packages/all",
     "./packages/assimp",
+    "./packages/atmosfear",
     "./packages/codecs",
     "./packages/collada",
     "./packages/core",

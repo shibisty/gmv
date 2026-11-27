@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/atmosfear",
+  "version": "0.1.1",
+  "description": "gmv: AtmosFear (Action Forms) — Cryostasis: Sleep of Reason (CMF models, CHA animations, CSF levels)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cryostasis": "./src/games/cryostasis.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

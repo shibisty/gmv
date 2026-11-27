@@ -1,0 +1,58 @@
+{
+  "name": "@gmvjs/atmosfear",
+  "version": "0.1.1",
+  "description": "gmv: AtmosFear (Action Forms) — Cryostasis: Sleep of Reason (CMF models, CHA animations, CSF levels)",
+  "keywords": [
+    "atmosfear",
+    "cha",
+    "cmf",
+    "cryostasis",
+    "csf",
+    "gmv",
+    "vivisector"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/atmosfear#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/atmosfear"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cryostasis": {
+      "gmv-source": "./src/games/cryostasis.ts",
+      "types": "./dist/games/cryostasis.d.ts",
+      "import": "./dist/games/cryostasis.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.1"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

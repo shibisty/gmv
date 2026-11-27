@@ -44,6 +44,7 @@
   "dependencies": {
     "@gmvjs/4a": "^0.1.1",
     "@gmvjs/assimp": "^0.1.1",
+    "@gmvjs/atmosfear": "^0.1.1",
     "@gmvjs/core": "^0.1.1",
     "@gmvjs/creation1": "^0.1.1",
     "@gmvjs/cryengine1": "^0.1.1",
