@@ -8,6 +8,7 @@ import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import { skinnedBounds } from '@gmvjs/core/geometry';
 import { isM3G, readM3G, T } from './m3g';
 import { m3gModel } from './scene';
+import { isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
 
 /** MANIFEST.MF / .jad: "Key: value" lines, continuation lines start with a space. */
 export function parseManifest(text: string): Map<string, string> {
@@ -39,7 +40,9 @@ export const API_MARKS: Array<[string, string]> = [
 
 export interface GameInfo {
   name: string; vendor: string; version: string; profile: string; configuration: string; description: string;
-  icon: string; midlets: string[]; apis: string[]; m3g: string[]; mbac: string[]; counts: Map<string, number>;
+  icon: string; midlets: string[]; apis: string[]; m3g: string[]; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
+  /** Fishlabs-scrambled resources (restored when read). */
+  scrambled: number;
 }
 
 const latin = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]!); return s; };
@@ -51,7 +54,8 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   const at = (k: string) => jad?.get(k) ?? mf.get(k) ?? '';
   const midlets = [...new Set([...(jad ?? new Map()).keys(), ...mf.keys()].filter((k) => /^MIDlet-\d+$/.test(k)))].map((k) => (jad?.get(k) ?? mf.get(k) ?? '').split(',')[0]!.trim()).filter(Boolean);
   const icon = (at('MIDlet-Icon') || (jad?.get('MIDlet-1') ?? mf.get('MIDlet-1') ?? '').split(',')[1]?.trim() || '').replace(/^\//, '');
-  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], mbac: string[] = [];
+  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
+  let scrambled = 0;
   for (const e of arc.entries) {
     const p = e.path.toLowerCase(), ext = p.includes('.') ? p.slice(p.lastIndexOf('.') + 1) : '';
     counts.set(ext || '—', (counts.get(ext || '—') ?? 0) + 1);
@@ -59,14 +63,23 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
       if (apis.size === API_MARKS.length) continue;
       const s = latin(await arc.read(e));
       for (const [mark, name] of API_MARKS) if (s.includes(mark)) apis.add(name);
-    } else if (ext === 'mbac') mbac.push(e.path);
-    else if (ext === 'm3g' || (!ext && (e.size ?? 13) > 12)) {
-      if (ext === 'm3g' || isM3G((await arc.read(e)).subarray(0, 12))) m3g.push(e.path);
+    } else if (ext === 'm3g') m3g.push(e.path);
+    else if (!/^(png|mid|midi|wav|amr|mp3|txt|mf|jpg|gif|ott|mmf)$/.test(ext) && (e.size ?? 13) > 12) {
+      // models are often stored without an extension: look at the magic
+      let h = (await arc.read(e)).subarray(0, 32);
+      if (/^(mbac|mtra|bmp)$/.test(ext) && !isMbac(h) && !isMtra(h) && !(h[0] === 0x42 && h[1] === 0x4d)) {
+        const m = mascotBytes(await arc.read(e));
+        if (m.scrambled) { scrambled++; h = m.data.subarray(0, 32); }
+      }
+      if (isM3G(h)) m3g.push(e.path);
+      else if (isMbac(h)) mbac.push(e.path);
+      else if (isMtra(h)) mtra.push(e.path);
+      else if (h[0] === 0x42 && h[1] === 0x4d && h[28] === 8) bmp.push(e.path);
     }
   }
   return {
     name: at('MIDlet-Name'), vendor: at('MIDlet-Vendor'), version: at('MIDlet-Version'), description: at('MIDlet-Description'),
-    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, mbac, counts,
+    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, mbac, mtra, bmp, counts, scrambled,
   };
 }
 
@@ -100,7 +113,7 @@ export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.
   return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [] };
 }
 
-const MAX_MODELS = 64;
+const MAX_MODELS = 128;
 
 /** Load the M3G models of a game archive into one model (gallery), with the game's description in the info. */
 export async function loadGame(arc: Archive, label: string, jad?: Map<string, string>): Promise<Model> {
@@ -126,15 +139,32 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       if (/нет мешей/.test((err as Error).message)) empty++; else failed.push(`${path}: ${(err as Error).message}`);
     }
   }
+  let mascotNoTex = 0;
+  for (const path of g.mbac.slice(0, Math.max(0, MAX_MODELS - parts.length))) {
+    const e = arc.lookup(path);
+    if (!e) continue;
+    try {
+      const fig = readMbac(mascotBytes(await arc.read(e)).data);
+      const textures = await guessTextures(arc, path, g.bmp, fig.numTextures, uvExtent(fig));
+      if (!textures.some(Boolean) && fig.polys.some((p) => p.tex >= 0)) mascotNoTex++;
+      const actions: Array<{ name: string; actions: ReturnType<typeof readMtra> }> = [];
+      for (const t of sameStem(path, g.mtra)) { const te = arc.lookup(t); if (te) try { actions.push({ name: base(t), actions: readMtra(mascotBytes(await arc.read(te)).data) }); } catch { /* skip */ } }
+      parts.push({ label: path.replace(/\.mbac$/i, ''), model: mascotModel(fig, { label: path, textures, actions }) });
+    } catch (err) { failed.push(`${path}: ${(err as Error).message}`); }
+  }
   if (!parts.length) {
-    const why = g.m3g.length ? (failed.length ? `M3G не прочитаны (${failed.slice(0, 2).join('; ')})` : 'в файлах M3G нет геометрии')
-      : g.mbac.length ? `модели Mascot Capsule (.mbac: ${g.mbac.length}) пока не поддерживаются`
+    const why = g.mbac.length ? (failed.length ? `модели Mascot Capsule не прочитаны (${failed.slice(0, 2).join('; ')})` : 'модели Mascot Capsule не прочитаны')
+      : g.m3g.length ? (failed.length ? `M3G не прочитаны (${failed.slice(0, 2).join('; ')})` : 'в файлах M3G нет геометрии')
+      : g.apis.includes('Mascot Capsule') ? 'игра использует Mascot Capsule, но файлов MBAC не найдено (они упакованы в собственный архив игры)'
       : g.apis.includes('M3G (JSR-184)') ? 'игра использует M3G, но строит сцену кодом — файлов .m3g нет'
       : '3D-моделей нет — игра двухмерная';
     throw new Error(`${info[0]}. ${why}`);
   }
   const model = parts.length === 1 ? parts[0]!.model : gallery(parts);
-  model.info = [...info, `Моделей M3G: ${parts.length}${g.m3g.length > MAX_MODELS ? ` (показаны первые ${MAX_MODELS} из ${g.m3g.length})` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`, ...(parts.length === 1 ? parts[0]!.model.info : [])];
+  const total = g.m3g.length + g.mbac.length;
+  model.info = [...info, `Моделей: ${parts.length}${g.m3g.length ? ` (M3G ${g.m3g.length}` : ' ('}${g.mbac.length ? `${g.m3g.length ? ', ' : ''}Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}` : ''})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
+    ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}${g.scrambled ? `; переставленных байт (Fishlabs) восстановлено ${g.scrambled} файлов` : ''}`] : []),
+    ...(parts.length === 1 ? parts[0]!.model.info : [])];
   return model;
 }
 
@@ -171,4 +201,48 @@ export async function loadJarOrJad(main: VFile, ctx: LoadContext): Promise<Model
   Object.defineProperty(blob, 'name', { value: jarName });
   const arc = await openZip(blob as never);
   return loadGame(arc, jarName.replace(/\.jar$/i, ''), jad);
+}
+
+const base = (p: string) => p.split('/').pop()!.replace(/\.[^.]*$/, '').toLowerCase();
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '');
+/** Files whose name starts with the model's stem (car.mbac → car.mtra, car_anim.mtra). */
+function sameStem(model: string, list: string[]): string[] {
+  const b = base(model);
+  return list.filter((p) => { const x = base(p); return x === b || (b.length >= 3 && x.startsWith(b)) || (x.length >= 3 && b.startsWith(x)); });
+}
+
+/**
+ * Textures of a Mascot figure: the game binds them in code, so they are guessed — .bmp files named like the model,
+ * otherwise, in the model's folder, as many textures as the figure has when the count matches, otherwise the only one.
+ */
+async function guessTextures(arc: Archive, model: string, bmps: string[], count: number, uv: [number, number]): Promise<Array<{ name: string; image: DecodedImage } | null>> {
+  const read = async (p: string) => { const e = arc.lookup(p); if (!e) return null; try { return readMascotBmp(mascotBytes(await arc.read(e)).data); } catch { return null; } };
+  let picked = sameStem(model, bmps).sort();
+  if (!picked.length) {
+    const here = bmps.filter((p) => dirOf(p) === dirOf(model)).sort();
+    picked = here.length === count || here.length === 1 ? here : bmps.length === 1 ? bmps : [];
+  }
+  if (!picked.length && count === 1 && uv[0] > 0) {
+    // shared atlases (Fishlabs ships.bmp…): the largest texture the coordinates fit into
+    let best: { p: string; area: number } | null = null;
+    for (const p of bmps) {
+      const im = await read(p);
+      if (im && im.width >= uv[0] && im.height >= uv[1] && (!best || im.width * im.height > best.area)) best = { p, area: im.width * im.height };
+    }
+    if (best) picked = [best.p];
+  }
+  const out: Array<{ name: string; image: DecodedImage } | null> = [];
+  for (let i = 0; i < count; i++) {
+    const p = picked[i] ?? (count === 1 ? undefined : picked[0]);
+    const im = p ? await read(p) : null;
+    out.push(im ? { name: p!, image: im } : null);
+  }
+  return out;
+}
+
+/** Largest texture coordinate of a figure (texels). */
+function uvExtent(f: ReturnType<typeof readMbac>): [number, number] {
+  let u = 0, v = 0;
+  for (const p of f.polys) for (let i = 0; i < p.uv.length; i += 2) { u = Math.max(u, p.uv[i]! + 1); v = Math.max(v, p.uv[i + 1]! + 1); }
+  return [u, v];
 }

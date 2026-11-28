@@ -2,11 +2,13 @@
 // textures, skinning, animations and scenes; every M3G model of a jar shown side by side.
 import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { isM3G } from './m3g';
+import { isMbac, isMtra } from './mascot';
 import { EN } from './i18n';
 
 export { readM3G, isM3G, M3G_ID, T as M3G_TYPE, type M3GFile } from './m3g';
 export { m3gModel, decodeImage2D, localMatrix } from './scene';
 export { parseManifest, identify, loadGame, gallery, type GameInfo } from './jar';
+export { readMbac, readMtra, readMascotBmp, mascotModel, actionMatrix, isMbac, isMtra, unscramble, mascotBytes, type Mbac, type MtraAction } from './mascot';
 
 const head = (h: Uint8Array) => { let s = ''; for (let i = 0; i < Math.min(h.length, 512); i++) s += String.fromCharCode(h[i]!); return s; };
 
@@ -26,6 +28,25 @@ export const j2meEngine: EnginePlugin = defineEngine({
       },
     },
     {
+      id: 'j2me-mbac', title: 'Mascot Capsule V3 (.mbac)', engine: 'j2me', extensions: ['mbac'], motionExtensions: ['mtra'], status: 'beta',
+      // scrambled Fishlabs files have no magic at the start: the extension decides
+      sniff: (h, name) => (isMbac(h) ? 1 : /\.mbac$/i.test(name ?? '') ? 0.3 : 0),
+      load: async (main, ctx) => {
+        const m = await import('./mascot');
+        const fig = m.readMbac(m.mascotBytes(new Uint8Array(await main.arrayBuffer())).data);
+        const stem = main.name.replace(/\.[^.]*$/, '');
+        const bmp = await ctx.sibling(stem + '.bmp');
+        let tex = null;
+        if (bmp) try { tex = { name: stem + '.bmp', image: m.readMascotBmp(m.mascotBytes(new Uint8Array(bmp)).data) }; } catch { /* not an 8-bit BMP */ }
+        const mtra = await ctx.sibling(stem + '.mtra');
+        const mt = mtra ? m.mascotBytes(new Uint8Array(mtra)).data : null;
+        const actions = mt && isMtra(mt) ? [{ name: stem, actions: m.readMtra(mt) }] : [];
+        const model = m.mascotModel(fig, { label: main.name, textures: Array.from({ length: fig.numTextures }, () => tex), actions });
+        model.loadMotions = async (f) => [m.mascotModel(fig, { actions: [{ name: f.name.replace(/\.mtra$/i, ''), actions: m.readMtra(m.mascotBytes(new Uint8Array(await f.arrayBuffer())).data) }] }).motions].flat();
+        return model;
+      },
+    },
+    {
       id: 'j2me-game', title: 'Java ME game (.jar / .jad)', engine: 'j2me', extensions: ['jar', 'jad'], status: 'beta',
       sniff: (h) => (h[0] === 0x50 && h[1] === 0x4b ? 1 : /MIDlet-(Name|Jar-URL|1)\s*:/.test(head(h)) ? 1 : 0),
       load: async (main, ctx) => (await import('./jar')).loadJarOrJad(main, ctx),
@@ -33,8 +54,8 @@ export const j2meEngine: EnginePlugin = defineEngine({
   ],
   games: [
     {
-      id: 'j2me', group: 'Игры', title: 'Java ME (J2ME) — мобильные игры: jar / jad, модели M3G', engine: 'j2me', formats: ['j2me-game', 'j2me-m3g'], status: 'beta',
-      hint: 'Откройте .jar (или .jad рядом с ним): игра определится по атрибутам MIDlet, все модели M3G (JSR-184) из архива встанут в ряд — с текстурами, скелетом и анимациями. Отдельный .m3g тоже открывается. Модели Mascot Capsule (.mbac) пока не поддерживаются.',
+      id: 'j2me', group: 'Игры', title: 'Java ME (J2ME) — мобильные игры: jar / jad, модели M3G и Mascot Capsule', engine: 'j2me', formats: ['j2me-game', 'j2me-m3g', 'j2me-mbac'], status: 'beta',
+      hint: 'Откройте .jar (или .jad рядом с ним): игра определится по атрибутам MIDlet, все модели M3G (JSR-184) из архива встанут в ряд — с текстурами, скелетом и анимациями. Отдельные .m3g и .mbac (Mascot Capsule V3, анимации .mtra, текстура .bmp с тем же именем) тоже открываются. Переставленные байты моделей Fishlabs восстанавливаются.',
     } satisfies GamePreset,
   ],
 });

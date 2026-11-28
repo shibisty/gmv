@@ -78,7 +78,7 @@ viewer.start();
 | [`@gmvjs/real-virtuality4`](packages/real-virtuality4/README.md) | `arma3` | core, real-virtuality3 |
 | [`@gmvjs/enfusion`](packages/enfusion/README.md) | `reforger` | core, codecs |
 | [`@gmvjs/atmosfear`](packages/atmosfear/README.md) | `cryostasis` — Cryostasis: Sleep of Reason | core |
-| [`@gmvjs/j2me`](packages/j2me/README.md) | `j2me` — Java ME mobile games (jar / jad, M3G) | core |
+| [`@gmvjs/j2me`](packages/j2me/README.md) | `j2me` — Java ME mobile games (jar / jad, M3G, Mascot Capsule) | core |
 | [`@gmvjs/lithtech`](packages/lithtech/README.md) | `fear-online` | core |
 | [`@gmvjs/fce`](packages/fce/README.md) | `nfs3` — NFS III / High Stakes | core |
 | [`@gmvjs/eagl4`](packages/eagl4/README.md) | `nfsw` — NFS World | core |

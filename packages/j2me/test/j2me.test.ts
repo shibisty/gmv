@@ -61,3 +61,54 @@ describe('Java ME games', () => {
     expect(two.bounds.max[0]! - two.bounds.min[0]!).toBeGreaterThan(2);
   });
 });
+
+import { makeBmp8, makeMbac, makeMtra } from '@gmvjs/test-utils/mascot';
+import { actionMatrix, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra, unscramble } from '../src/mascot';
+
+describe('Mascot Capsule', () => {
+  for (const version of [3, 4] as const)
+    it(`reads MBAC v${version}: vertices, polygons (quads split), bones owning vertex ranges`, () => {
+      const f = readMbac(makeMbac(version));
+      expect(f.vertices.length).toBe(21);
+      expect(f.polys.map((p) => p.idx)).toEqual([[0, 1, 2], [3, 4, 6, 6, 4, 5]]);
+      expect(f.polys[1]!.uv).toEqual([0, 0, 16, 0, 0, 16, 0, 16, 16, 0, 16, 16]);
+      expect(f.bones.map((b) => [b.count, b.parent, b.m[3]])).toEqual([[3, -1, 0], [4, 0, 100]]);
+    });
+
+  it('builds the model: bone space vertices, a texture, action matrices baked into node keys', () => {
+    const f = readMbac(makeMbac());
+    const tex = { name: 't.bmp', image: readMascotBmp(makeBmp8()) };
+    const m = mascotModel(f, { textures: [tex], actions: [{ name: 'a', actions: readMtra(makeMtra()) }] });
+    expect(m.meshes).toHaveLength(1);
+    expect(m.meshes[0]!.vertexCount).toBe(9);
+    const sk = m.skeleton!;
+    sk.pose(null, 0, false);
+    // bone 1 sits at +100 X
+    expect(Array.from(sk.skinV[1]!.slice(12, 15))).toEqual([100, 0, 0]);
+    expect(m.motions).toHaveLength(1);
+    sk.pose(m.motions[0]!, m.motions[0]!.duration, false);
+    // translated by the action to (0, 50, 0) inside the bone: world (100, 50, 0)
+    expect(Array.from(sk.skinV[1]!.slice(12, 15)).map(Math.round)).toEqual([100, 50, 0]);
+  });
+
+  it('turns the action Z axis to the given direction (rotate) and rolls about it', () => {
+    const m = actionMatrix({ type: 5, rotate: { keys: [0], values: [[4096, 0, 0]] } }, 0);
+    // new Z axis = +X
+    expect([m[2], m[6], m[10]].map((v) => Math.round(v! * 1000) / 1000)).toEqual([1, 0, 0]);
+  });
+
+  it('reads 8-bit BMP with index 0 transparent', () => {
+    const im = readMascotBmp(makeBmp8());
+    expect(Array.from(im.rgba.slice(0, 8))).toEqual([0, 0, 0, 0, 10, 20, 30, 255]);
+  });
+
+  it('restores Fishlabs-swapped files', () => {
+    const src = makeMbac();
+    const scrambled = unscramble(src);
+    expect(scrambled[0]).not.toBe(0x4d);
+    const back = mascotBytes(scrambled);
+    expect(back.scrambled).toBe(true);
+    expect(Array.from(back.data)).toEqual(Array.from(src));
+    expect(mascotBytes(src).scrambled).toBe(false);
+  });
+});

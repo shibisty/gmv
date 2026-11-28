@@ -1,15 +1,18 @@
 {
   "name": "@gmvjs/j2me",
-  "version": "0.1.0",
-  "description": "gmv: Java ME (J2ME) mobile games \u2014 jar/jad identification, M3G (JSR-184) models, skinning, animations and scenes",
+  "version": "0.1.1",
+  "description": "gmv: Java ME (J2ME) mobile games \u2014 jar/jad identification, M3G (JSR-184) and Mascot Capsule V3 models, skinning, animations and scenes",
   "keywords": [
     "gmv",
     "j2me",
     "java-me",
     "jsr-184",
     "m3g",
+    "mascot-capsule",
+    "mbac",
     "midlet",
-    "mobile-games"
+    "mobile-games",
+    "mtra"
   ],
   "license": "MIT",
   "author": "Alexander Shibisty",
