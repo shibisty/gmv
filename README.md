@@ -105,7 +105,7 @@ graph LR
   torque3d & hpl2 & hpl1 --> collada
   hpl1 --> hpl2
   hpl1 & hpl2 & source2 --> assimp
-  cryengine3 -. optional .-> assimp
+  cryengine3 -.->|optional| assimp
   all["@gmvjs/all"] --> renderer
 ```
 
