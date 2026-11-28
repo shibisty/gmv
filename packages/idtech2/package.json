@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/idtech2",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: id Tech 2 (Quake, Quake II)",
   "keywords": [
     "gmv",
@@ -34,6 +34,11 @@
       "gmv-source": "./src/frames.ts",
       "types": "./dist/frames.d.ts",
       "import": "./dist/frames.js"
+    },
+    "./bspcommon": {
+      "gmv-source": "./src/bspcommon.ts",
+      "types": "./dist/bspcommon.d.ts",
+      "import": "./dist/bspcommon.js"
     },
     "./quake": {
       "gmv-source": "./src/games/quake.ts",

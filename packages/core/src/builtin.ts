@@ -18,8 +18,8 @@ export const coreEngine: EnginePlugin = defineEngine({
       engine: 'core',
       extensions: ['zip', 'pk3', 'pk4', 'iwd', 'pak'],
       sniff: (h) => (hasMagic(h, 'PK\x03\x04') || hasMagic(h, 'PK\x05\x06') ? 1 : 0),
-      // CryEngine .pak files (Far Cry, Crysis, KCD) open by themselves in the "Game folder": only the ZIP central directory is read
-      openFromFolder: (_h, name) => /\.pak$/i.test(name),
+      // CryEngine .pak (Far Cry, Crysis, KCD) and id Tech pk3 / pk4 open by themselves in the "Game folder": only the ZIP central directory is read
+      openFromFolder: (_h, name) => /\.(pak|pk3|pk4)$/i.test(name),
       open: (file) => openZip(file),
     },
   ],

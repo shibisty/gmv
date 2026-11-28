@@ -1,11 +1,13 @@
 {
   "name": "@gmvjs/idtech3",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: id Tech 3 (Quake III Arena)",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./quake3": "./src/games/quake3.ts"
+    "./quake3": "./src/games/quake3.ts",
+    "./rtcw": "./src/games/rtcw.ts",
+    "./et": "./src/games/et.ts"
   },
   "publish": {
     "include": [

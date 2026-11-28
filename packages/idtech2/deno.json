@@ -1,11 +1,12 @@
 {
   "name": "@gmvjs/idtech2",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: id Tech 2 (Quake, Quake II)",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
     "./frames": "./src/frames.ts",
+    "./bspcommon": "./src/bspcommon.ts",
     "./quake": "./src/games/quake.ts",
     "./quake2": "./src/games/quake2.ts"
   },

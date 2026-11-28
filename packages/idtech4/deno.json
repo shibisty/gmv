@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/idtech4",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: id Tech 4 (Doom 3, Quake 4)",
   "license": "MIT",
   "exports": {

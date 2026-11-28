@@ -31,3 +31,33 @@ export function parseMtr(text: string, map: Map<string, string> = new Map()): Ma
   }
   return map;
 }
+
+export interface MtrClass { hide: boolean; alpha: boolean }
+/**
+ * How a material is drawn, enough for a static view: skies / portal skies and purely additive effects (light shafts,
+ * stars, glows) are hidden; alpha-tested and translucent ones are alpha-tested.
+ */
+export function classifyMtr(text: string, out: Map<string, MtrClass> = new Map()): Map<string, MtrClass> {
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
+  const re = /"([^"]*)"|\{|\}|[^\s{}"]+/g;
+  let depth = 0, last = '', name = '', body: string[] = [], m: RegExpExecArray | null;
+  while ((m = re.exec(clean))) {
+    const t = m[1] !== undefined ? m[1] : m[0];
+    if (t === '{') { if (depth === 0) { name = last.toLowerCase(); body = []; } else body.push('{'); depth++; continue; }
+    if (t === '}') {
+      depth--;
+      if (depth === 0) {
+        if (name && !out.has(name)) {
+          const b = body.join(' ').toLowerCase();
+          const sky = /\b(skybox|wobblesky|portalsky)\b|\bsort\s+(sky|portalsky)\b/.test(b);
+          const stages = b.split('{').slice(1);
+          const additive = !/\bdiffusemap\b/.test(b) && stages.length > 0 && stages.every((st) => /\bblend\s+(add|gl_one\s*,\s*gl_one\b)/.test(st) || !/\bmap\b/.test(st));
+          out.set(name, { hide: sky || (additive && /\bblend\s+(add|gl_one\s*,\s*gl_one\b)/.test(b)), alpha: /\b(alphatest|translucent)\b/.test(b) });
+        }
+      } else body.push('}');
+      continue;
+    }
+    if (depth === 0) { if (!/^(table|material|skin|particle|guide)$/i.test(t)) last = t; } else body.push(t);
+  }
+  return out;
+}

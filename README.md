@@ -64,7 +64,7 @@ viewer.start();
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
 | [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake`, `quake2` | core |
-| [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` | core, idtech2 |
+| [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3`, `rtcw`, `et` | core, idtech2 |
 | [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3`, `quake4` | core |
 | [`@gmvjs/unreal1`](packages/unreal1/README.md) | `ue1` — via PSK export | core, unreal2 |
 | [`@gmvjs/unreal2`](packages/unreal2/README.md) | `lineage2` — native; `ue2` — via PSK export | core |
