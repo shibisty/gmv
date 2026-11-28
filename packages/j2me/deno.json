@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/j2me",
+  "version": "0.1.0",
+  "description": "gmv: Java ME (J2ME) mobile games — jar/jad identification, M3G (JSR-184) models, skinning, animations and scenes",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./j2me": "./src/games/j2me.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

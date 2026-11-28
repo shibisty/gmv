@@ -1,0 +1,58 @@
+{
+  "name": "@gmvjs/j2me",
+  "version": "0.1.0",
+  "description": "gmv: Java ME (J2ME) mobile games \u2014 jar/jad identification, M3G (JSR-184) models, skinning, animations and scenes",
+  "keywords": [
+    "gmv",
+    "j2me",
+    "java-me",
+    "jsr-184",
+    "m3g",
+    "midlet",
+    "mobile-games"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/j2me#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/j2me"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./j2me": {
+      "gmv-source": "./src/games/j2me.ts",
+      "types": "./dist/games/j2me.d.ts",
+      "import": "./dist/games/j2me.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.3"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

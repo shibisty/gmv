@@ -78,6 +78,7 @@ viewer.start();
 | [`@gmvjs/real-virtuality4`](packages/real-virtuality4/README.md) | `arma3` | core, real-virtuality3 |
 | [`@gmvjs/enfusion`](packages/enfusion/README.md) | `reforger` | core, codecs |
 | [`@gmvjs/atmosfear`](packages/atmosfear/README.md) | `cryostasis` — Cryostasis: Sleep of Reason | core |
+| [`@gmvjs/j2me`](packages/j2me/README.md) | `j2me` — Java ME mobile games (jar / jad, M3G) | core |
 | [`@gmvjs/lithtech`](packages/lithtech/README.md) | `fear-online` | core |
 | [`@gmvjs/fce`](packages/fce/README.md) | `nfs3` — NFS III / High Stakes | core |
 | [`@gmvjs/eagl4`](packages/eagl4/README.md) | `nfsw` — NFS World | core |
@@ -128,7 +129,7 @@ gmv/
     core/  renderer/  codecs/  collada/  assimp/  all/  test-utils/
     xray-v1/  4a/  vostok/  gamebryo/  creation1/  renderware-v3/  rage/  goldsrc/  source1/  source2/
     idtech2/  idtech3/  idtech4/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
-    real-virtuality3/  real-virtuality4/  enfusion/  atmosfear/  lithtech/  fce/  eagl4/  spintires/  torque3d/
+    real-virtuality3/  real-virtuality4/  enfusion/  atmosfear/  j2me/  lithtech/  fce/  eagl4/  spintires/  torque3d/
     hpl1/  hpl2/  iw/
   scripts/             build-package.mjs (one package), build-packages.mjs (all, by dependency),
                        publish-packages.mjs (npm), jsr-config.mjs (deno.json for JSR)

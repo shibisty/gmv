@@ -34,6 +34,7 @@
     "./packages/idtech3",
     "./packages/idtech4",
     "./packages/iw",
+    "./packages/j2me",
     "./packages/lithtech",
     "./packages/rage",
     "./packages/real-virtuality3",

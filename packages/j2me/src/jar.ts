@@ -1,0 +1,174 @@
+// Java ME games: a .jar (ZIP) with META-INF/MANIFEST.MF, described by a .jad. The game is named from the MIDlet
+// attributes; the APIs it uses are found in the class files' constant pools (javax/microedition/m3g → JSR-184,
+// com/mascotcapsule → Mascot Capsule, vendor UI extensions); every M3G model of the jar is shown side by side.
+import { openZip } from '@gmvjs/core/archives/zip';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import type { Archive, DecodedImage, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import { skinnedBounds } from '@gmvjs/core/geometry';
+import { isM3G, readM3G, T } from './m3g';
+import { m3gModel } from './scene';
+
+/** MANIFEST.MF / .jad: "Key: value" lines, continuation lines start with a space. */
+export function parseManifest(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let last = '';
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    if (raw.startsWith(' ') && last) { out.set(last, out.get(last)! + raw.slice(1)); continue; }
+    const i = raw.indexOf(':');
+    if (i <= 0) continue;
+    last = raw.slice(0, i).trim();
+    if (!out.has(last)) out.set(last, raw.slice(i + 1).trim());
+  }
+  return out;
+}
+
+export const API_MARKS: Array<[string, string]> = [
+  ['javax/microedition/m3g', 'M3G (JSR-184)'],
+  ['com/mascotcapsule', 'Mascot Capsule'],
+  ['javax/microedition/media', 'MMAPI (JSR-135)'],
+  ['javax/microedition/lcdui/game', 'MIDP 2 Game API'],
+  ['com/nokia/mid', 'Nokia UI'],
+  ['com/siemens', 'Siemens'],
+  ['com/samsung', 'Samsung'],
+  ['com/motorola', 'Motorola'],
+  ['com/sonyericsson', 'Sony Ericsson'],
+  ['com/vodafone', 'Vodafone'],
+  ['javax/microedition/khronos/opengles', 'OpenGL ES (JSR-239)'],
+];
+
+export interface GameInfo {
+  name: string; vendor: string; version: string; profile: string; configuration: string; description: string;
+  icon: string; midlets: string[]; apis: string[]; m3g: string[]; mbac: string[]; counts: Map<string, number>;
+}
+
+const latin = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]!); return s; };
+
+/** Identify a game from its archive (and the .jad attributes, which win over the manifest's). */
+export async function identify(arc: Archive, jad?: Map<string, string>): Promise<GameInfo> {
+  const mfEntry = arc.entries.find((e) => e.path.toLowerCase() === 'meta-inf/manifest.mf');
+  const mf = mfEntry ? parseManifest(new TextDecoder('utf-8').decode(await arc.read(mfEntry))) : new Map<string, string>();
+  const at = (k: string) => jad?.get(k) ?? mf.get(k) ?? '';
+  const midlets = [...new Set([...(jad ?? new Map()).keys(), ...mf.keys()].filter((k) => /^MIDlet-\d+$/.test(k)))].map((k) => (jad?.get(k) ?? mf.get(k) ?? '').split(',')[0]!.trim()).filter(Boolean);
+  const icon = (at('MIDlet-Icon') || (jad?.get('MIDlet-1') ?? mf.get('MIDlet-1') ?? '').split(',')[1]?.trim() || '').replace(/^\//, '');
+  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], mbac: string[] = [];
+  for (const e of arc.entries) {
+    const p = e.path.toLowerCase(), ext = p.includes('.') ? p.slice(p.lastIndexOf('.') + 1) : '';
+    counts.set(ext || '—', (counts.get(ext || '—') ?? 0) + 1);
+    if (ext === 'class') {
+      if (apis.size === API_MARKS.length) continue;
+      const s = latin(await arc.read(e));
+      for (const [mark, name] of API_MARKS) if (s.includes(mark)) apis.add(name);
+    } else if (ext === 'mbac') mbac.push(e.path);
+    else if (ext === 'm3g' || (!ext && (e.size ?? 13) > 12)) {
+      if (ext === 'm3g' || isM3G((await arc.read(e)).subarray(0, 12))) m3g.push(e.path);
+    }
+  }
+  return {
+    name: at('MIDlet-Name'), vendor: at('MIDlet-Vendor'), version: at('MIDlet-Version'), description: at('MIDlet-Description'),
+    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, mbac, counts,
+  };
+}
+
+/** Several models side by side along X (each keeps its skeleton and animations; node indices are shifted). */
+export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.15): Model {
+  const nodes: SkeletonNode[] = [], meshes: Mesh[] = [], motions: NodeMotion[] = [];
+  let x = 0;
+  const sizes = models.map(({ model }) => { const b = model.bounds; return [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!]; });
+  const unit = Math.max(1e-6, ...sizes.map((s) => Math.max(...s))) * gap;
+  for (const [mi, { label, model }] of models.entries()) {
+    const b = model.bounds, base = nodes.length;
+    const root: SkeletonNode = { name: label, parent: -1, local: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x - b.min[0]!, 0, -(b.min[2]! + b.max[2]!) / 2, 1], offset: null, helper: true };
+    nodes.push(root);
+    const sk = model.skeleton as NodeSkeleton | null;
+    const src = sk?.nodes ?? [];
+    for (const nd of src) nodes.push({ ...nd, parent: nd.parent < 0 ? base : nd.parent + base + 1 });
+    for (const m of model.meshes) {
+      const bone = new Float32Array(m.bone.length);
+      for (let i = 0; i < bone.length; i++) bone[i] = m.bone[i]! + base + 1;
+      meshes.push({ ...m, name: `${label} · ${m.name}`, bone, ...(m.skinned ? {} : { skinned: true, bone: new Float32Array(m.vertexCount * 4).fill(base), weight: new Float32Array(m.vertexCount * 4).map((_, k) => (k % 4 ? 0 : 1)) }) });
+    }
+    for (const mo of model.motions) {
+      if (mo.kind !== 'node') continue;
+      const chan = new Map([...mo.chan].map(([k, v]) => [k + base + 1, v] as const));
+      motions.push({ ...mo, name: models.length > 1 ? `${label} · ${mo.name}` : mo.name, chan });
+    }
+    x += sizes[mi]![0]! + unit;
+  }
+  const skeleton = new NodeSkeleton(nodes);
+  const vis = meshes.filter((m) => !m.defaultHidden);
+  return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [] };
+}
+
+const MAX_MODELS = 64;
+
+/** Load the M3G models of a game archive into one model (gallery), with the game's description in the info. */
+export async function loadGame(arc: Archive, label: string, jad?: Map<string, string>): Promise<Model> {
+  const g = await identify(arc, jad);
+  const info: string[] = [];
+  info.push(`Java ME: ${g.name || label}${g.version ? ` ${g.version}` : ''}${g.vendor ? ` — ${g.vendor}` : ''}`);
+  if (g.description) info.push(g.description);
+  info.push(`Платформа: ${[g.profile, g.configuration].filter(Boolean).join(', ') || 'не указана'}${g.apis.length ? `; API: ${g.apis.join(', ')}` : ''}`);
+  const top = [...g.counts].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(', ');
+  info.push(`Файлов ${arc.entries.length}: ${top}`);
+  const parts: Array<{ label: string; model: Model }> = [];
+  const failed: string[] = [];
+  let empty = 0;
+  for (const path of g.m3g.slice(0, MAX_MODELS)) {
+    const e = arc.lookup(path);
+    if (!e) continue;
+    try {
+      const f = await readM3G(await arc.read(e));
+      const ext = await externalImages(f.objects, (uri) => { const x = arc.lookup(uri.replace(/^\//, '').toLowerCase()); return x ? arc.read(x) : Promise.resolve(null); });
+      parts.push({ label: path.replace(/\.m3g$/i, ''), model: m3gModel(f, { label: path, external: ext }) });
+    } catch (err) {
+      // cameras, lights and texture-only files have nothing to draw
+      if (/нет мешей/.test((err as Error).message)) empty++; else failed.push(`${path}: ${(err as Error).message}`);
+    }
+  }
+  if (!parts.length) {
+    const why = g.m3g.length ? (failed.length ? `M3G не прочитаны (${failed.slice(0, 2).join('; ')})` : 'в файлах M3G нет геометрии')
+      : g.mbac.length ? `модели Mascot Capsule (.mbac: ${g.mbac.length}) пока не поддерживаются`
+      : g.apis.includes('M3G (JSR-184)') ? 'игра использует M3G, но строит сцену кодом — файлов .m3g нет'
+      : '3D-моделей нет — игра двухмерная';
+    throw new Error(`${info[0]}. ${why}`);
+  }
+  const model = parts.length === 1 ? parts[0]!.model : gallery(parts);
+  model.info = [...info, `Моделей M3G: ${parts.length}${g.m3g.length > MAX_MODELS ? ` (показаны первые ${MAX_MODELS} из ${g.m3g.length})` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`, ...(parts.length === 1 ? parts[0]!.model.info : [])];
+  return model;
+}
+
+/** Decoded PNG / JPEG of ExternalReference objects used as images. */
+export async function externalImages(objects: ReadonlyArray<{ type: number; index: number } | undefined>, read: (uri: string) => Promise<Uint8Array | null>): Promise<Map<number, DecodedImage>> {
+  const out = new Map<number, DecodedImage>();
+  for (const o of objects) {
+    const uri = (o as { uri?: string } | undefined)?.uri;
+    if (!o || o.type !== T.ExternalReference || !uri || !/\.(png|jpe?g|gif|bmp)$/i.test(uri) || typeof createImageBitmap !== 'function') continue;
+    const b = await read(uri);
+    if (!b) continue;
+    try {
+      const bitmap = await createImageBitmap(new Blob([b.slice().buffer]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      out.set(o.index, { bitmap, width: bitmap.width, height: bitmap.height });
+    } catch { /* unreadable image */ }
+  }
+  return out;
+}
+
+/** .jar opened directly, or found from a .jad (MIDlet-Jar-URL, otherwise the same name). */
+export async function loadJarOrJad(main: VFile, ctx: LoadContext): Promise<Model> {
+  const isJad = /\.jad$/i.test(main.name);
+  let jad: Map<string, string> | undefined, jarBytes: ArrayBuffer, jarName = main.name;
+  if (isJad) {
+    jad = parseManifest(new TextDecoder('utf-8').decode(await main.arrayBuffer()));
+    const url = (jad.get('MIDlet-Jar-URL') ?? '').split(/[\\/]/).pop() ?? '';
+    const candidates = [url, main.name.replace(/\.jad$/i, '.jar')].filter(Boolean);
+    let found: ArrayBuffer | null = null;
+    for (const c of candidates) { found = await ctx.sibling(c); if (found) { jarName = c; break; } }
+    if (!found) throw new Error(`${main.name}: рядом нет ${candidates.join(' или ')} — откройте .jad вместе с .jar`);
+    jarBytes = found;
+  } else jarBytes = await main.arrayBuffer();
+  const blob = new Blob([jarBytes]) as Blob & { name: string };
+  Object.defineProperty(blob, 'name', { value: jarName });
+  const arc = await openZip(blob as never);
+  return loadGame(arc, jarName.replace(/\.jar$/i, ''), jad);
+}
