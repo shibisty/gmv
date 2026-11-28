@@ -83,8 +83,8 @@ viewer.start();
 | [`@gmvjs/eagl4`](packages/eagl4/README.md) | `nfsw` — NFS World | core |
 | [`@gmvjs/spintires`](packages/spintires/README.md) | `snowrunner`, `mudrunner` | core |
 | [`@gmvjs/torque3d`](packages/torque3d/README.md) | `beamng` — BeamNG.drive | core, collada |
-| [`@gmvjs/hpl1`](packages/hpl1/README.md) | `penumbra` | core, assimp |
-| [`@gmvjs/hpl2`](packages/hpl2/README.md) | `amnesia`, `amfp` | core, assimp |
+| [`@gmvjs/hpl1`](packages/hpl1/README.md) | `penumbra` | core, hpl2, collada, assimp |
+| [`@gmvjs/hpl2`](packages/hpl2/README.md) | `amnesia`, `amfp` | core, collada, assimp |
 | [`@gmvjs/iw`](packages/iw/README.md) | `cod` — Call of Duty via Cast export | core |
 
 ```mermaid
@@ -101,7 +101,8 @@ graph LR
   cryengine3 --> cryengine1
   rv4["real-virtuality4"] --> rv3
   unreal1 & unreal3 & unreal4 & unreal5 --> unreal2
-  torque3d --> collada
+  torque3d & hpl2 & hpl1 --> collada
+  hpl1 --> hpl2
   hpl1 & hpl2 & source2 --> assimp
   cryengine3 -. opt. .-> assimp
   all["@gmvjs/all"] --> renderer

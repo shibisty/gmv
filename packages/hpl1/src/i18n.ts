@@ -4,7 +4,7 @@ import type { EngineTexts } from '@gmvjs/core/plugin';
 export const EN: EngineTexts = {
   "presets": {
     "penumbra": {
-      "hint": "Collada models (.dae) via assimp. Choose \"Game folder\" — models and textures are found automatically."
+      "hint": "Levels (maps/*.dae) are assembled whole: rooms, _ref_ entities from .ent files, .mat materials. Character models (.dae with a skeleton) go through assimp. Choose \"Game folder\" (redist) — models and textures are found automatically."
     }
   }
 };

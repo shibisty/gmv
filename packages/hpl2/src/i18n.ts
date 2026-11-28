@@ -4,10 +4,10 @@ import type { EngineTexts } from '@gmvjs/core/plugin';
 export const EN: EngineTexts = {
   "presets": {
     "amnesia": {
-      "hint": ".dae (Collada) models + .mat materials. Skeletons and animations are inside the .dae. Binary .msh is not supported yet."
+      "hint": ".msh models (skeleton, .anm animations from the animations folder), .map levels (maps/…), .ent entities; .dae via assimp. Open \"Game folder…\" (the Amnesia folder) — meshes, .mat materials and textures are found by their paths."
     },
     "amfp": {
-      "hint": "Same as TDD: .dae + .mat."
+      "hint": "Same as TDD: .msh / .anm, .map levels, .ent, .mat. \"Game folder…\" is the game folder."
     }
   }
 };

@@ -1,9 +1,10 @@
-// HPL Engine 1 (Penumbra): Collada models via assimp.
+// HPL Engine 1 (Penumbra): Collada levels with portal rooms and entity references (native), .ent entities, models via assimp.
 import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { zUp: true };
-const game = (id: string, title: string, hint: string): GamePreset => ({ id, group: 'Игры', title, engine: 'hpl1', formats: ['hpl1-dae'], hint, ui, status: 'beta' });
+const game = (id: string, title: string, hint: string): GamePreset => ({ id, group: 'Игры', title, engine: 'hpl1', formats: ['hpl1-dae', 'hpl1-ent'], hint, ui, status: 'beta' });
+const head = (h: Uint8Array) => { let s = ''; for (let i = 0; i < Math.min(h.length, 256); i++) s += String.fromCharCode(h[i]!); return s; };
 
 export const hpl1Engine: EnginePlugin = defineEngine({
   id: 'hpl1',
@@ -11,11 +12,22 @@ export const hpl1Engine: EnginePlugin = defineEngine({
   i18n: { en: EN },
   formats: [
     {
-      id: 'hpl1-dae', title: 'HPL1 Collada (.dae)', engine: 'hpl1', extensions: ['dae'], status: 'beta',
-      load: async (main, ctx) => (await import('@gmvjs/assimp')).loadWithAssimp(ctx.files, main),
+      // levels (maps/*.dae: _room / _ref_ nodes) are assembled natively with their entities; other models go through assimp
+      id: 'hpl1-dae', title: 'HPL1 Collada (.dae): models and levels', engine: 'hpl1', extensions: ['dae'], status: 'beta',
+      load: async (main, ctx) => {
+        const xml = new TextDecoder().decode(await main.arrayBuffer());
+        const map = await import('./map');
+        if (map.isHpl1Map(xml)) return map.loadHpl1Map(main, ctx, xml);
+        return (await import('@gmvjs/assimp')).loadWithAssimp(ctx.files, main);
+      },
+    },
+    {
+      id: 'hpl1-ent', title: 'HPL1 entity (.ent)', engine: 'hpl1', extensions: ['ent'], status: 'beta',
+      sniff: (h) => (/<ENTITY[\s>]/.test(head(h)) ? 1 : 0),
+      load: async (main, ctx) => (await import('./map')).loadHpl1Ent(main, ctx),
     },
   ],
   games: [
-    game('penumbra', 'Penumbra: Overture / Black Plague / Requiem (HPL1)', 'Модели Collada (.dae) через assimp. Выберите «Папку игры» — модели и текстуры найдутся сами.'),
+    game('penumbra', 'Penumbra: Overture / Black Plague / Requiem (HPL1)', 'Уровни maps/*.dae собираются целиком: комнаты, сущности _ref_ из .ent, материалы .mat. Модели персонажей (.dae со скелетом) — через assimp. Выберите «Папку игры» (redist) — модели и текстуры найдутся сами.'),
   ],
 });

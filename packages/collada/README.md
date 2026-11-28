@@ -22,7 +22,9 @@ import { parseCollada } from '@gmvjs/collada';
 const scene = parseCollada(text);
 ```
 
-Exports: `parseCollada`, types `ColladaScene`, `ColladaMesh`, `ColladaOptions`.
+Exports: `parseCollada`, types `ColladaScene`, `ColladaMesh`, `ColladaNode`, `ColladaOptions`.
+
+Options: `nodes` — take only nodes with these names; `skip(name)` — skip a node with its subtree (engine helper nodes). `scene.nodes` lists every node with its world matrix (skipped ones too), so engine conventions such as HPL1 `_ref_` entity nodes can be read from it. Skin controllers (`instance_controller`) are drawn in the bind pose (`bind_shape_matrix` × the source geometry).
 
 This is not an engine plugin: there are no formats or presets here. To open a `.dae` in the viewer, use `@gmvjs/assimp` (full Collada with skeletons and animations).
 
@@ -30,7 +32,7 @@ This is not an engine plugin: there are no formats or presets here. To open a `.
 
 - `@gmvjs/core` — types and geometry
 
-Used by: `@gmvjs/torque3d`.
+Used by: `@gmvjs/torque3d`, `@gmvjs/hpl1`, `@gmvjs/hpl2`.
 
 ## License
 

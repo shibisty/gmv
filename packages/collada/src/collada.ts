@@ -8,6 +8,8 @@ import type { Mesh } from '@gmvjs/core/types';
 export interface ColladaMesh extends Mesh {
   /** Scene node name (name, otherwise id). */
   nodeName: string;
+  /** Geometry name (name, otherwise id). */
+  geometryName?: string;
   /** Node world matrix (column-major); vertices are already transformed to world coordinates. */
   world: Float64Array;
 }
@@ -16,10 +18,15 @@ export interface ColladaScene {
   meshes: ColladaMesh[];
   /** All node names that have geometry. */
   nodeNames: string[];
+  /** Every scene node with its world matrix (including skipped ones, whose children are not visited). */
+  nodes: ColladaNode[];
 }
+export interface ColladaNode { name: string; world: Float64Array; parent: number; skipped: boolean }
 export interface ColladaOptions {
   /** Take only nodes with these names (case-insensitive). */
   nodes?: ReadonlySet<string>;
+  /** Skip a node with its subtree (it is still listed in ColladaScene.nodes): engine helper nodes, references. */
+  skip?: (name: string) => boolean;
 }
 
 const attr = (tag: string, name: string): string | undefined => {
@@ -155,28 +162,48 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
   const libGeo = first(xml, 'library_geometries');
   if (libGeo) for (const g of elements(libGeo.body, 'geometry')) geomAt.set(attr(g.tag, 'id') ?? '', g);
 
-  const meshes: ColladaMesh[] = [], nodeNames: string[] = [];
+  // skin controllers: drawn in the bind pose (bind_shape_matrix · source geometry), without the node transform
+  const controllers = new Map<string, { geometry: string; bindShape: Float64Array }>();
+  const libCtl = first(xml, 'library_controllers');
+  if (libCtl) for (const c of elements(libCtl.body, 'controller')) {
+    const skin = first(c.body, 'skin');
+    if (!skin) continue;
+    const bsm = /<bind_shape_matrix>([^<]*)<\/bind_shape_matrix>/.exec(skin.body)?.[1];
+    controllers.set(attr(c.tag, 'id') ?? '', { geometry: (attr(skin.tag, 'source') ?? '').replace(/^#/, ''), bindShape: bsm ? transpose(nums(bsm)) : identity() });
+  }
+  const meshes: ColladaMesh[] = [], nodeNames: string[] = [], nodes: ColladaNode[] = [];
   const want = opt.nodes ? new Set([...opt.nodes].map((s) => s.toLowerCase())) : null;
-  const walk = (body: string, parent: Float64Array) => {
+  const walk = (body: string, parent: Float64Array, pi: number) => {
     for (const n of elements(body, 'node')) {
       const name = attr(n.tag, 'name') ?? attr(n.tag, 'id') ?? '', world = mulCol(parent, nodeMatrix(n.body));
+      const skipped = !!opt.skip?.(name), me = nodes.length;
+      nodes.push({ name, world, parent: pi, skipped });
+      if (skipped) continue;
       const take = !want || want.has(name.toLowerCase()); // only nodes with this name (children are separate parts)
       const own = n.body.slice(0, (() => { const i = n.body.search(/<node[\s>]/); return i < 0 ? n.body.length : i; })());
-      for (const ig of elements(own, 'instance_geometry')) {
+      const inst = [
+        ...elements(own, 'instance_geometry').map((ig) => ({ ig, id: (attr(ig.tag, 'url') ?? '').replace(/^#/, ''), world })),
+        ...elements(own, 'instance_controller').flatMap((ig) => {
+          const c = controllers.get((attr(ig.tag, 'url') ?? '').replace(/^#/, ''));
+          return c ? [{ ig, id: c.geometry, world: c.bindShape }] : [];
+        }),
+      ];
+      for (const { ig, id, world } of inst) {
         nodeNames.push(name);
         if (!take) continue;
-        const g = geomAt.get((attr(ig.tag, 'url') ?? '').replace(/^#/, ''));
+        const g = geomAt.get(id);
         if (!g) continue;
         const bind = new Map<string, string>();
         for (const im of elements(ig.body, 'instance_material')) bind.set(attr(im.tag, 'symbol') ?? '', (attr(im.tag, 'target') ?? '').replace(/^#/, ''));
-        for (const bm of buildMeshes(readGeometry(g.body), name, world, (sym) => materials.get(bind.get(sym) ?? sym) ?? { name: sym, texture: '' })) meshes.push(bm);
+        const geometryName = attr(g.tag, 'name') ?? attr(g.tag, 'id') ?? '';
+        for (const bm of buildMeshes(readGeometry(g.body), name, world, (sym) => materials.get(bind.get(sym) ?? sym) ?? { name: sym, texture: '' })) meshes.push({ ...bm, geometryName });
       }
-      walk(n.body, world);
+      walk(n.body, world, me);
     }
   };
   const vs = first(xml, 'library_visual_scenes');
-  if (vs) for (const scene of elements(vs.body, 'visual_scene')) walk(scene.body, identity());
-  return { upAxis, meshes, nodeNames };
+  if (vs) for (const scene of elements(vs.body, 'visual_scene')) walk(scene.body, identity(), -1);
+  return { upAxis, meshes, nodeNames, nodes };
 }
 
 function buildMeshes(geo: ReturnType<typeof readGeometry>, nodeName: string, world: Float64Array, mat: (sym: string) => { name: string; texture: string }): ColladaMesh[] {
