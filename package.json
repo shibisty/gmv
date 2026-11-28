@@ -18,6 +18,7 @@
     "check": "npm run typecheck && npm test && npm run build",
     "smoke": "vite-node tools/smoke.ts --",
     "peek": "vite-node tools/peek.ts --",
+    "j2me-catalog": "vite-node tools/j2me-catalog.ts --",
     "release:dry": "npm run build && node scripts/publish-packages.mjs --dry-run",
     "release": "npm run check && node scripts/publish-packages.mjs",
     "jsr:config": "node scripts/jsr-config.mjs",

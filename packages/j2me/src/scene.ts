@@ -73,6 +73,11 @@ export interface SceneOpts {
   label?: string;
   /** Images of external references (ExternalReference object index → decoded PNG). */
   external?: Map<number, DecodedImage>;
+  /**
+   * Texture for placeholder images (≤ 4×4 pixels, filled by the game's code at run time — Fishlabs atlases):
+   * a guess made by the caller.
+   */
+  fallback?: { name: string; image: DecodedImage } | null;
 }
 
 export function m3gModel(f: M3GFile, opts: SceneOpts = {}): Model {
@@ -186,12 +191,14 @@ export function m3gModel(f: M3GFile, opts: SceneOpts = {}): Model {
         if (!imgCache.has(tex.image)) { const im = get<Image2DO>(tex.image, T.Image2D); imgCache.set(tex.image, im ? decodeImage2D(im) : opts.external?.get(tex.image) ?? null); }
         image = imgCache.get(tex.image) ?? null;
       }
+      let texKey = image ? `m3g:${opts.label ?? ''}:${tex!.image}` : '';
+      if (tex && opts.fallback && (!image || image.width * image.height <= 16)) { image = opts.fallback.image; texKey = `m3g-guess:${opts.fallback.name}`; }
       const comp = app ? get<CompositingO>(app.compositing, T.CompositingMode) : null;
       const mat = app ? get<MaterialO>(app.material, T.Material) : null;
       const additive = comp?.blending === BLEND.ALPHA_ADD;
       const label = `${opts.label ? opts.label + ' · ' : ''}${TYPE_NAME[o.type]} ${mo.userID || oi}${mo.submeshes.length > 1 ? ` · ${si}` : ''}`;
       const m: Mesh = {
-        name: label, texture: image ? `m3g:${opts.label ?? ''}:${tex!.image}` : '', ...(image ? { image } : {}),
+        name: label, texture: texKey, ...(image ? { image } : {}),
         vertexCount: n, pos, nor: nor ?? computeNormals(pos, idx), uv, bone, weight,
         indices: n > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), skinned: true,
         ...(shade ? { vertexShade: shade } : {}),

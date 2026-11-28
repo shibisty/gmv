@@ -40,7 +40,7 @@ export const API_MARKS: Array<[string, string]> = [
 
 export interface GameInfo {
   name: string; vendor: string; version: string; profile: string; configuration: string; description: string;
-  icon: string; midlets: string[]; apis: string[]; m3g: string[]; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
+  icon: string; midlets: string[]; apis: string[]; m3g: string[]; png: string[]; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
   /** Fishlabs-scrambled resources (restored when read). */
   scrambled: number;
 }
@@ -54,7 +54,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   const at = (k: string) => jad?.get(k) ?? mf.get(k) ?? '';
   const midlets = [...new Set([...(jad ?? new Map()).keys(), ...mf.keys()].filter((k) => /^MIDlet-\d+$/.test(k)))].map((k) => (jad?.get(k) ?? mf.get(k) ?? '').split(',')[0]!.trim()).filter(Boolean);
   const icon = (at('MIDlet-Icon') || (jad?.get('MIDlet-1') ?? mf.get('MIDlet-1') ?? '').split(',')[1]?.trim() || '').replace(/^\//, '');
-  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
+  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], png: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
   let scrambled = 0;
   for (const e of arc.entries) {
     const p = e.path.toLowerCase(), ext = p.includes('.') ? p.slice(p.lastIndexOf('.') + 1) : '';
@@ -63,11 +63,11 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
       if (apis.size === API_MARKS.length) continue;
       const s = latin(await arc.read(e));
       for (const [mark, name] of API_MARKS) if (s.includes(mark)) apis.add(name);
-    } else if (ext === 'm3g') m3g.push(e.path);
+    } else if (ext === 'png') png.push(e.path);
     else if (!/^(png|mid|midi|wav|amr|mp3|txt|mf|jpg|gif|ott|mmf)$/.test(ext) && (e.size ?? 13) > 12) {
       // models are often stored without an extension: look at the magic
       let h = (await arc.read(e)).subarray(0, 32);
-      if (/^(mbac|mtra|bmp)$/.test(ext) && !isMbac(h) && !isMtra(h) && !(h[0] === 0x42 && h[1] === 0x4d)) {
+      if (/^(mbac|mtra|bmp|m3g)$/.test(ext) && !isMbac(h) && !isMtra(h) && !isM3G(h) && !(h[0] === 0x42 && h[1] === 0x4d)) {
         const m = mascotBytes(await arc.read(e));
         if (m.scrambled) { scrambled++; h = m.data.subarray(0, 32); }
       }
@@ -75,11 +75,13 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
       else if (isMbac(h)) mbac.push(e.path);
       else if (isMtra(h)) mtra.push(e.path);
       else if (h[0] === 0x42 && h[1] === 0x4d && h[28] === 8) bmp.push(e.path);
+      // other engines' files under the .m3g name (In-Fusio, "GNS") still count, to be reported as unreadable
+      else if (ext === 'm3g') m3g.push(e.path);
     }
   }
   return {
     name: at('MIDlet-Name'), vendor: at('MIDlet-Vendor'), version: at('MIDlet-Version'), description: at('MIDlet-Description'),
-    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, mbac, mtra, bmp, counts, scrambled,
+    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, mbac, mtra, bmp, counts, scrambled,
   };
 }
 
@@ -126,14 +128,18 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   info.push(`Файлов ${arc.entries.length}: ${top}`);
   const parts: Array<{ label: string; model: Model }> = [];
   const failed: string[] = [];
-  let empty = 0;
+  let empty = 0, m3gGuessed = 0;
+  const pngCache = new Map<string, DecodedImage | null>();
   for (const path of g.m3g.slice(0, MAX_MODELS)) {
     const e = arc.lookup(path);
     if (!e) continue;
     try {
-      const f = await readM3G(await arc.read(e));
-      const ext = await externalImages(f.objects, (uri) => { const x = arc.lookup(uri.replace(/^\//, '').toLowerCase()); return x ? arc.read(x) : Promise.resolve(null); });
-      parts.push({ label: path.replace(/\.m3g$/i, ''), model: m3gModel(f, { label: path, external: ext }) });
+      const f = await readM3G(mascotBytes(await arc.read(e)).data);
+      const ext = await externalImages(f.objects, (uri) => { const x = arc.lookup(uri.replace(/^\//, '').toLowerCase()); return x ? arc.read(x).then((u) => mascotBytes(u).data) : Promise.resolve(null); });
+      const placeholder = f.objects.some((o) => o?.type === T.Image2D && (o as { width: number }).width * (o as { height: number }).height <= 16);
+      const fallback = placeholder ? await guessAtlas(arc, path, g.png, pngCache) : null;
+      if (fallback) m3gGuessed++;
+      parts.push({ label: path.replace(/\.m3g$/i, ''), model: m3gModel(f, { label: path, external: ext, fallback }) });
     } catch (err) {
       // cameras, lights and texture-only files have nothing to draw
       if (/нет мешей/.test((err as Error).message)) empty++; else failed.push(`${path}: ${(err as Error).message}`);
@@ -163,9 +169,47 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   const model = parts.length === 1 ? parts[0]!.model : gallery(parts);
   const total = g.m3g.length + g.mbac.length;
   model.info = [...info, `Моделей: ${parts.length}${g.m3g.length ? ` (M3G ${g.m3g.length}` : ' ('}${g.mbac.length ? `${g.m3g.length ? ', ' : ''}Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}` : ''})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
-    ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}${g.scrambled ? `; переставленных байт (Fishlabs) восстановлено ${g.scrambled} файлов` : ''}`] : []),
+    ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}`] : []),
+    ...(m3gGuessed ? [`Текстуры ${m3gGuessed} моделей M3G игра подставляет кодом (в файлах — заглушки 2×2) — подобраны по именам .png`] : []),
+    ...(g.scrambled ? [`Переставленные байты (Fishlabs) восстановлены в ${g.scrambled} файлах`] : []),
+    ...(failed.length ? [`Не прочитаны: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}`] : []),
     ...(parts.length === 1 ? parts[0]!.model.info : [])];
   return model;
+}
+
+/** PNG decoded in the browser (createImageBitmap); null elsewhere or when unreadable. */
+async function decodePng(u8: Uint8Array): Promise<DecodedImage | null> {
+  if (typeof createImageBitmap !== 'function') return null;
+  try {
+    const bitmap = await createImageBitmap(new Blob([u8.slice().buffer]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    return { bitmap, width: bitmap.width, height: bitmap.height };
+  } catch { return null; }
+}
+
+const SPECIAL = /sky|shadow|terrain|fx|spec|star|space|font|icon|logo|menu|interface|gui|hud|button|splash/i;
+const words = (p: string) => base(p).toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
+
+/**
+ * Atlas for an M3G model whose image is a placeholder: a .png named like the model, else one sharing a word with
+ * it (skybox, terrain, shadow…), else the largest ordinary texture in the model's folder or a "textures" folder.
+ */
+export function pickAtlas(model: string, pngs: readonly string[], size: (p: string) => number): string | null {
+  const same = sameStem(model, [...pngs]);
+  if (same.length) return same[0]!;
+  const near = pngs.filter((p) => dirOf(p) === dirOf(model) || /(^|\/)(textures?|tex)\//i.test(p));
+  const mw = words(model);
+  const shared = near.filter((p) => words(p).some((w) => mw.includes(w)));
+  if (shared.length) return shared.sort((a, b) => size(b) - size(a))[0]!;
+  const plain = near.filter((p) => !SPECIAL.test(base(p)));
+  return plain.sort((a, b) => size(b) - size(a))[0] ?? null;
+}
+
+async function guessAtlas(arc: Archive, model: string, pngs: string[], cache: Map<string, DecodedImage | null>): Promise<{ name: string; image: DecodedImage } | null> {
+  const p = pickAtlas(model, pngs, (x) => arc.lookup(x)?.size ?? 0);
+  if (!p) return null;
+  if (!cache.has(p)) { const e = arc.lookup(p); cache.set(p, e ? await decodePng(mascotBytes(await arc.read(e)).data) : null); }
+  const image = cache.get(p);
+  return image ? { name: p, image } : null;
 }
 
 /** Decoded PNG / JPEG of ExternalReference objects used as images. */

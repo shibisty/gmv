@@ -134,7 +134,7 @@ gmv/
   scripts/             build-package.mjs (one package), build-packages.mjs (all, by dependency),
                        publish-packages.mjs (npm), jsr-config.mjs (deno.json for JSR)
   deno.json            Deno workspace for JSR (generated, like packages/*/deno.json)
-  tools/               smoke, peek, render-ppm, X-Ray export, retargeting and checks on game files
+  tools/               smoke, peek, j2me-catalog, render-ppm, X-Ray export, retargeting and checks on game files
   docs/ARCHITECTURE.md design: layers, plugin API, session, renderer, adding an engine
   docs/SPLIT.md        how the library was split out of ext-mv
   tsconfig.base.json   shared TypeScript settings (customConditions: gmv-source)
@@ -152,6 +152,7 @@ npm run build        # each package separately, in dependency order: packages/*/
 npm run check        # everything together
 npm run smoke -- <game folder or archives> [--limit 30]
 npm run peek -- <folder or archives> --load <path> --ppm out.ppm
+npm run j2me-catalog -- <folder of .jar> [--deep]   # catalogue of Java ME games: JSONL + HTML report
 ```
 
 ### Development and build

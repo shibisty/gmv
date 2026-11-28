@@ -6,20 +6,22 @@ import { computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { matToTRS } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion } from '@gmvjs/core/types';
+import { isM3G } from './m3g';
 
 /**
- * Fishlabs (Galaxy on Fire, Motoraver, Robot Alliance, V-Rally 3D…) store .mbac / .mtra / .bmp with the first k bytes
+ * Fishlabs (Galaxy on Fire, Motoraver, Robot Alliance, V-Rally 3D, Deep, Gladiator…) store .mbac / .mtra / .bmp / .m3g with the first k bytes
  * swapped with the mirrored last k (k from the file size, as their resource loader computes it). Not a cipher:
  * the same swap restores the file.
  */
 export function unscramble(u8: Uint8Array): Uint8Array {
   const n = u8.length, a = u8.slice();
   const k = n < 100 ? 10 + (n % 10) : n < 200 ? 50 + (n % 20) : n < 300 ? 80 + (n % 20) : 100 + (n % 50);
-  for (let i = 0; i < Math.min(k, n >> 1); i++) { const t = a[i]!; a[i] = a[n - 1 - i]!; a[n - 1 - i] = t; }
+  // the game swaps a[i] ↔ a[n-1-i] for every i < k: when k passes the middle the inner pairs are swapped back
+  for (let i = 0; i < Math.min(k, n); i++) { const t = a[i]!; a[i] = a[n - 1 - i]!; a[n - 1 - i] = t; }
   return a;
 }
-const known = (h: Uint8Array) => (h[0] === 0x4d && (h[1] === 0x42 || h[1] === 0x54) && h[3] === 0) || (h[0] === 0x42 && h[1] === 0x4d);
-/** The file as the game loads it: unscrambled when it is a scrambled Mascot / BMP resource. */
+const known = (h: Uint8Array) => (h[0] === 0x4d && (h[1] === 0x42 || h[1] === 0x54) && h[3] === 0) || (h[0] === 0x42 && h[1] === 0x4d) || isM3G(h) || (h[0] === 0x89 && h[1] === 0x50 && h[2] === 0x4e && h[3] === 0x47);
+/** The file as the game loads it: unscrambled when it is a scrambled Mascot / BMP / M3G / PNG resource. */
 export function mascotBytes(u8: Uint8Array): { data: Uint8Array; scrambled: boolean } {
   if (known(u8) || u8.length < 20) return { data: u8, scrambled: false };
   const u = unscramble(u8);

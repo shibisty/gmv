@@ -112,3 +112,57 @@ describe('Mascot Capsule', () => {
     expect(mascotBytes(src).scrambled).toBe(false);
   });
 });
+
+import { makeZip } from '@gmvjs/test-utils/zip';
+import { catalogHtml, catalogJar, cleanName, groupGames } from '../src/catalog';
+
+describe('catalogue', () => {
+  it('cleans uploader tags from names', () => {
+    expect(['Wap.SaSiSa.Ru - Transformers', 'Fight Night Round 3 (wap.sasisa.ru)', 'Red Out Racer 3D**MASYAKA**', 'Racing Fever GT [NP]', '3D Bomberman[fixed]By_Mates-xXx'].map(cleanName))
+      .toEqual(['Transformers', 'Fight Night Round 3', 'Red Out Racer 3D', 'Racing Fever GT', '3D Bomberman']);
+  });
+
+  it('describes a jar and groups copies into one game', async () => {
+    const jar = makeZip({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: Cube\nMIDlet-Vendor: Test\nMIDlet-Version: 1.0\n', 'cube.m3g': makeM3G(), 'f.mbac': makeMbac() });
+    const a = await catalogJar(jar, 'a/Cube.jar', true), b = await catalogJar(jar, 'b/Cube [NP].jar');
+    expect(a).toMatchObject({ name: 'Cube', vendor: 'Test', d3: 'M3G+Mascot', m3g: 1, mbac: 1, readable: 2 });
+    expect(a.sha1).toHaveLength(40);
+    const games = groupGames([a, b, { ...b, path: 'c.jar', name: 'Cube (wap.sasisa.ru)' }]);
+    expect(games).toHaveLength(1);
+    expect(games[0]).toMatchObject({ name: 'Cube', unique: 1 });
+    expect(games[0]!.copies).toHaveLength(3);
+    expect(catalogHtml([a, b])).toContain('with 3D: 1');
+    expect((await catalogJar(new Uint8Array(10), 'x.jar')).error).toBeTruthy();
+  });
+});
+
+describe('Fishlabs swap', () => {
+  it('swaps back the inner pairs when k passes the middle (114 bytes: k = 64)', () => {
+    const src = new Uint8Array(114).map((_, i) => i);
+    const s = unscramble(src);
+    expect(s[0]).toBe(113);
+    expect(s[56]).toBe(56); // i = 56: swapped at 56 and again at 57
+    expect(s[49]).toBe(64); // 49 < 114 - 64: swapped once
+    expect(Array.from(unscramble(s))).toEqual(Array.from(src));
+  });
+
+  it('restores scrambled M3G', async () => {
+    const m = makeM3G();
+    expect(mascotBytes(unscramble(m))).toMatchObject({ scrambled: true });
+    expect(Array.from(mascotBytes(unscramble(m)).data)).toEqual(Array.from(m));
+  });
+});
+
+import { pickAtlas } from '../src/jar';
+
+describe('atlas guess for placeholder M3G images', () => {
+  const size = (p: string) => ({ 'data/textures/ships.png': 300, 'data/textures/stars.png': 900, 'content/3d/cars_jsr.png': 200, 'content/3d/terrain_jsr.png': 500, 'content/3d/skybox_jsr.png': 400 }[p] ?? 10);
+  it('picks the largest ordinary texture, or one sharing a word with the model', () => {
+    const gof = ['data/textures/ships.png', 'data/textures/stars.png', 'data/textures/space.png', 'data/interface/ship_1.png'];
+    expect(pickAtlas('data/3d/pirate_01.m3g', gof, size)).toBe('data/textures/ships.png');
+    const bt = ['content/3d/cars_jsr.png', 'content/3d/terrain_jsr.png', 'content/3d/skybox_jsr.png', 'content/3d/shadow.png'];
+    expect(pickAtlas('content/3d/agressor.m3g', bt, size)).toBe('content/3d/cars_jsr.png');
+    expect(pickAtlas('content/3d/skybox.m3g', bt, size)).toBe('content/3d/skybox_jsr.png');
+    expect(pickAtlas('a/x.m3g', ['b/y.png'], size)).toBeNull();
+  });
+});

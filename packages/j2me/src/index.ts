@@ -8,6 +8,7 @@ import { EN } from './i18n';
 export { readM3G, isM3G, M3G_ID, T as M3G_TYPE, type M3GFile } from './m3g';
 export { m3gModel, decodeImage2D, localMatrix } from './scene';
 export { parseManifest, identify, loadGame, gallery, type GameInfo } from './jar';
+export { catalogJar, catalogHtml, groupGames, cleanName, type CatalogEntry, type CatalogGame } from './catalog';
 export { readMbac, readMtra, readMascotBmp, mascotModel, actionMatrix, isMbac, isMtra, unscramble, mascotBytes, type Mbac, type MtraAction } from './mascot';
 
 const head = (h: Uint8Array) => { let s = ''; for (let i = 0; i < Math.min(h.length, 512); i++) s += String.fromCharCode(h[i]!); return s; };
@@ -19,10 +20,10 @@ export const j2meEngine: EnginePlugin = defineEngine({
   formats: [
     {
       id: 'j2me-m3g', title: 'M3G (JSR-184)', engine: 'j2me', extensions: ['m3g'], status: 'beta',
-      sniff: (h) => (isM3G(h) ? 1 : 0),
+      sniff: (h, name) => (isM3G(h) ? 1 : /\.m3g$/i.test(name) ? 0.3 : 0),
       load: async (main, ctx) => {
-        const [{ readM3G }, { m3gModel }, { externalImages }] = await Promise.all([import('./m3g'), import('./scene'), import('./jar')]);
-        const f = await readM3G(new Uint8Array(await main.arrayBuffer()));
+        const [{ readM3G }, { m3gModel }, { externalImages }, { mascotBytes }] = await Promise.all([import('./m3g'), import('./scene'), import('./jar'), import('./mascot')]);
+        const f = await readM3G(mascotBytes(new Uint8Array(await main.arrayBuffer())).data);
         const ext = await externalImages(f.objects, async (uri) => (await ctx.readPath(uri.replace(/^\//, ''))) ?? (await ctx.sibling(uri.split('/').pop()!).then((b) => (b ? new Uint8Array(b) : null))));
         return m3gModel(f, { label: main.name, external: ext });
       },
