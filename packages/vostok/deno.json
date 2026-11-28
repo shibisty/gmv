@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/vostok",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Vostok Engine (Survarium)",
   "license": "MIT",
   "exports": {

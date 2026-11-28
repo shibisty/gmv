@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/collada",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: fast Collada (.dae) parsing",
   "keywords": [
     "gmv",
@@ -39,7 +39,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.1"
+    "@gmvjs/core": "^0.1.2"
   },
   "publishConfig": {
     "access": "public"

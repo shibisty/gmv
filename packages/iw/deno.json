@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/iw",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: IW Engine (Call of Duty), via Cast export",
   "license": "MIT",
   "exports": {

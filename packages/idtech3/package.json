@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/idtech3",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: id Tech 3 (Quake III Arena)",
   "keywords": [
     "gmv",
@@ -45,8 +45,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.1",
-    "@gmvjs/idtech2": "^0.1.1"
+    "@gmvjs/core": "^0.1.2",
+    "@gmvjs/idtech2": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

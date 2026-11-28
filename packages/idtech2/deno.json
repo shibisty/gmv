@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/idtech2",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: id Tech 2 (Quake, Quake II)",
   "license": "MIT",
   "exports": {

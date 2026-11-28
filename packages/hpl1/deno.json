@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/hpl1",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: HPL Engine 1 (Penumbra)",
   "license": "MIT",
   "exports": {

@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/unreal3",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Unreal Engine 3, via PSK export",
   "license": "MIT",
   "exports": {

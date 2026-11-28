@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/cryengine3",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: CryEngine 3/5 (Crysis 2/3, Hunt, KCD…)",
   "keywords": [
     "gmv",
@@ -51,11 +51,11 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.1",
-    "@gmvjs/cryengine1": "^0.1.1"
+    "@gmvjs/core": "^0.1.2",
+    "@gmvjs/cryengine1": "^0.1.2"
   },
   "peerDependencies": {
-    "@gmvjs/assimp": "^0.1.1"
+    "@gmvjs/assimp": "^0.1.2"
   },
   "peerDependenciesMeta": {
     "@gmvjs/assimp": {

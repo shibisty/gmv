@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/renderer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: WebGL2 renderer and viewer",
   "license": "MIT",
   "exports": {

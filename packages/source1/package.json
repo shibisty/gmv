@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/source1",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Source 1 (Valve, Troika)",
   "keywords": [
     "gmv",
@@ -53,7 +53,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.1"
+    "@gmvjs/core": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/eagl4",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: EAGL 4 (EA, Black Box): Need for Speed World",
   "license": "MIT",
   "exports": {

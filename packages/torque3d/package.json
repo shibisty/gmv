@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/torque3d",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Torque3D (BeamNG)",
   "keywords": [
     "gmv",
@@ -44,8 +44,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/collada": "^0.1.1",
-    "@gmvjs/core": "^0.1.1"
+    "@gmvjs/collada": "^0.1.2",
+    "@gmvjs/core": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

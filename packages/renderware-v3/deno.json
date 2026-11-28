@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/renderware-v3",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: RenderWare 3",
   "license": "MIT",
   "exports": {

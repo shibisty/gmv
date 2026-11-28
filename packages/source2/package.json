@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/source2",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Source 2 (Valve) — Counter-Strike 2 models and maps (vmdl_c, vmap_c, vtex_c, vmat_c), glTF bridge",
   "keywords": [
     "gmv",
@@ -48,13 +48,13 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.1",
+    "@gmvjs/core": "^0.1.2",
     "fzstd": "^0.1.1",
-    "@gmvjs/codecs": "^0.1.1",
-    "@gmvjs/source1": "^0.1.1"
+    "@gmvjs/codecs": "^0.1.2",
+    "@gmvjs/source1": "^0.1.2"
   },
   "peerDependencies": {
-    "@gmvjs/assimp": "^0.1.1"
+    "@gmvjs/assimp": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/real-virtuality3",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Real Virtuality 3 (Arma 2)",
   "keywords": [
     "gmv",
@@ -62,8 +62,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/codecs": "^0.1.1",
-    "@gmvjs/core": "^0.1.1"
+    "@gmvjs/codecs": "^0.1.2",
+    "@gmvjs/core": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"
