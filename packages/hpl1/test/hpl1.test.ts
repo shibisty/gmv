@@ -30,6 +30,34 @@ const dae = (nodes: string, tex = 'file://C|/penumbra/redist/textures/wall01.tga
 <library_visual_scenes><visual_scene id="s">${nodes}</visual_scene></library_visual_scenes></COLLADA>`;
 const geo = `<instance_geometry url="#tri"><bind_material><technique_common><instance_material symbol="m" target="#mat"/></technique_common></bind_material></instance_geometry>`;
 
+const DAE13 = `<?xml version="1.0"?>
+<COLLADA version="1.3.1"><asset><up_axis>Y_UP</up_axis></asset>
+<library type="IMAGE"><image id="img" name="img" source="./can.png"/></library>
+<library type="TEXTURE"><texture id="img-DIFFUSE"><technique profile="COMMON"><input semantic="IMAGE" source="#img"/></technique></texture></library>
+<library type="MATERIAL"><material id="can1"><shader><technique profile="COMMON"><pass><input semantic="TEXTURE" source="#img-DIFFUSE"/></pass></technique></shader></material></library>
+<library type="GEOMETRY"><geometry id="canShape-lib" name="canShape"><mesh>
+  <source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array><technique profile="COMMON"><accessor source="#pa" count="3" stride="3"/></technique></source>
+  <source id="t"><float_array id="ta" count="6">0 0 1 0 0 1</float_array><technique profile="COMMON"><accessor source="#ta" count="3" stride="2"/></technique></source>
+  <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+  <triangles material="#can1" count="1"><input semantic="VERTEX" idx="0" source="#v"/><input semantic="TEXCOORD" idx="1" source="#t"/><p>0 0 1 1</p><p>2 2</p></triangles>
+</mesh></geometry></library>
+<scene name="can"><node id="g" name="group1"><translate>0 2 0</translate><node id="c" name="can"><instance url="#canShape-lib"/></node><node id="x" name="_collider_box_1"><instance url="#canShape-lib"/></node></node></scene>
+</COLLADA>`;
+
+describe('HPL1 Collada 1.3 models', () => {
+  it('reads <library type=…>, idx inputs, <instance url>, nodes right in <scene>, material pass textures', async () => {
+    const { ctx, file } = folder({
+      'models/can/can.dae': enc(DAE13),
+      'models/can/can.mat': enc('<Material><Main Type="Diffuse"/><TextureUnits><Diffuse File="can.jpg"/></TextureUnits></Material>'),
+      'models/can/can.ent': enc('<ENTITY><GRAPHICS ModelFile="can"/></ENTITY>'),
+    });
+    const m = await loadHpl1Ent(file('models/can/can.ent'), ctx);
+    expect(m.meshes).toHaveLength(1);
+    expect(m.meshes[0]).toMatchObject({ texture: 'models/can/can.jpg', vertexCount: 3 });
+    expect(Array.from(m.meshes[0]!.pos.slice(3, 6))).toEqual([1, 2, 0]);
+  });
+});
+
 describe('HPL1 levels', () => {
   it('parses _ref_ names (new style, then old style)', () => {
     expect(refFiles('_ref_kitchen_soup_can_rationcan1')).toEqual(['kitchen_soup_can', 'soup_can_rationcan1']);

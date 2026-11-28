@@ -16,18 +16,70 @@ import { GameFiles, at, fileBase, setExt, xmlAll, xmlFirst } from '@gmvjs/hpl2';
 const texBase = (p: string) => fileBase(p.replace(/\|/g, '/')).replace(/\.[^.]*$/, '');
 
 /** Collada meshes with HPL1 materials: <texture>.mat (or an override by geometry/node name) → its diffuse texture. */
-async function withMaterials(files: GameFiles, meshes: ColladaMesh[], label: string, overrides?: Map<string, string>): Promise<Mesh[]> {
+type SrcMesh = Mesh & Partial<Pick<ColladaMesh, 'nodeName' | 'geometryName'>>;
+async function withMaterials(files: GameFiles, meshes: SrcMesh[], label: string, overrides?: Map<string, string>): Promise<Mesh[]> {
   const out: Mesh[] = [];
   for (const m of meshes) {
-    const over = overrides?.get((m.geometryName ?? '').toLowerCase()) ?? overrides?.get(m.nodeName.toLowerCase());
+    const node = m.nodeName ?? m.name;
+    const over = overrides?.get((m.geometryName ?? '').toLowerCase()) ?? overrides?.get(node.toLowerCase());
     const matName = over ?? (m.texture ? texBase(m.texture) : '');
     const mat = matName ? await files.mat(matName) : null;
-    const name = label ? `${label} · ${m.nodeName}` : m.nodeName;
+    const name = label ? `${label} · ${node}` : node;
     const r: Mesh = { ...m, name, texture: mat?.diffuse || (m.texture ? m.texture.replace(/\|/g, ':') : matName), material: matName || m.material };
     if (mat?.normal) r.normalMap = mat.normal;
     if (mat?.alpha) r.alphaTest = true;
     if (mat?.hide) r.defaultHidden = true;
     out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Static meshes of an entity model. parseCollada handles Collada 1.4; files it gets nothing from (Collada 1.3 —
+ * <library type="GEOMETRY">, a few old Overture props) go through assimp and are baked into the rest pose.
+ */
+async function modelMeshes(files: GameFiles, path: string): Promise<{ path: string; meshes: SrcMesh[] } | null> {
+  const dae = await files.text(path);
+  if (!dae) return null;
+  const own = parseCollada(dae.text, { skip: isHelper }).meshes;
+  if (own.length) return { path: dae.path, meshes: own };
+  try {
+    const u8 = new TextEncoder().encode(dae.text), name = fileBase(dae.path);
+    const vf = { name, path: dae.path, size: u8.length, arrayBuffer: async () => u8.slice().buffer } as unknown as VFile;
+    return { path: dae.path, meshes: bakeRest(await (await import('@gmvjs/assimp')).loadWithAssimp([vf], vf)) };
+  } catch {
+    return { path: dae.path, meshes: [] };
+  }
+}
+
+/** assimp model → static meshes in the rest pose; meshes under helper nodes ("_…") are dropped. */
+export function bakeRest(model: Model): SrcMesh[] {
+  const sk = model.skeleton;
+  if (!sk) return model.meshes;
+  sk.pose(null, 0, false);
+  const nodes = (sk as unknown as { nodes?: Array<{ name: string; parent: number }> }).nodes ?? [];
+  const helper = (i: number) => { for (let k = i; k >= 0; k = nodes[k]!.parent) if (isHelper(nodes[k]!.name)) return true; return false; };
+  const out: SrcMesh[] = [];
+  for (const m of model.meshes) {
+    if (m.skinned && m.vertexCount && helper(m.bone[0]!)) continue;
+    const pos = new Float32Array(m.vertexCount * 3), nor = new Float32Array(m.vertexCount * 3);
+    for (let v = 0; v < m.vertexCount; v++) {
+      const x = m.pos[v * 3]!, y = m.pos[v * 3 + 1]!, z = m.pos[v * 3 + 2]!, a = m.nor[v * 3]!, b = m.nor[v * 3 + 1]!, c = m.nor[v * 3 + 2]!;
+      for (let k = 0; k < 4; k++) {
+        const w = m.skinned ? m.weight[v * 4 + k]! : k === 0 ? 1 : 0;
+        if (!w) continue;
+        const M = m.skinned ? sk.skinV[m.bone[v * 4 + k]!]! : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+        for (let r = 0; r < 3; r++) {
+          pos[v * 3 + r]! += w * (M[r]! * x + M[4 + r]! * y + M[8 + r]! * z + M[12 + r]!);
+          nor[v * 3 + r]! += w * (M[r]! * a + M[4 + r]! * b + M[8 + r]! * c);
+        }
+      }
+      const l = Math.hypot(nor[v * 3]!, nor[v * 3 + 1]!, nor[v * 3 + 2]!) || 1;
+      for (let r = 0; r < 3; r++) nor[v * 3 + r]! /= l;
+    }
+    const weight = new Float32Array(m.vertexCount * 4);
+    for (let v = 0; v < m.vertexCount; v++) weight[v * 4] = 1;
+    out.push({ ...m, pos, nor, bone: new Float32Array(m.vertexCount * 4), weight, skinned: false });
   }
   return out;
 }
@@ -67,8 +119,8 @@ export async function loadHpl1Map(main: VFile, ctx: LoadContext, xml?: string): 
       const model = (at(xmlFirst(ent.text, 'GRAPHICS'), 'ModelFile') ?? '').trim() || file;
       const overrides = new Map<string, string>();
       for (const s of xmlAll(ent.text, 'SUBMESH')) { const nm = at(s, 'Name'), mf = at(s, 'MaterialFile'); if (nm && mf) overrides.set(nm.toLowerCase(), mf); }
-      const dae = await files.text(/\.\w+$/.test(model) ? model : model + '.dae');
-      const parts = dae ? await withMaterials(files, parseCollada(dae.text, { skip: isHelper }).meshes, file, overrides) : [];
+      const src = await modelMeshes(files, /\.\w+$/.test(model) ? model : model + '.dae');
+      const parts = src ? await withMaterials(files, src.meshes, file, overrides) : [];
       pr = [false, true].flatMap((hidden) => {
         const ps = parts.filter((m) => !!m.defaultHidden === hidden);
         return ps.length ? [{ pi: B.proto(key + (hidden ? '#fx' : ''), ps, hidden ? 'entity-fx' : 'entity', (q) => `${file} · ${q.material || q.texture}`, hidden), parts: ps }] : [];
@@ -101,10 +153,18 @@ export async function loadHpl1Ent(main: VFile, ctx: LoadContext): Promise<Model>
   const model = (at(xmlFirst(text, 'GRAPHICS'), 'ModelFile') ?? '').trim() || own;
   const overrides = new Map<string, string>();
   for (const s of xmlAll(text, 'SUBMESH')) { const nm = at(s, 'Name'), mf = at(s, 'MaterialFile'); if (nm && mf) overrides.set(nm.toLowerCase(), mf); }
-  const dae = await files.text(/\.\w+$/.test(model) ? model : model + '.dae');
-  if (!dae) throw new Error(`${main.name}: не найдена модель ${model}.dae — откройте «Папку игры…»`);
-  const meshes = await withMaterials(files, parseCollada(dae.text, { skip: isHelper }).meshes, '', overrides);
-  if (!meshes.length) throw new Error(`${main.name}: в ${model}.dae нет статической геометрии`);
+  const src = await modelMeshes(files, /\.\w+$/.test(model) ? model : model + '.dae');
+  if (!src) throw new Error(`${main.name}: не найдена модель ${model}.dae — откройте «Папку игры…»`);
+  const meshes = await withMaterials(files, src.meshes, '', overrides);
+  if (!meshes.length) throw new Error(`${main.name}: в ${model}.dae нет геометрии`);
   const vis = meshes.filter((m) => !m.defaultHidden);
-  return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [`HPL1 ent · ${main.name} → ${fileBase(dae.path)}`] };
+  return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [`HPL1 ent · ${main.name} → ${fileBase(src.path)}`] };
+}
+
+/** Collada 1.3 model (assimp does not read these): static meshes through parseCollada with HPL1 materials. */
+export async function loadHpl1Static(main: VFile, ctx: LoadContext, xml: string): Promise<Model> {
+  const meshes = await withMaterials(new GameFiles(ctx), parseCollada(xml, { skip: isHelper }).meshes, '');
+  if (!meshes.length) throw new Error(`${main.name}: в файле нет геометрии`);
+  const vis = meshes.filter((m) => !m.defaultHidden);
+  return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [`HPL1 Collada 1.3 · ${main.name}`] };
 }

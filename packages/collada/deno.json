@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/collada",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "gmv: fast Collada (.dae) parsing",
   "license": "MIT",
   "exports": {

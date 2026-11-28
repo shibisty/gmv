@@ -70,6 +70,9 @@ function elements(xml: string, name: string, a = 0, b = xml.length): Array<{ tag
   return out;
 }
 const first = (xml: string, name: string) => elements(xml, name)[0];
+/** A library: <library_xxx> (Collada 1.4+) or <library type="XXX"> (Collada 1.3). */
+const library = (xml: string, name: string) =>
+  first(xml, `library_${name}`) ?? elements(xml, 'library').find((l) => (attr(l.tag, 'type') ?? '').toLowerCase() === name.replace(/s$/, '').replace(/ie$/, 'y'));
 
 interface Source { data: number[]; stride: number }
 interface Prim { material: string; inputs: Array<{ semantic: string; source: string; offset: number; set: number }>; count: number; vcount: number[] | null; p: number[] }
@@ -90,7 +93,7 @@ function readGeometry(body: string): { sources: Map<string, Source>; vertices: M
   for (const kind of ['triangles', 'polylist', 'polygons']) {
     for (const t of elements(mesh.body, kind)) {
       const inputs = elements(t.body, 'input').map((i) => ({
-        semantic: attr(i.tag, 'semantic') ?? '', source: (attr(i.tag, 'source') ?? '').replace(/^#/, ''), offset: +(attr(i.tag, 'offset') ?? 0), set: +(attr(i.tag, 'set') ?? 0),
+        semantic: attr(i.tag, 'semantic') ?? '', source: (attr(i.tag, 'source') ?? '').replace(/^#/, ''), offset: +(attr(i.tag, 'offset') ?? attr(i.tag, 'idx') ?? 0), set: +(attr(i.tag, 'set') ?? 0),
       }));
       const vc = kind === 'polylist' ? first(t.body, 'vcount') : undefined;
       // <polygons>: one <p> per polygon
@@ -99,7 +102,7 @@ function readGeometry(body: string): { sources: Map<string, Source>; vertices: M
       const stride = Math.max(...inputs.map((i) => i.offset)) + 1;
       for (const x of ps) { const a = nums(x.body); for (const v of a) p.push(v); if (kind === 'polygons') vcount!.push(a.length / stride); }
       if (vc) for (const v of nums(vc.body)) vcount!.push(v);
-      prims.push({ material: attr(t.tag, 'material') ?? '', inputs, count: +(attr(t.tag, 'count') ?? 0), vcount, p });
+      prims.push({ material: (attr(t.tag, 'material') ?? '').replace(/^#/, ''), inputs, count: +(attr(t.tag, 'count') ?? 0), vcount, p });
     }
   }
   return { sources, vertices, prims };
@@ -134,9 +137,9 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
   const upAxis = ((/<up_axis>\s*(\w+)\s*<\/up_axis>/.exec(xml)?.[1] ?? 'Y_UP') as ColladaScene['upAxis']);
   // materials -> name and texture (material -> effect -> sampler/surface -> image)
   const images = new Map<string, string>();
-  const libImg = first(xml, 'library_images');
+  const libImg = library(xml, 'images');
   if (libImg) for (const im of elements(libImg.body, 'image')) {
-    const init = /<init_from>\s*([^<]*?)\s*<\/init_from>/.exec(im.body)?.[1] ?? '';
+    const init = /<init_from>\s*([^<]*?)\s*<\/init_from>/.exec(im.body)?.[1] ?? attr(im.tag, 'source') ?? '';
     images.set(attr(im.tag, 'id') ?? '', decodeURIComponent(init.replace(/^file:\/+/, '')));
   }
   const effectTex = new Map<string, string>();
@@ -151,15 +154,23 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
     if (samp) img = new RegExp(`<newparam sid="${samp}">[\\s\\S]*?<init_from>([^<]*)</init_from>`).exec(fx.body)?.[1] ?? img;
     effectTex.set(attr(fx.tag, 'id') ?? '', images.get(img) ?? img);
   }
+  // Collada 1.3: <library type="TEXTURE"><texture id><input semantic="IMAGE" source="#image"/>, used by a material pass input
+  const tex13 = new Map<string, string>();
+  const libTex = elements(xml, 'library').find((l) => attr(l.tag, 'type') === 'TEXTURE');
+  if (libTex) for (const t of elements(libTex.body, 'texture')) {
+    const src = /<input[^>]*semantic="IMAGE"[^>]*source="#([^"]*)"/.exec(t.body)?.[1];
+    if (src) tex13.set(attr(t.tag, 'id') ?? '', images.get(src) ?? src);
+  }
   const materials = new Map<string, { name: string; texture: string }>();
-  const libMat = first(xml, 'library_materials');
+  const libMat = library(xml, 'materials');
   if (libMat) for (const m of elements(libMat.body, 'material')) {
     const fx = (/<instance_effect url="#([^"]*)"/.exec(m.body)?.[1]) ?? '';
-    materials.set(attr(m.tag, 'id') ?? '', { name: attr(m.tag, 'name') ?? attr(m.tag, 'id') ?? '', texture: effectTex.get(fx) ?? '' });
+    const t13 = /<input[^>]*semantic="TEXTURE"[^>]*source="#([^"]*)"/.exec(m.body)?.[1];
+    materials.set(attr(m.tag, 'id') ?? '', { name: attr(m.tag, 'name') ?? attr(m.tag, 'id') ?? '', texture: effectTex.get(fx) ?? (t13 ? tex13.get(t13) ?? '' : '') });
   }
   // geometry: position index of <geometry id> in the text; read lazily, only what is needed
   const geomAt = new Map<string, { tag: string; body: string }>();
-  const libGeo = first(xml, 'library_geometries');
+  const libGeo = library(xml, 'geometries');
   if (libGeo) for (const g of elements(libGeo.body, 'geometry')) geomAt.set(attr(g.tag, 'id') ?? '', g);
 
   // skin controllers: drawn in the bind pose (bind_shape_matrix · source geometry), without the node transform
@@ -183,6 +194,8 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
       const own = n.body.slice(0, (() => { const i = n.body.search(/<node[\s>]/); return i < 0 ? n.body.length : i; })());
       const inst = [
         ...elements(own, 'instance_geometry').map((ig) => ({ ig, id: (attr(ig.tag, 'url') ?? '').replace(/^#/, ''), world })),
+        // Collada 1.3: <instance url="#geometry"/>
+        ...elements(own, 'instance').map((ig) => ({ ig, id: (attr(ig.tag, 'url') ?? '').replace(/^#/, ''), world })),
         ...elements(own, 'instance_controller').flatMap((ig) => {
           const c = controllers.get((attr(ig.tag, 'url') ?? '').replace(/^#/, ''));
           return c ? [{ ig, id: c.geometry, world: c.bindShape }] : [];
@@ -203,6 +216,7 @@ export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScen
   };
   const vs = first(xml, 'library_visual_scenes');
   if (vs) for (const scene of elements(vs.body, 'visual_scene')) walk(scene.body, identity(), -1);
+  else { const sc = first(xml, 'scene'); if (sc) walk(sc.body, identity(), -1); } // Collada 1.3: nodes right in <scene>
   return { upAxis, meshes, nodeNames, nodes };
 }
 

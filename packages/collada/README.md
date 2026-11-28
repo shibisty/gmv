@@ -26,6 +26,8 @@ Exports: `parseCollada`, types `ColladaScene`, `ColladaMesh`, `ColladaNode`, `Co
 
 Options: `nodes` — take only nodes with these names; `skip(name)` — skip a node with its subtree (engine helper nodes). `scene.nodes` lists every node with its world matrix (skipped ones too), so engine conventions such as HPL1 `_ref_` entity nodes can be read from it. Skin controllers (`instance_controller`) are drawn in the bind pose (`bind_shape_matrix` × the source geometry).
 
+Collada 1.3 is read as well: `<library type="GEOMETRY">` and friends, inputs with `idx`, `<instance url>` in nodes placed right in `<scene>`, textures through `<library type="TEXTURE">` and the material pass `TEXTURE` input (assimp fails on such files, e.g. the old Penumbra props).
+
 This is not an engine plugin: there are no formats or presets here. To open a `.dae` in the viewer, use `@gmvjs/assimp` (full Collada with skeletons and animations).
 
 ## Dependencies

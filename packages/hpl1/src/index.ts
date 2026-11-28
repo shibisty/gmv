@@ -18,6 +18,7 @@ export const hpl1Engine: EnginePlugin = defineEngine({
         const xml = new TextDecoder().decode(await main.arrayBuffer());
         const map = await import('./map');
         if (map.isHpl1Map(xml)) return map.loadHpl1Map(main, ctx, xml);
+        if (/<COLLADA[^>]*\bversion="1\.[0-3]/.test(xml)) return map.loadHpl1Static(main, ctx, xml); // assimp fails on Collada 1.3
         return (await import('@gmvjs/assimp')).loadWithAssimp(ctx.files, main);
       },
     },

@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-HPL Engine 1 (Frictional Games; Penumbra: Overture, Black Plague, Requiem): Collada levels (`maps/*.dae`) assembled natively — portal rooms, `_ref_` entities from `.ent` files, `.mat` materials; `.ent` entities; other Collada models through the assimp bridge.
+HPL Engine 1 (Frictional Games; Penumbra: Overture, Black Plague, Requiem): Collada levels (`maps/*.dae`) assembled natively — portal rooms, `_ref_` entities from `.ent` files, `.mat` materials; `.ent` entities; Collada 1.3 models (old Overture props that assimp fails on) natively; other Collada models through the assimp bridge.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -48,7 +48,7 @@ const session = new ViewerSession(createRegistry([penumbra.engine]), penumbra.pr
 
 | id | What | Files | Status |
 |---|---|---|---|
-| `hpl1-dae` | HPL1 Collada: a level (nodes `_room…` / `_ref_…`) is assembled natively, other models go through assimp | `.dae` | 🟡 beta |
+| `hpl1-dae` | HPL1 Collada: a level (nodes `_room…` / `_ref_…`) is assembled natively, Collada 1.3 models are read natively, other models go through assimp | `.dae` | 🟡 beta |
 | `hpl1-ent` | HPL1 entity (`<ENTITY>`): its `GRAPHICS ModelFile` model with `SUBMESH MaterialFile` overrides | `.ent` | 🟡 beta |
 
 Level node conventions (from `cMeshLoaderCollada`): `_room<N>` — a portal room, its children are level geometry; `_ref_<file>_<name>` — the entity `<file>.ent` placed at the node (old style `_ref_<name>_<file>` is tried too); other names starting with `_` are helpers (colliders, sounds, areas, billboards, particle systems, AI nodes) and are skipped. Materials: `<texture name>.mat` → its `Diffuse` texture; `Modulative` / `ModulativeX2` / `Additive` materials are hidden by default. Skinned props are drawn in the bind pose.
@@ -63,7 +63,6 @@ Level node conventions (from `cMeshLoaderCollada`): `_room<N>` — a portal room
 ## Not done yet
 
 - Lights, billboards, particle systems of levels
-- Collada 1.3 files (a few old props, e.g. `furniture_locker.dae`)
 - Skeletal animations of characters in levels (they come through assimp when the model is opened on its own)
 
 ## License
