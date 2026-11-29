@@ -9,9 +9,19 @@ export const EN: EngineTexts = {
       "hint": "Open “Game folder” (the client folder with StaticMeshes, Animations, Textures, SysTextures) — the packages are decrypted and attached automatically. Static meshes are StaticMesh objects from .usx, characters and monsters are SkeletalMesh objects from .ukx with the animations of their package; textures and materials (Shader, FinalBlend) come from .utx. Maps MAPS/xx_yy.unr show the terrain with its layers and every StaticMeshActor (meshes and textures come from the open packages). Lineage2Ver111/121 encryption is supported (Prelude, C1–C4); the RSA of later chronicles (Ver41x) is not.",
       "archiveLabel": "Open packages…"
     },
+    "ut2004": {
+      "title": "Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps",
+      "hint": "Open “Game folder” (the UT2004 folder with Animations, StaticMeshes, Textures, Maps): the packages are attached automatically. Characters, weapons and vehicles are SkeletalMesh objects from .ukx with animations, static meshes are StaticMesh objects from .usx, textures and materials come from .utx. Maps Maps/*.ut2 show the level BSP, the terrain and every StaticMeshActor.",
+      "archiveLabel": "Open packages…"
+    },
+    "unreal2-awakening": {
+      "title": "Unreal II: The Awakening — static meshes, maps",
+      "hint": "Open “Game folder” (the Unreal II folder with StaticMeshes, textures, Maps): the packages are attached automatically. Static meshes are StaticMesh objects from .usx; maps Maps/*.un2 show the BSP, the terrain and StaticMeshActor objects.",
+      "archiveLabel": "Open packages…"
+    },
     "ue2": {
       "title": "Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — PSK/PSA export",
-      "hint": "Export the model with UModel (UEViewer) to PSK/PSKX (+ PSA for animations, textures as TGA/PNG) and open the export folder with \"Game folder\". Only Lineage II packages are read natively (separate entry)."
+      "hint": "Export the model with UModel (UEViewer) to PSK/PSKX (+ PSA for animations, textures as TGA/PNG) and open the export folder with \"Game folder\". Lineage II, UT2004 and Unreal II packages are read natively (separate entries)."
     }
   }
 };

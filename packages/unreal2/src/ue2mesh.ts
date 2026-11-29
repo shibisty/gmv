@@ -19,6 +19,17 @@ function structArray(pkg: UPackage, p: UProp | undefined): Array<Map<string, UPr
   for (let i = 0; i < n && r.pos < r.u8.length; i++) out.push(readProps(pkg, r));
   return out;
 }
+/**
+ * Material references of StaticMesh.Materials: tagged structs (UT2004, Lineage II), or written natively as
+ * (u8 EnableCollision, object) pairs (Unreal II).
+ */
+function materialRefs(pkg: UPackage, p: UProp | undefined): number[] {
+  try { return structArray(pkg, p).map((m) => propObj(m, 'Material')); } catch { /* native */ }
+  const v = p?.value as { array?: Uint8Array } | undefined;
+  if (!v?.array) return [];
+  try { const r = new UReader(v.array, pkg.ver, pkg.lic); return r.arr((x) => { x.u8v(); return x.idx(); }, 4096); } catch { return []; }
+}
+
 /** An array of object references in an array property. */
 function objArray(pkg: UPackage, p: UProp | undefined): number[] {
   const v = p?.value as { array?: Uint8Array } | undefined;
@@ -93,13 +104,13 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
   r.arr((x) => x.bytes(4)); r.i32(); // alpha
   const uvs = r.arr((x) => { const d = x.arr((y) => [y.f32(), y.f32()]); x.i32(); x.i32(); return d; }, 16);
   const idx = r.arr((x) => x.u16()); r.i32();
-  const mats = structArray(pkg, props.get('Materials'));
+  const mats = materialRefs(pkg, props.get('Materials'));
   const meshes: Mesh[] = [], missing: string[] = [];
   const uv0 = uvs[0] ?? [];
   for (let s = 0; s < sections.length; s++) {
     const sec = sections[s]!;
     if (!sec.faces) continue;
-    const mat = skins[s] ? await material(skinPkg, skins[s]!) : await material(pkg, mats[s] ? propObj(mats[s]!, 'Material') : 0);
+    const mat = skins[s] ? await material(skinPkg, skins[s]!) : await material(pkg, mats[s] ?? 0);
     if (mat.error) missing.push(`${mat.name || '—'}: ${mat.error}`);
     const remap = new Map<number, number>(), P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = [];
     for (let k = 0; k < sec.faces * 3; k++) {

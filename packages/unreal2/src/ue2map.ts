@@ -2,8 +2,10 @@
 // Terrain: a G16 height map (TerrainMap), step TerrainScale (X, Y per cell, Z per 1/256 of height from 32768),
 // centre = Location; layers are textures with AlphaMap masks (per-vertex blending, as in Far Cry 2), holes come from
 // QuadVisibilityBitmap. Actors: StaticMesh, Location, Rotation, DrawScale, DrawScale3D, Skins.
-// UE space is left-handed: Y is mirrored, ×0.01 = metres (as for meshes). BSP geometry (Model) is not built yet.
-import { boundsOf } from '@gmvjs/core/geometry';
+// UE space is left-handed: Y is mirrored, ×0.01 = metres (as for meshes). The level BSP (the largest Model) is built
+// from its nodes and surfaces (bsp.ts).
+import { boundsOf, computeNormals } from '@gmvjs/core/geometry';
+import { bspPolys, levelModel, PF, readBsp } from './bsp';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { resolveObj } from './ue2archive';
@@ -164,8 +166,30 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   }
   info.push(`Объектов StaticMesh: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}`);
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры» с StaticMeshes`);
-  if (models) info.push(`BSP (Model: ${models}) не показывается — на картах Lineage II это небо-зона (купол, облака) и объёмы`);
-  const meshes = [...B.build(), ...ground];
+  // level BSP: the brush geometry (walls, floors of UE1 and UT2004 maps)
+  const bsp: Mesh[] = [];
+  const mi = models ? levelModel(pkg) : -1;
+  if (mi >= 0) {
+    try {
+      const r = await pkg.reader(pkg.exports[mi]!);
+      readProps(pkg, r);
+      const b = bspPolys(readBsp(pkg, r));
+      for (const [ref, g] of b.groups) {
+        const mat = await material(pkg, ref);
+        if (mat.error) missing.add(mat.name);
+        const tw = mat.image?.width ?? 256, th = mat.image?.height ?? 256, n = g.pos.length / 3;
+        const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { pos[i * 3] = g.pos[i * 3]! * S; pos[i * 3 + 1] = -g.pos[i * 3 + 1]! * S; pos[i * 3 + 2] = g.pos[i * 3 + 2]! * S; uv[i * 2] = g.uv[i * 2]! / tw; uv[i * 2 + 1] = g.uv[i * 2 + 1]! / th; }
+        bsp.push({
+          name: `BSP · ${(mat.name || 'без материала').split('.').pop()}`, texture: mat.name, vertexCount: n, pos, nor: computeNormals(pos, g.idx), uv,
+          bone: new Float32Array(0), weight: new Float32Array(0), indices: n > 65535 ? Uint32Array.from(g.idx) : Uint16Array.from(g.idx), skinned: false,
+          ...(mat.image ? { image: mat.image } : { color: [0.6, 0.6, 0.62] }), ...(mat.alpha !== 'none' || g.flags & (PF.Masked | PF.Translucent) ? { alphaTest: true } : {}),
+        } as Mesh);
+      }
+      info.push(`BSP уровня: полигонов ${b.polys}, материалов ${b.groups.size}`);
+    } catch (er) { info.push(`BSP уровня: ошибка — ${(er as Error).message}`); }
+  }
+  const meshes = [...B.build(), ...ground, ...bsp];
   if (!meshes.length) throw new Error(`${main.name}: на карте нет ни ландшафта, ни объектов (нужны пакеты из папки игры)`);
   info.push(`Треугольников: ${Math.round(meshes.reduce((a, m) => a + m.indices.length / 3, 0)).toLocaleString('ru')}`);
   return { meshes, instances: B.scene, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: 0, info };

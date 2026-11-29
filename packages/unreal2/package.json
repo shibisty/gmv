@@ -39,6 +39,16 @@
       "types": "./dist/games/lineage2.d.ts",
       "import": "./dist/games/lineage2.js"
     },
+    "./ut2004": {
+      "gmv-source": "./src/games/ut2004.ts",
+      "types": "./dist/games/ut2004.d.ts",
+      "import": "./dist/games/ut2004.js"
+    },
+    "./unreal2-awakening": {
+      "gmv-source": "./src/games/unreal2-awakening.ts",
+      "types": "./dist/games/unreal2-awakening.d.ts",
+      "import": "./dist/games/unreal2-awakening.js"
+    },
     "./ue2": {
       "gmv-source": "./src/games/ue2.ts",
       "types": "./dist/games/ue2.d.ts",
