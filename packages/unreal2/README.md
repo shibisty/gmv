@@ -44,7 +44,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 |---|---|---|---|---|
 | `@gmvjs/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — static meshes, characters and monsters | 🟡 beta | — |
 | `@gmvjs/unreal2/ut2004` | `ut2004` | Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps | 🟡 beta | — |
-| `@gmvjs/unreal2/unreal2-awakening` | `unreal2-awakening` | Unreal II: The Awakening — characters, creatures, static meshes, maps | 🟡 beta | Golem `.gem` models; weapons assembled from StaticMesh are not built yet |
+| `@gmvjs/unreal2/unreal2-awakening` | `unreal2-awakening` | Unreal II: The Awakening — characters, creatures, weapons, static meshes, maps | 🟡 beta | Golem `.gem` models; weapons, turrets and ships assembled from blueprints (StaticMesh parts on bones, first-person hands) |
 | `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — PSK/PSA export | 🔌 bridge (via export) | — |
 
 ## Formats
@@ -80,7 +80,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 - RSA of late chronicles (`Ver41x`)
 - Player character body assembly
 - Other UE2 games natively (Splinter Cell, Postal 2…)
-- UT2004 VertMesh (`.u`), Unreal II weapons and vehicles assembled from StaticMesh in Golem blueprints, Golem ragdolls and lip-sync curves
+- UT2004 VertMesh (`.u`), Golem particle attachments (muzzle flashes), ragdolls and lip-sync curves
 
 ## License
 

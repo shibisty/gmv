@@ -20,8 +20,8 @@ function makeGem(): Uint8Array {
   const u16 = (v: number) => [v & 255, v >> 8];
   const obj = (name: string, cls: string, data: number[], props: Array<[string, number, number]>) => { objs.push({ name, cls, data, props }); return objs.length; };
   // hierarchy: root at the origin, child 10 units up
-  const bone = (name: string, parent: number, t: number[]) => [...u32(sid(name)), ...u32(parent >>> 0), ...t.flatMap(f32), ...[0, 0, 0, 1].flatMap(f32), ...[1, 1, 1].flatMap(f32), ...new Array(10).fill(0).flatMap(f32)];
-  const H = obj('TestHierarchy', 'GemBoneHierarchy', [...bone('Root', -1, [0, 0, 0]), ...bone('Top', 0, [0, 10, 0])], [['BoneCount', 1, 2]]);
+  const bone = (name: string, parent: number, t: number[], q = [0, 0, 0, 1]) => [...u32(sid(name)), ...u32(parent >>> 0), ...t.flatMap(f32), ...q.flatMap(f32), ...[1, 1, 1].flatMap(f32), ...new Array(10).fill(0).flatMap(f32)];
+  const H = obj('TestHierarchy', 'GemBoneHierarchy', [...bone('Root', -1, [0, 0, 0]), ...bone('Top', 0, [0, 10, 0], [0, 0, Math.SQRT1_2, Math.SQRT1_2])], [['BoneCount', 1, 2]]);
   const pts = [[0, 0, 0], [5, 0, 0], [0, 10, 0]];
   const V = obj('TestVertices', 'GemVertices', [0, 1, 2].flatMap((i) => [...u16(i), ...u16(i), ...u16(i), ...u16(0)]), [['VertexCount', 1, 3]]);
   const T = obj('TestTriangles', 'GemTriangles', [...u32(2), ...new Array(76).fill(0), ...u16(0), ...u16(0), ...u16(1), ...u16(2), ...u16(0), ...u16(0), ...u16(2), ...u16(1)], [['MaterialCount', 1, 1]]);
@@ -42,7 +42,7 @@ function makeGem(): Uint8Array {
     1, 1, 1, 1, 0, 0, // translate, rotate, scale masks per frame
     1, 1, 0, 0, ...u32(0), ...u32(0), ...u32(0),
     1, 1, 0, 0, ...u32(1), ...u32(1), ...u32(0),
-    ...[0, 0, 0, 0, 0, 0].flatMap(f32),
+    ...[0, 0, 0, 2, 0, 0].flatMap(f32), // frame 1: +2 along the bone's own X (= parent +Y after the 90° bind rotation)
     ...packRot([1, 0, 0], 0), ...packRot([0, 0, 1], Math.PI / 2),
   ];
   obj('TestWave', 'GemBoneFrames', anim, [['BoneHierarchy', 4, H], ['UsedBoneCount', 1, 1], ['FrameCount', 1, 2], ['TranslateCount', 1, 2], ['RotateCount', 1, 2], ['PlayRate', 1, 10]]);
@@ -90,7 +90,9 @@ describe('Golem .gem', () => {
     expect((m.skeleton as unknown as { nodes: Array<{ name: string }> }).nodes.map((n) => n.name)).toEqual(['Root', 'Top']);
     expect(Array.from(m.meshes[0]!.bone.subarray(8, 9))).toEqual([1]);
     expect(m.motions).toHaveLength(1);
-    const ch = (m.motions[0] as { chan: Map<number, { rot: Array<[number, number[]]> }> }).chan.get(1)!;
-    expect(ch.rot[1]![1][0]).toBeCloseTo(Math.SQRT1_2, 3);
+    const ch = (m.motions[0] as { chan: Map<number, { pos: Array<[number, number[]]>; rot: Array<[number, number[]]> }> }).chan.get(1)!;
+    expect(ch.rot[1]![1][0]).toBeCloseTo(0, 3); // bind 90° · key 90° about Z = 180°
+    expect(ch.pos[1]![1][0]).toBeCloseTo(0, 4);
+    expect(ch.pos[1]![1][1]).toBeCloseTo(12, 4);
   });
 });

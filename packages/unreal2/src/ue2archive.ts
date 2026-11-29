@@ -49,6 +49,16 @@ export const resolveObj: ObjResolver = async (pkg, ref) => {
   return null;
 };
 
+/** An object of an open package by its full path ("Package.Group.Name") and class. */
+export function findObject(path: string, cls: string): { pkg: UPackage; exp: UExport } | null {
+  const [top, ...rest] = path.split('.');
+  const pkg = opened.get((top ?? '').toLowerCase());
+  if (!pkg || !rest.length) return null;
+  const idx = exportsByPath(pkg), key = rest.join('.').toLowerCase();
+  const exp = idx.get(`${key}|${cls.toLowerCase()}`) ?? null;
+  return exp ? { pkg, exp } : null;
+}
+
 /** Texture/material by object name in all open packages (for Lineage II character models the game assigns textures). */
 let nameIndex: { size: number; map: Map<string, { pkg: UPackage; ref: number }> } | null = null;
 export function findMaterialByName(name: string): { pkg: UPackage; ref: number } | null {

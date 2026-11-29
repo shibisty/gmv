@@ -155,13 +155,20 @@ const qmul = (q: number[], r: number[]) => [
   q[0]! * r[3]! + q[1]! * r[2]! - q[2]! * r[1]! + q[3]! * r[0]!,
 ];
 
+/** v rotated by the quaternion [w, x, y, z]. */
+function rotate(q: number[], v: number[]): number[] {
+  const [w, x, y, z] = q as [number, number, number, number];
+  const tx = 2 * (y * v[2]! - z * v[1]!), ty = 2 * (z * v[0]! - x * v[2]!), tz = 2 * (x * v[1]! - y * v[0]!);
+  return [v[0]! + w * tx + y * tz - z * ty, v[1]! + w * ty + z * tx - x * tz, v[2]! + w * tz + x * ty - y * tx];
+}
+
 /** Bind rotation of a hierarchy bone as [w, x, y, z]. */
 const bindQ = (b: GemBone) => [b.q[3]!, b.q[0]!, b.q[1]!, b.q[2]!];
 
 /**
  * GemBoneFrames: bone names (string indices), per-frame bit masks of the bones keyed for translation, rotation and scale,
  * per-frame records (counts and first key of each kind, 16 bytes), translation keys (3 floats) and rotation keys (5 bytes).
- * Keys are offsets from the bind pose: translation is added, rotation is applied after the bind rotation.
+ * Keys are offsets from the bind pose in the bone's own bind frame: t = t_bind + R_bind·key, R = R_bind·R_key.
  */
 export function gemMotion(g: GemFile, anim: GemObject, bones: GemBone[]): NodeMotion | null {
   const n = num(anim, 'UsedBoneCount'), F = num(anim, 'FrameCount'), nT = num(anim, 'TranslateCount'), nR = num(anim, 'RotateCount'), d = anim.data;
@@ -181,7 +188,7 @@ export function gemMotion(g: GemFile, anim: GemObject, bones: GemBone[]): NodeMo
       const rec = pf + f * 16;
       if (mask(0, f, b)) {
         const k = d.getUint32(rec + 4, true) + rank(0, f, b), o = pt + k * 12;
-        if (k < nT) pos.push([f, [bone.t[0]! + d.getFloat32(o, true), bone.t[1]! + d.getFloat32(o + 4, true), bone.t[2]! + d.getFloat32(o + 8, true)]]);
+        if (k < nT) { const v = rotate(bq, [d.getFloat32(o, true), d.getFloat32(o + 4, true), d.getFloat32(o + 8, true)]); pos.push([f, [bone.t[0]! + v[0]!, bone.t[1]! + v[1]!, bone.t[2]! + v[2]!]]); }
       }
       if (mask(1, f, b)) {
         const k = d.getUint32(rec + 8, true) + rank(1, f, b), o = pr + k * 5;
@@ -235,10 +242,13 @@ async function sharedMotions(archives: readonly Archive[], main: VFile, bones: G
 
 export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<string, string>>; archives?: readonly Archive[] }): Promise<Model> {
   const g = parseGem(new Uint8Array(await main.arrayBuffer()));
+  // weapons, turrets, ships: blueprints with StaticMesh parts on the skeleton take precedence over the bare model
+  if (g.objects.some((o) => o.cls === 'GemBlueprint' && o.props.get('AttachStaticMesh')?.length)) {
+    const { gemBlueprints, loadGemBlueprint } = await import('./gemrig');
+    return loadGemBlueprint(main, g, gemBlueprints(g), ctx);
+  }
   const models = gemModels(g);
   if (!models.length) {
-    const attach = [...new Set(g.objects.flatMap((o) => (o.props.get('AttachStaticMesh') ?? []).map(String)))].filter(Boolean);
-    if (attach.length) throw new Error(`${main.name}: модель собирается из StaticMesh (${attach.slice(0, 4).join(', ')}${attach.length > 4 ? '…' : ''}) — в .gem только скелет и анимации`);
     if (g.objects.some((o) => o.cls === 'GemBoneFrames')) throw new MotionOnlyError(`${main.name}: только анимации — откройте сначала модель персонажа`);
     throw new Error(`${main.name}: в файле нет моделей (только скрипты)`);
   }
