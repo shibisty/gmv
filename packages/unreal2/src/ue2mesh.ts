@@ -369,7 +369,7 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
       const frames = x.i32();
       x.arr((y) => { y.f32(); y.idx(); if (pkg.ver >= 112) y.idx(); });
       const rate = x.f32();
-      if (pkg.lic >= 1) { x.i32(); x.i32(); if (pkg.lic >= 2) x.i32(); x.idx(); }
+      if (pkg.l2) { x.i32(); x.i32(); x.i32(); x.idx(); } // Lineage II
       return { name, frames, rate };
     }, 100000);
     return { bones, seqs: seqs.map((s, i) => ({ ...s, trackTime: moves[i]?.trackTime ?? s.frames, tracks: moves[i]?.tracks ?? [] })) };

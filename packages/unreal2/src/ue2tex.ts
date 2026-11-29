@@ -63,7 +63,7 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
 /** Mip 0 as is: format, dimensions, data (for G16 height maps and masks). */
 export async function readUeTextureMip(pkg: UPackage, e: UExport): Promise<{ fmt: number; w: number; h: number; data: Uint8Array; props: Map<string, UProp> }> {
   const r = await pkg.reader(e), props = readProps(pkg, r), fmt = propNum(props, 'Format');
-  if (pkg.ver >= 123 && pkg.lic >= 16) r.i32(); // Lineage II: a field after the properties of every material
+  if (pkg.l2) r.i32(); // Lineage II: a field after the properties of every material
   const m = readMips(r);
   if (!m) throw new Error(`${e.name}: у текстуры нет мипов`);
   return { fmt, ...m, props };

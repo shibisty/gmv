@@ -160,6 +160,8 @@ export class UPackage {
   async readerHead(e: UExport, n: number): Promise<UReader> { return new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + Math.min(e.size, n)) : new Uint8Array(0), this.ver, this.lic); }
   async reader(e: UExport): Promise<UReader> { return new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + e.size) : new Uint8Array(0), this.ver, this.lic); }
   name(i: number): string { return this.names[i] ?? `name#${i}`; }
+  /** Lineage II package (version 123, licensee 16–36): its own fields in materials and animations. */
+  get l2(): boolean { return this.ver === 123 && this.lic >= 16 && this.lic < 37; }
 }
 
 export type UPropValue = number | boolean | string | number[] | { struct: string; data: Uint8Array } | { array: Uint8Array };
