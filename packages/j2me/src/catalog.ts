@@ -16,7 +16,7 @@ export interface CatalogEntry {
   /** 'M3G', 'Mascot', 'M3G+Mascot' or '' (also from the APIs when the files are packed away). */
   d3: string;
   m3g: number; mbac: number; mtra: number;
-  /** Gameloft engine meshes (Asphalt 3, Nitro Street Racing). */
+  /** Meshes of own engines and standard formats (Gameloft, DogZ, .3ds / .md2). */
   gl?: number;
   /** Model files that were read without errors (deep mode only). */
   readable?: number;
@@ -40,13 +40,13 @@ export async function catalogJar(bytes: Uint8Array, path: string, deep = false):
     const e: CatalogEntry = {
       ...base, name: g.name, vendor: g.vendor, version: g.version, profile: g.profile, configuration: g.configuration, apis: g.apis,
       d3: [m3gApi && 'M3G', mascotApi && 'Mascot'].filter(Boolean).join('+'),
-      m3g: g.m3g.length, mbac: g.mbac.length, mtra: g.mtra.length, ...(g.glmesh.length + g.dogmesh.length ? { gl: g.glmesh.length + g.dogmesh.length } : {}), scrambled: g.scrambled, files: arc.entries.length,
+      m3g: g.m3g.length, mbac: g.mbac.length, mtra: g.mtra.length, ...(g.glmesh.length + g.dogmesh.length + g.std.length ? { gl: g.glmesh.length + g.dogmesh.length + g.std.length } : {}), scrambled: g.scrambled, files: arc.entries.length,
     };
     if (deep) {
       let ok = 0;
       for (const p of g.m3g) { try { const u = await readRef(arc, p); if (u && isM3G(u)) { await readM3G(u); ok++; } } catch { /* unreadable */ } }
       for (const p of g.mbac) { try { const u = await readRef(arc, p); if (u) { readMbac(u); ok++; } } catch { /* unreadable */ } }
-      e.readable = ok + g.glmesh.length + g.dogmesh.length;
+      e.readable = ok + g.glmesh.length + g.dogmesh.length + g.std.length;
     }
     return e;
   } catch (err) {

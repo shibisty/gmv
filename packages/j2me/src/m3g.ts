@@ -7,6 +7,17 @@ export const M3G_ID = [0xab, 0x4a, 0x53, 0x52, 0x31, 0x38, 0x34, 0xbb, 0x0d, 0x0
 export const isM3G = (h: Uint8Array) => h.length >= 12 && M3G_ID.every((b, i) => h[i] === b);
 
 /**
+ * An M3G file without its 12-byte identifier (Qplaze: Nanowarrior, HOW Sandstorm): starts with the uncompressed
+ * header section (scheme 0, total and unpacked sizes, then the Header object of 12+ bytes, version 1.0).
+ */
+export function isHeadlessM3G(u8: Uint8Array): boolean {
+  if (u8.length < 30 || u8[0] !== 0) return false;
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const total = dv.getUint32(1, true), size = dv.getUint32(5, true);
+  return total >= 26 && total <= u8.length && size === total - 13 && u8[9] === T.Header && u8[14] === 1 && u8[15] === 0;
+}
+
+/**
  * M3G files embedded in a container (Gameloft packs, resource bundles): every «JSR184» identifier whose header
  * object gives the total file size (the header section is uncompressed by the specification).
  */

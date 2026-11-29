@@ -79,6 +79,12 @@ Layout as read by the open micro3d implementation of [J2ME Loader](https://githu
 
 Read as the game's own loader reads them. Packs `mesh1…meshN`: u16 count, u32 offsets, entries; a mesh: u16 vertices, u8 flags, per vertex x y z (int16 or int8 by flags 1 / 2 / 4; x and z negated) and u v (uint16 or uint8 by flags 8 / 16), strip lengths and indices (uint16 or uint8 by flags 32 / 64) of a TriangleStripArray. An entry counts as a mesh only when it is read to its last byte. Textures: the game keeps them in static tables of its classes — a `String[]` of names (`res/<name>.tex` or `.png`) and a `short[][]` indexed by mesh number whose first value is the texture number — and these are read by running the classes' static initialisers on a small stack machine (`classStatics`: constants, array creation and stores, `putstatic`). `res/*.png` and `res/*.tex` carry a u16 length in front.
 
+### Other vendors
+
+- **HeroCraft** (1916 Dogfight, Boats): the bytes of each pair among the first 40 are swapped in M3G and PNG files; restored like the Fishlabs swap.
+- **Qplaze** (Nanowarrior): M3G files without the 12-byte identifier (`path|i`); textures are PNG without the signature.
+- **Standard formats inside jars:** 3D Studio `.3ds` (OmniGSoft: S.R. Canada, Nine Hole Golf; objects with their texture by file name, Z up) and Quake II `.md2` (Momor Prods: Sentry; the first frame).
+
 ### Gameloft engines of 2007–2008
 
 - **LZMA:** files packed whole with LZMA — with a u32 packed size in front (K.O. Fighters, Midnight Pool 2) or raw (Pro Rally Racing) — are unpacked (`lzmaDecode`, a port of the reference decoder) and searched like any file: packs of meshes, embedded M3G (Pro Rally cars and scenery). Referenced as `path|z4#offset:size` / `path|z0#…`.

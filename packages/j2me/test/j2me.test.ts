@@ -326,3 +326,51 @@ describe('Gameloft 2007–2008 engines', () => {
     expect(readGlPack32(pack)).toEqual([{ offset: 12, size: 0 }, { offset: 12, size: mesh.byteLength }]);
   });
 });
+
+import { isHeadlessM3G } from '../src/m3g';
+import { swap40 } from '../src/mascot';
+import { read3ds, readMd2 } from '../src/formats';
+
+describe('other vendors', () => {
+  it('restores HeroCraft files (pairs swapped in the first 40 bytes) and Qplaze M3G without the identifier', () => {
+    const m = makeM3G();
+    expect(mascotBytes(swap40(m))).toMatchObject({ scrambled: true });
+    expect(Array.from(mascotBytes(swap40(m)).data)).toEqual(Array.from(m));
+    expect(isHeadlessM3G(m.subarray(12))).toBe(true);
+    expect(isHeadlessM3G(m)).toBe(false);
+  });
+
+  it('reads 3DS objects with their texture file', () => {
+    const chunks: number[] = [];
+    const chunk = (id: number, body: number[]) => { const len = body.length + 6; return [id & 255, id >> 8, len & 255, (len >> 8) & 255, (len >> 16) & 255, 0, ...body]; };
+    const str = (s: string) => [...Array.from(s, (c) => c.charCodeAt(0)), 0];
+    const f32 = (x: number) => Array.from(new Uint8Array(new Float32Array([x]).buffer));
+    const u16 = (x: number) => [x & 255, x >> 8];
+    const verts = chunk(0x4110, [...u16(3), ...[0, 0, 0, 1, 0, 0, 0, 1, 0].flatMap(f32)]);
+    const uvs = chunk(0x4140, [...u16(3), ...[0, 0, 1, 0, 0, 1].flatMap(f32)]);
+    const faces = chunk(0x4120, [...u16(1), ...u16(0), ...u16(1), ...u16(2), ...u16(0), ...chunk(0x4130, [...str('grass'), ...u16(1), ...u16(0)])]);
+    const obj = chunk(0x4000, [...str('hole1'), ...chunk(0x4100, [...verts, ...uvs, ...faces])]);
+    const mat = chunk(0xafff, [...chunk(0xa000, str('grass')), ...chunk(0xa200, chunk(0xa300, str('GRASS.BMP')))]);
+    chunks.push(...chunk(0x4d4d, chunk(0x3d3d, [...mat, ...obj])));
+    const [m] = read3ds(Uint8Array.from(chunks));
+    expect(m).toMatchObject({ name: 'hole1', texture: 'GRASS.BMP', indices: [0, 1, 2] });
+    expect(Array.from(m!.uv!.slice(4, 6))).toEqual([0, 0]);
+  });
+
+  it('reads the first frame of an MD2', () => {
+    const b = new ArrayBuffer(68 + 4 + 12 + 40 + 3 * 4 + 64), dv = new DataView(b), u8 = new Uint8Array(b);
+    const head = [0x32504449, 8, 8, 8, 40 + 12, 1, 3, 3, 1, 0, 0, 68, 72, 84, 96, 0, 0];
+    head.forEach((v, i) => dv.setInt32(i * 4, v, true));
+    // skin at 68 is 64 bytes in MD2, kept short here: ofsSkins=68, st at 72 (3×4), tris at 84 (12), frames at 96
+    u8.set([115, 107, 0, 0], 68);
+    [0, 0, 8, 0, 0, 8].forEach((v, i) => dv.setInt16(72 + i * 2, v, true));
+    [0, 1, 2, 0, 1, 2].forEach((v, i) => dv.setUint16(84 + i * 2, v, true));
+    [1, 1, 1, 0, 0, 0].forEach((v, i) => dv.setFloat32(96 + i * 4, v, true));
+    u8.set([0, 0, 0, 0, 4, 0, 0, 0, 0, 4, 0, 0], 96 + 40);
+    const m = readMd2(u8);
+    expect(m.indices).toEqual([0, 1, 2]);
+    expect(m.texture).toBe('sk');
+    // corners 0, 2, 1: vertex 2 = (0, 4, 0) in Quake → (0, 0, −4)
+    expect(Array.from(m.pos.slice(3, 6)).map((x) => x + 0)).toEqual([0, 0, -4]);
+  });
+});

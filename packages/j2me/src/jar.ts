@@ -5,12 +5,13 @@ import { openZip } from '@gmvjs/core/archives/zip';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, DecodedImage, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
-import { skinnedBounds } from '@gmvjs/core/geometry';
-import { findM3G, isM3G, readM3G, T } from './m3g';
+import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
+import { findM3G, isHeadlessM3G, isM3G, M3G_ID, readM3G, T } from './m3g';
 import { findPackMeshes, glMeshModel, glResource, glTextureTable, isASpriteEntry, isGlLzma, isLzmaAlone, readDogMesh, readGlMesh, readGlPack, readGlPack32, readKoMesh } from './gameloft';
 import { lzmaDecode } from './lzma';
 import { aspriteImage, readASprite } from './asprite';
 import { classStatics } from './classfile';
+import { read3ds, readMd2 } from './formats';
 import { m3gModel } from './scene';
 import { findMascot, isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
 
@@ -47,6 +48,8 @@ export interface GameInfo {
   icon: string; midlets: string[]; apis: string[]; m3g: string[]; png: string[];
   /** Gameloft engine meshes in packs (Asphalt 3, Nitro Street Racing): `path#offset:size`. */
   glmesh: string[];
+  /** Standard formats inside the jar: 3D Studio `.3ds`, Quake II `.md2`. */
+  std: string[];
   /** DogZ 3D: meshes in u32 packs and the pack of their sprite textures. */
   dogmesh: string[]; dogTextures: string | null; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
   /** Fishlabs-scrambled resources (restored when read). */
@@ -64,7 +67,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   const at = (k: string) => jad?.get(k) ?? mf.get(k) ?? '';
   const midlets = [...new Set([...(jad ?? new Map()).keys(), ...mf.keys()].filter((k) => /^MIDlet-\d+$/.test(k)))].map((k) => (jad?.get(k) ?? mf.get(k) ?? '').split(',')[0]!.trim()).filter(Boolean);
   const icon = (at('MIDlet-Icon') || (jad?.get('MIDlet-1') ?? mf.get('MIDlet-1') ?? '').split(',')[1]?.trim() || '').replace(/^\//, '');
-  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], png: string[] = [], glmesh: string[] = [], dogmesh: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
+  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], png: string[] = [], glmesh: string[] = [], dogmesh: string[] = [], std: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
   let scrambled = 0, embedded = 0, dogTextures: string | null = null, dogSprites = 0;
   for (const e of arc.entries) {
     const p = e.path.toLowerCase(), ext = p.includes('.') ? p.slice(p.lastIndexOf('.') + 1) : '';
@@ -73,7 +76,8 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
       if (apis.size === API_MARKS.length) continue;
       const s = latin(await arc.read(e));
       for (const [mark, name] of API_MARKS) if (s.includes(mark)) apis.add(name);
-    } else if (ext === 'png') png.push(e.path);
+    } else if (ext === 'png' || ext === 'gif' || ext === 'jpg') png.push(e.path);
+    else if (ext === '3ds' || ext === 'md2') std.push(e.path);
     else if (!/^(png|mid|midi|wav|amr|mp3|txt|mf|jpg|gif|ott|mmf)$/.test(ext) && (e.size ?? 13) > 12) {
       // models are often stored without an extension: look at the magic
       let h = (await arc.read(e)).subarray(0, 32);
@@ -92,6 +96,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
       else if (isMbac(h)) mbac.push(e.path);
       else if (isMtra(h)) mtra.push(e.path);
       else if (h[0] === 0x42 && h[1] === 0x4d && h[28] === 8) bmp.push(e.path);
+      else if (!ext && isHeadlessM3G(h)) m3g.push(`${e.path}|i`);
       // other engines' files under the .m3g name (In-Fusio, "GNS") still count, to be reported as unreadable
       else if (ext === 'm3g') m3g.push(e.path);
       else if (ext !== 'bmp') {
@@ -127,7 +132,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   }
   return {
     name: at('MIDlet-Name'), vendor: at('MIDlet-Vendor'), version: at('MIDlet-Version'), description: at('MIDlet-Description'),
-    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, glmesh, dogmesh, dogTextures: dogmesh.length ? dogTextures : null, mbac, mtra, bmp, counts, scrambled, embedded,
+    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, glmesh, dogmesh, std, dogTextures: dogmesh.length ? dogTextures : null, mbac, mtra, bmp, counts, scrambled, embedded,
   };
 }
 
@@ -220,7 +225,7 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       const placeholder = f.objects.some((o) => o?.type === T.Image2D && (o as { width: number }).width * (o as { height: number }).height <= 16);
       const fallback = placeholder ? await guessAtlas(arc, path.replace(/#.*$/, ''), g.png, pngCache) : null;
       if (fallback) m3gGuessed++;
-      const label = path.replace(/#(\d+):\d+$/, ' @$1');
+      const label = refLabel(path);
       const mm = m3gModel(f, { label, external: ext, fallback });
       if (looksZUp(mm)) { mm.defaultZUp = true; zUp++; }
       parts.push({ label: label.replace(/\.m3g$/i, ''), model: mm });
@@ -241,11 +246,12 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       // in a container, actions only when it holds one figure (otherwise which table drives which figure is in code)
       const own = fileOf(path) === path || g.mbac.filter((p) => fileOf(p) === fileOf(path)).length === 1;
       if (own) for (const t of sameStem(path, g.mtra)) { try { const tu = await readRef(arc, t); if (tu) actions.push({ name: base(t), actions: readMtra(tu) }); } catch { /* skip */ } }
-      const label = path.replace(/#(\d+):\d+$/, ' @$1');
+      const label = refLabel(path);
       parts.push({ label: label.replace(/\.mbac$/i, ''), model: mascotModel(fig, { label, textures, actions }) });
     } catch (err) { failed.push(`${path}: ${(err as Error).message}`); }
   }
   let glTex = 0;
+  const stdImages = new Map<string, DecodedImage | null>();
   if (g.glmesh.length) {
     // mesh number = entry number in its pack; textures from the game's static tables
     const ids = new Map<string, number>();
@@ -265,8 +271,31 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       if (tex && !images.has(tex)) { const te = arc.lookup(tex); let im: DecodedImage | null = null; try { const raw = te ? await arc.read(te) : null; im = !raw ? null : /\.png$/i.test(tex) ? await decodePng(glResource(raw)) : aspriteImage(readASprite(isGlLzma(raw) ? lzmaDecode(raw, 4) : raw)); } catch { /* unreadable */ } images.set(tex, im); }
       const image = tex ? images.get(tex) : null;
       if (image) glTex++;
-      parts.push({ label: path.replace(/#(\d+):\d+$/, ' @$1'), model: glMeshModel(m, path, image ? { name: tex!, image } : null) });
+      parts.push({ label: refLabel(path), model: glMeshModel(m, path, image ? { name: tex!, image } : null) });
     }
+  }
+  for (const path of g.std.slice(0, Math.max(0, MAX_MODELS - parts.length))) {
+    try {
+      const u = await readRef(arc, path);
+      if (!u) continue;
+      const meshes = /\.md2$/i.test(path) ? [readMd2(u, base(path))] : read3ds(u);
+      const sub: Array<{ label: string; model: Model }> = [];
+      for (const m of meshes) {
+        // the texture by its file name anywhere in the jar (games often convert .bmp / .pcx to .png / .gif)
+        const stem = m.texture.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toLowerCase();
+        const tp = stem ? g.png.find((p) => base(p) === stem) : undefined;
+        let image: DecodedImage | null = null;
+        if (tp) { if (!stdImages.has(tp)) { const te = arc.lookup(tp); stdImages.set(tp, te ? await decodePng(mascotBytes(await arc.read(te)).data) : null); } image = stdImages.get(tp) ?? null; }
+        const mm = glMeshModel({ pos: m.pos, uv: m.uv ?? new Float32Array(m.pos.length / 3 * 2), indices: m.indices }, `${path} · ${m.name}`, image ? { name: tp!, image } : null);
+        mm.meshes[0]!.name = m.name;
+        sub.push({ label: m.name, model: mm });
+      }
+      if (!sub.length) continue;
+      // one model per file: its objects keep their positions
+      const model = sub.length === 1 ? sub[0]!.model : { ...sub[0]!.model, meshes: sub.flatMap((x) => x.model.meshes), bounds: boundsOf(sub.flatMap((x) => x.model.meshes)) };
+      if (/\.3ds$/i.test(path)) model.defaultZUp = true;
+      parts.push({ label: path.replace(/\.(3ds|md2)$/i, ''), model });
+    } catch (err) { failed.push(`${path}: ${(err as Error).message}`); }
   }
   if (g.dogmesh.length) {
     const atlas = g.dogTextures ? await readRef(arc, g.dogTextures) : null, entries = atlas ? readGlPack32(atlas) : null;
@@ -282,7 +311,7 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       }
       const image = images.get(m.texture);
       if (image) glTex++;
-      parts.push({ label: path.replace(/\|c#(\d+):\d+$/, ' @$1'), model: glMeshModel(m, path, image ? { name: `${g.dogTextures}#${m.texture}`, image } : null) });
+      parts.push({ label: refLabel(path), model: glMeshModel(m, path, image ? { name: `${g.dogTextures}#${m.texture}`, image } : null) });
     }
   }
   if (!parts.length) {
@@ -294,8 +323,8 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
     throw new Error(`${info[0]}. ${why}`);
   }
   const model = parts.length === 1 ? parts[0]!.model : gallery(parts);
-  const total = g.m3g.length + g.mbac.length + g.glmesh.length + g.dogmesh.length;
-  const kinds = [g.m3g.length && `M3G ${g.m3g.length}`, g.mbac.length && `Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}`, g.glmesh.length && `Gameloft ${g.glmesh.length}`, g.dogmesh.length && `DogZ ${g.dogmesh.length}`].filter(Boolean).join(', ');
+  const total = g.m3g.length + g.mbac.length + g.glmesh.length + g.dogmesh.length + g.std.length;
+  const kinds = [g.m3g.length && `M3G ${g.m3g.length}`, g.mbac.length && `Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}`, g.glmesh.length && `Gameloft ${g.glmesh.length}`, g.dogmesh.length && `DogZ ${g.dogmesh.length}`, g.std.length && `3DS/MD2 ${g.std.length}`].filter(Boolean).join(', ');
   model.info = [...info, `Моделей: ${parts.length} (${kinds})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
     ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}`] : []),
     ...(m3gGuessed ? [`Текстуры ${m3gGuessed} моделей M3G игра подставляет кодом (в файлах — заглушки 2×2) — подобраны по именам .png`] : []),
@@ -313,6 +342,14 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
 export async function readRef(arc: Archive, ref: string): Promise<Uint8Array | null> {
   const m = /^(.*)#(\d+):(\d+)$/.exec(ref);
   let file = m ? m[1]! : ref;
+  if (file.endsWith('|i')) {
+    // M3G stored without its identifier
+    const e = arc.lookup(file.slice(0, -2));
+    if (!e) return null;
+    const raw = await arc.read(e), u = new Uint8Array(raw.length + 12);
+    u.set(M3G_ID); u.set(raw, 12);
+    return m ? u.subarray(+m[2]!, +m[2]! + +m[3]!) : u;
+  }
   if (file.endsWith('|c')) { const u = await joinParts(arc, file.slice(0, -2)); return m ? u.subarray(+m[2]!, +m[2]! + +m[3]!) : u; }
   const zm = /\|z(\d)$/.exec(file), z = !!zm;
   if (zm) file = file.slice(0, -3);
@@ -462,4 +499,9 @@ function uvExtent(f: ReturnType<typeof readMbac>): [number, number] {
   let u = 0, v = 0;
   for (const p of f.polys) for (let i = 0; i < p.uv.length; i += 2) { u = Math.max(u, p.uv[i]! + 1); v = Math.max(v, p.uv[i + 1]! + 1); }
   return [u, v];
+}
+
+/** A model reference as a label: `res/61 @4` for a piece of a container, without the unpacking marks. */
+function refLabel(ref: string): string {
+  return ref.replace(/\|(z\d|c|i)(?=#|$)/, '').replace(/#(\d+):\d+$/, ' @$1');
 }

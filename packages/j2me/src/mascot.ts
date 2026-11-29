@@ -25,7 +25,16 @@ const known = (h: Uint8Array) => (h[0] === 0x4d && (h[1] === 0x42 || h[1] === 0x
 export function mascotBytes(u8: Uint8Array): { data: Uint8Array; scrambled: boolean } {
   if (known(u8) || u8.length < 20) return { data: u8, scrambled: false };
   const u = unscramble(u8);
-  return known(u) ? { data: u, scrambled: true } : { data: u8, scrambled: false };
+  if (known(u)) return { data: u, scrambled: true };
+  const s = swap40(u8);
+  return known(s) ? { data: s, scrambled: true } : { data: u8, scrambled: false };
+}
+
+/** HeroCraft (1916 Dogfight, Boats): the bytes of each pair among the first 40 are swapped (M3G, PNG). */
+export function swap40(u8: Uint8Array): Uint8Array {
+  const a = u8.slice();
+  for (let i = 0; i + 1 < Math.min(40, a.length); i += 2) { a[i] = u8[i + 1]!; a[i + 1] = u8[i]!; }
+  return a;
 }
 
 export const isMbac = (h: Uint8Array) => h.length >= 4 && h[0] === 0x4d && h[1] === 0x42 && h[2]! >= 2 && h[2]! <= 5 && h[3] === 0;
