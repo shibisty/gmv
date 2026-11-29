@@ -5,8 +5,8 @@ export const EN: EngineTexts = {
   "title": "Unreal Engine 3",
   "presets": {
     "ut3": {
-      "title": "Unreal Tournament 3 — static meshes and textures",
-      "hint": "Open “Game folder” (the Unreal Tournament 3 folder or UTGame/CookedPC): .upk packages are attached automatically, LZO-compressed ones too. Static meshes are StaticMesh objects from Environments/*.upk and other packages with materials and textures (MaterialInstanceConstant → diffuse texture). Large character mips are in the main package (CH_…_Male.upk) while _SF packages hold only small ones: open the whole folder.",
+      "title": "Unreal Tournament 3 — characters, weapons, static meshes",
+      "hint": "Open “Game folder” (the Unreal Tournament 3 folder or UTGame/CookedPC): .upk packages are attached automatically, LZO-compressed ones too. Characters and weapons are SkeletalMesh objects from Characters/*.upk and Weapons/*.upk with AnimSet animations (matched by bone names in all open packages: CH_AnimHuman, CH_AnimKrall…). Static meshes are StaticMesh objects from Environments/*.upk and other packages with materials and textures (MaterialInstanceConstant → diffuse texture). Large character mips are in the main package (CH_…_Male.upk) while _SF packages hold only small ones: open the whole folder.",
       "archiveLabel": "Open packages…"
     },
     "ue3": {

@@ -17,7 +17,7 @@ export async function openUe3Package(file: BlobFile): Promise<Ue3Archive> {
   const entries: Ue3Entry[] = [];
   pkg.exports.forEach((e, i) => {
     const kind = e.className === 'Texture2D' ? 'tex' : e.className === 'StaticMesh' ? 'sm' : e.className === 'SkeletalMesh' ? 'skm' : null;
-    if (!kind || e.size <= 0) return;
+    if (!kind || e.size <= 0 || e.name.startsWith('Default__')) return;
     entries.push({ path: `${pname}/${pkg.objPath(i + 1).toLowerCase().replace(/\./g, '/')}.${EXT[kind]}`, exp: i, kind, size: e.size });
   });
   const arch = createArchive<Ue3Entry>({
