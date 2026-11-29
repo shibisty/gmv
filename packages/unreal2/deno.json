@@ -9,7 +9,9 @@
     "./lineage2": "./src/games/lineage2.ts",
     "./ut2004": "./src/games/ut2004.ts",
     "./unreal2-awakening": "./src/games/unreal2-awakening.ts",
-    "./ue2": "./src/games/ue2.ts"
+    "./ue2": "./src/games/ue2.ts",
+    "./unreal-gold": "./src/games/unreal-gold.ts",
+    "./ut99": "./src/games/ut99.ts"
   },
   "publish": {
     "include": [

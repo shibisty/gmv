@@ -53,6 +53,16 @@
       "gmv-source": "./src/games/ue2.ts",
       "types": "./dist/games/ue2.d.ts",
       "import": "./dist/games/ue2.js"
+    },
+    "./unreal-gold": {
+      "gmv-source": "./src/games/unreal-gold.ts",
+      "types": "./dist/games/unreal-gold.d.ts",
+      "import": "./dist/games/unreal-gold.js"
+    },
+    "./ut99": {
+      "gmv-source": "./src/games/ut99.ts",
+      "types": "./dist/games/ut99.d.ts",
+      "import": "./dist/games/ut99.js"
     }
   },
   "main": "./dist/index.js",

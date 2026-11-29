@@ -29,14 +29,14 @@ export function pskFormat(engine: string): FormatPlugin {
 
 export const unreal2Engine: EnginePlugin = defineEngine({
   id: 'unreal2',
-  title: 'Unreal Engine 2',
+  title: 'Unreal Engine 1–2',
   i18n: { en: EN },
   archives: [
     {
-      id: 'ue2', title: 'Пакеты Unreal Engine 2 (.usx, .utx, .ukx; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx'],
+      id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u'],
       sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the header and tables are read, objects on selection
-      openFromFolder: (_h, name) => /\.(usx|utx|ukx)$/i.test(name),
+      openFromFolder: (_h, name) => /\.(usx|utx|ukx|u)$/i.test(name),
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),
     },
   ],
@@ -56,6 +56,10 @@ export const unreal2Engine: EnginePlugin = defineEngine({
       load: async (main) => (await import('./ue2mesh')).loadUe2SkeletalMesh(main),
     },
     {
+      id: 'ue1-lodmesh', title: 'Unreal Engine 1: LodMesh/Mesh с вершинной анимацией (из пакета .u; VertMesh UE2)', engine: 'unreal2', extensions: ['ue1lm'], status: 'beta',
+      load: async (main) => (await import('./ue1mesh')).loadUe1Mesh(main),
+    },
+    {
       id: 'golem-gem', title: 'Unreal II: модели Golem (.gem — персонажи, существа, оружие)', engine: 'unreal2', extensions: ['gem'], status: 'beta',
       sniff: (h) => (u32le(h, 0) === 0x4d45474c ? 1 : 0),
       load: async (main, ctx) => (await import('./gem')).loadGem(main, ctx),
@@ -66,12 +70,18 @@ export const unreal2Engine: EnginePlugin = defineEngine({
     { id: 'lineage2', group: 'Игры', title: 'Lineage II (Unreal Engine 2) — статика, персонажи и монстры', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/l2.exe', 'StaticMeshes', 'SysTextures'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку клиента с StaticMeshes, Animations, Textures, SysTextures) — пакеты расшифруются и подключатся сами. Статика — объекты StaticMesh из .usx, персонажи и монстры — SkeletalMesh из .ukx с анимациями своего пакета; текстуры и материалы (Shader, FinalBlend) — из .utx. Карты MAPS/xx_yy.unr — ландшафт со слоями и все StaticMeshActor (меши и текстуры берутся из открытых пакетов). Поддержано шифрование Lineage2Ver111/121 (Prelude, C1–C4); RSA поздних хроник (Ver41x) — нет.' },
-    { id: 'ut2004', group: 'Игры', title: 'Unreal Tournament 2004 — персонажи, оружие, техника, статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/UT2004.exe', 'StaticMeshes', 'Animations'],
+    { id: 'ut2004', group: 'Игры', title: 'Unreal Tournament 2004 — персонажи, оружие, техника, статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map', 'ue1-lodmesh'], status: 'beta', markers: ['System/UT2004.exe', 'StaticMeshes', 'Animations'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
-      hint: 'Откройте «Папку игры» (папку UT2004 с Animations, StaticMeshes, Textures, Maps): пакеты подключатся сами. Персонажи, оружие и техника — SkeletalMesh из .ukx с анимациями, статика — StaticMesh из .usx, текстуры и материалы — из .utx. Карты Maps/*.ut2 — BSP-геометрия уровня, ландшафт и все StaticMeshActor.' },
+      hint: 'Откройте «Папку игры» (папку UT2004 с Animations, StaticMeshes, Textures, Maps): пакеты подключатся сами. Персонажи, оружие и техника — SkeletalMesh из .ukx с анимациями, статика — StaticMesh из .usx, текстуры и материалы — из .utx. Карты Maps/*.ut2 — BSP-геометрия уровня, ландшафт и все StaticMeshActor. Вершинные модели VertMesh (монстры SkaarjPack, флаги, эффекты) — из System/*.u.' },
     { id: 'unreal2-awakening', group: 'Игры', title: 'Unreal II: The Awakening — персонажи, существа, оружие, статика, карты', engine: 'unreal2', formats: ['golem-gem', 'ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal2.exe', 'StaticMeshes'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Unreal II с StaticMeshes, textures, Maps): пакеты подключатся сами. Персонажи и существа — модели Golem Meshes/*/*.gem с текстурами .dds рядом, скелетом и анимациями (у морпехов, наёмников и скаарджей — общие из Meshes/Characters/Biped/*Anims.gem, подключаются сами). Оружие, турели и корабли собираются по чертежам Golem: детали StaticMesh из StaticMeshes/*.usx на костях скелета, от первого лица — с руками PlayerHand.gem и общими анимациями рук и оружия (выбор сборки: FP / TP). Статика — StaticMesh из .usx, карты Maps/*.un2 — BSP, ландшафт и StaticMeshActor.' },
+    { id: 'unreal-gold', group: 'Игры', title: 'Unreal Gold (Unreal Engine 1) — монстры, оружие, предметы, карты', engine: 'unreal2', formats: ['ue1-lodmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal.exe', 'System/UnrealShare.u'],
+      ui: { archives: true, archiveExts: ['u', 'utx', 'unr'], archiveLabel: 'Открыть пакеты…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку Unreal / Unreal Gold с System, Textures, Maps): пакеты подключатся сами. Монстры, оружие и предметы — LodMesh из System/*.u (UnrealShare, UnrealI, UPak) с вершинной анимацией и текстурами пакета; карты Maps/*.unr — BSP-геометрия уровня с текстурами из Textures/*.utx. Процедурные текстуры (огонь, вода) показываются неподвижными.' },
+    { id: 'ut99', group: 'Игры', title: 'Unreal Tournament (UT99, Unreal Engine 1) — персонажи, оружие, карты', engine: 'unreal2', formats: ['ue1-lodmesh', 'ue2-map'], status: 'beta', markers: ['System/UnrealTournament.exe', 'System/Botpack.u'],
+      ui: { archives: true, archiveExts: ['u', 'utx', 'unr'], archiveLabel: 'Открыть пакеты…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку Unreal Tournament с System, Textures, Maps): пакеты подключатся сами. Персонажи, оружие и предметы — LodMesh из System/*.u (Botpack, UnrealShare, UnrealI) с вершинной анимацией; карты Maps/*.unr — BSP-геометрия уровня с текстурами из Textures/*.utx. Процедурные текстуры (огонь, вода) показываются неподвижными.' },
     { id: 'ue2', group: 'Игры', title: 'Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — экспорт PSK/PSA', engine: 'unreal2', formats: ['unreal2-psk'], ui: pskUi, status: 'bridge',
       hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читаются пакеты Lineage II, UT2004 и Unreal II (отдельные пункты).' },
   ],

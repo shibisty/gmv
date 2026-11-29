@@ -57,7 +57,7 @@ const session = new ViewerSession(createRegistry([ue1.engine]), ue1.preset.id);
 
 ## Not done yet
 
-- Native `.u`, `.utx`, `.unr`
+- Native `.u`, `.utx`, `.unr` of other UE1 games (Deus Ex, Rune…): Unreal Gold and UT99 are read natively by `@gmvjs/unreal2` (presets `unreal-gold`, `ut99`)
 
 ## License
 

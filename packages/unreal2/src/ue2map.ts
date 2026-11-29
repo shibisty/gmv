@@ -5,7 +5,7 @@
 // UE space is left-handed: Y is mirrored, ×0.01 = metres (as for meshes). The level BSP (the largest Model) is built
 // from its nodes and surfaces (bsp.ts).
 import { boundsOf, computeNormals } from '@gmvjs/core/geometry';
-import { bspPolys, levelModel, PF, readBsp } from './bsp';
+import { bspPolys, levelModel, PF, readBsp, readBspOld } from './bsp';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { resolveObj } from './ue2archive';
@@ -173,7 +173,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     try {
       const r = await pkg.reader(pkg.exports[mi]!);
       readProps(pkg, r);
-      const b = bspPolys(readBsp(pkg, r));
+      const b = bspPolys(pkg.ver < 62 ? await readBspOld(pkg, r) : readBsp(pkg, r));
       for (const [ref, g] of b.groups) {
         const mat = await material(pkg, ref);
         if (mat.error) missing.add(mat.name);

@@ -28,7 +28,7 @@ function vecs(r: UReader): Float32Array {
 
 /** Node layouts by package version: UE1 (≤ 69), then UE2 variants checked against the data. */
 type NodeReader = (r: UReader) => BspNode;
-const nodeUe1: NodeReader = (r) => {
+export const nodeUe1: NodeReader = (r) => {
   r.bytes(16 + 8 + 1);
   const iVertPool = r.idx(), iSurf = r.idx();
   r.idx(); r.idx(); r.idx(); r.idx(); r.idx();
@@ -59,7 +59,7 @@ const surfUe2 = (r: UReader): BspSurf => {
   return { tex, flags, pBase, vU, vV, panU: 0, panV: 0 };
 };
 
-const surfUe1 = (r: UReader): BspSurf => {
+export const surfUe1 = (r: UReader): BspSurf => {
   const tex = r.idx(), flags = r.u32(), pBase = r.idx();
   r.idx();
   const vU = r.idx(), vV = r.idx();
@@ -69,6 +69,32 @@ const surfUe1 = (r: UReader): BspSurf => {
   r.idx();
   return { tex, flags, pBase, vU, vV, panU, panV };
 };
+
+/**
+ * BSP of early Unreal packages (version < 62): the Model keeps object references (Vectors, Points, BspNodes, BspSurfs,
+ * Verts) after FBox (25 bytes) and FSphere (12 bytes there: no radius); each such object is its properties, then num, max (i32) and the
+ * elements in the UE1 layout.
+ */
+export async function readBspOld(pkg: UPackage, r: UReader): Promise<Bsp> {
+  r.bytes(25 + 12);
+  const refs = [r.idx(), r.idx(), r.idx(), r.idx(), r.idx()];
+  const body = async <T>(ref: number, cls: string, fn: (x: UReader) => T): Promise<T[]> => {
+    const e = ref > 0 ? pkg.exports[ref - 1] : undefined;
+    if (!e || e.className !== cls) throw new Error(`BSP: ожидался объект ${cls}`);
+    const x = await pkg.reader(e);
+    x.u8v(); // properties: None
+    const n = x.i32(); x.i32();
+    if (n < 0 || n > 8_000_000) throw new Error(`BSP: ${cls} ${n}`);
+    const out: T[] = [];
+    for (let i = 0; i < n; i++) out.push(fn(x));
+    return out;
+  };
+  const vec = (x: UReader) => [x.f32(), x.f32(), x.f32()];
+  const vectors = Float32Array.from((await body(refs[0]!, 'Vectors', vec)).flat()), points = Float32Array.from((await body(refs[1]!, 'Vectors', vec)).flat());
+  const nodes = await body(refs[2]!, 'BspNodes', nodeUe1), surfs = await body(refs[3]!, 'BspSurfs', surfUe1);
+  const verts = Int32Array.from(await body(refs[4]!, 'Verts', (x) => { const v = x.idx(); x.idx(); return v; }));
+  return { vectors, points, nodes, surfs, verts };
+}
 
 /** Read the BSP of a Model object (after its properties). */
 export function readBsp(pkg: UPackage, r: UReader): Bsp {

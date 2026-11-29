@@ -10,6 +10,6 @@ export const unreal1Engine: EnginePlugin = defineEngine({
   formats: [pskFormat('unreal1')],
   games: [
     { id: 'ue1', group: 'Игры', title: 'Unreal Engine 1 (Unreal, Unreal Tournament, Deus Ex…) — экспорт PSK/PSA', engine: 'unreal1', formats: ['unreal1-psk'], ui: pskUi, status: 'bridge',
-      hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативные .u/.utx пока не читаются.' },
+      hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Unreal Gold и UT99 читаются нативно — отдельные пункты (пакет @gmvjs/unreal2); для других игр на UE1 (Deus Ex, Rune…) — экспорт.' },
   ],
 });

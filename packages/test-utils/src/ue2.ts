@@ -31,7 +31,8 @@ export function makeUe2Package(names: string[], imports: Array<[string, string, 
   for (let i = 0; i < 16; i++) w.u8(0);
   w.i32(1).i32(exports.length).i32(names.length);
   while (w.b.length < hdr) w.u8(0);
-  for (const n of names) { w.str(n); w.i32(0); }
+  // names: before version 64 null-terminated strings without a length
+  for (const n of names) { if (ver < 64) { for (const c of n) w.u8(c.charCodeAt(0)); w.u8(0); } else w.str(n); w.i32(0); }
   const offs: number[] = [];
   for (const b of bodies) { offs.push(w.b.length); w.bytes(b); }
   const io = w.b.length;

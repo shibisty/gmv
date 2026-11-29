@@ -49,6 +49,10 @@ export class UReader {
     return neg ? -v : v;
   }
   vec(): [number, number, number] { return [this.f32(), this.f32(), this.f32()]; }
+  /** Null-terminated string (names of packages before version 64). */
+  cstr(): string { let e = this.pos; while (e < this.u8.length && this.u8[e]) e++; if (e >= this.u8.length) this.need(e - this.pos + 1); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, e)); this.pos = e + 1; return s; }
+  /** Name table entry: before version 64 a null-terminated string, then a compact-length FString; flags follow. */
+  name(ver: number): string { const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s; }
   /** FString: compact length (negative = UTF-16), null-terminated. */
   str(): string {
     const n = this.idx();
@@ -110,13 +114,13 @@ export class UPackage {
     const h = await read(0, Math.min(size, 64));
     const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
     if (h.length < 36 || dv.getUint32(0, true) !== UE_PKG_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
-    const no = dv.getInt32(16, true), eo = dv.getInt32(24, true), io = dv.getInt32(32, true), nn = dv.getInt32(12, true);
+    const no = dv.getInt32(16, true), eo = dv.getInt32(24, true), io = dv.getInt32(32, true), nn = dv.getInt32(12, true), ver = dv.getUint16(4, true);
     if (no < 0 || no > size || eo < 0 || eo > size || io < 0 || io > size) throw new Error(`${fileName}: повреждённый заголовок пакета`);
     // names: by an estimated length, reading more if needed
     let nEnd = Math.min(size, no + Math.max(4096, nn * 48));
     let names = await read(no, nEnd);
     for (let k = 0; k < 6; k++) {
-      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) { p.names.push(r.str()); r.u32(); } break; }
+      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(r.name(ver)); break; }
       catch (e) { if (nEnd >= size) throw e; nEnd = Math.min(size, no + (nEnd - no) * 4); names = await read(no, nEnd); }
     }
     const t0 = Math.min(io, eo), tail = await read(t0, size);
@@ -128,10 +132,10 @@ export class UPackage {
     const r = new UReader(head);
     r.u32();
     this.ver = r.u16(); this.lic = r.u16(); this.flags = r.u32();
-    if (this.ver < 61 || this.ver > 140) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживается Unreal Engine 2 (61–140)`);
+    if (this.ver < 60 || this.ver > 140) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if ([nn, en, inn].some((n) => n < 0 || n > 4_000_000) || [no, eo, io].some((o) => o < 0 || o > size)) throw new Error(`${this.fileName}: повреждённый заголовок пакета`);
-    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) { this.names.push(r.str()); r.u32(); } }
+    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(r.name(this.ver)); }
     const t = new UReader(tail);
     t.pos = io - tailOff;
     for (let i = 0; i < inn; i++) this.imports.push({ classPackage: this.names[t.idx()] ?? '', className: this.names[t.idx()] ?? '', outer: t.i32(), name: this.names[t.idx()] ?? '' });

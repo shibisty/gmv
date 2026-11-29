@@ -6,7 +6,10 @@ import { propNum, propObj, readProps, type UExport, type UPackage, type UProp, t
 /** ETextureFormat UE2. */
 export const TEXF = { P8: 0, RGBA7: 1, RGB16: 2, DXT1: 3, RGB8: 4, RGBA8: 5, NODATA: 6, DXT3: 7, DXT5: 8, L8: 9, G16: 10, RRRGGGBBB: 11 } as const;
 
-export const TEXTURE_CLASSES = new Set(['Texture', 'Cubemap', 'ScriptedTexture', 'Shader', 'FinalBlend', 'Combiner', 'TexPanner', 'TexScaler', 'TexRotator', 'TexOscillator',
+/** UE1 procedural textures (FractalTexture subclasses): pictures are computed in the game. */
+export const PROCEDURAL = new Set(['FireTexture', 'WaterTexture', 'WaveTexture', 'WetTexture', 'IceTexture', 'FractalTexture']);
+
+export const TEXTURE_CLASSES = new Set(['Texture', ...PROCEDURAL, 'Cubemap', 'ScriptedTexture', 'Shader', 'FinalBlend', 'Combiner', 'TexPanner', 'TexScaler', 'TexRotator', 'TexOscillator',
   'TexEnvMap', 'TexCoordSource', 'TexMatrix', 'TexModifier', 'VariableTexPanner', 'MaterialSwitch', 'MaterialSequence', 'ColorModifier', 'OpacityModifier', 'ConstantColor', 'FadeColor', 'ParticleMaterial']);
 
 /** Material properties followed to the base texture (in priority order). */
@@ -33,6 +36,12 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
   const hit = await resolve(pkg, ref);
   if (!hit) return null;
   const { pkg: p, exp: e } = hit;
+  if (PROCEDURAL.has(e.className)) {
+    // water/ice over a source picture: show the source; fire and plain water: the texture itself (palette fill)
+    const props = readProps(p, await p.reader(e));
+    for (const k of ['SourceTexture', 'GlassTexture']) { const r = propObj(props, k); const t = r ? await resolveMaterial(p, r, resolve, depth + 1, acc) : null; if (t) return t; }
+    return { pkg: p, exp: e, ...acc };
+  }
   if (e.className === 'Texture' || e.className === 'Cubemap') {
     const props = readProps(p, await p.reader(e));
     if (acc.alpha === 'none' && (props.get('bMasked')?.value === true || props.get('bAlphaTexture')?.value === true)) acc.alpha = 'test';
@@ -71,6 +80,12 @@ export async function readUeTextureMip(pkg: UPackage, e: UExport): Promise<{ fmt
 }
 
 export async function decodeUeTexture(pkg: UPackage, e: UExport, resolve: ObjResolver): Promise<{ width: number; height: number; rgba: Uint8Array }> {
+  if (PROCEDURAL.has(e.className)) {
+    const props = readProps(pkg, await pkg.reader(e));
+    let mip: Awaited<ReturnType<typeof readUeTextureMip>> | null = null;
+    try { mip = await readUeTextureMip(pkg, e); } catch { /* no stored picture */ }
+    if (!mip || mip.data.every((b) => b === 0)) return paletteFill(await readPalette(pkg, propObj(props, 'Palette'), resolve), propNum(props, 'USize') || 64, propNum(props, 'VSize') || 64);
+  }
   const { fmt, props, ...m } = await readUeTextureMip(pkg, e);
   const { w, h, data } = m, n = w * h, out = new Uint8Array(n * 4);
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -111,6 +126,16 @@ function readMips(r: UReader): { w: number; h: number; data: Uint8Array } | null
     if (len > 0 && w > 0 && h > 0) return { w, h, data };
   }
   return null;
+}
+
+/** A still for a procedural texture: a vertical gradient over the brighter half of its palette (fire, lava, water colours). */
+function paletteFill(pal: Uint8Array, w: number, h: number): { width: number; height: number; rgba: Uint8Array } {
+  const out = new Uint8Array(w * h * 4), n = pal.length / 4;
+  for (let y = 0; y < h; y++) {
+    const c = n ? Math.min(n - 1, Math.floor(n * (0.35 + 0.6 * (1 - y / h)))) : 0;
+    for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; out[o] = pal[c * 4] ?? 128; out[o + 1] = pal[c * 4 + 1] ?? 128; out[o + 2] = pal[c * 4 + 2] ?? 128; out[o + 3] = 255; }
+  }
+  return { width: w, height: h, rgba: out };
 }
 
 /** UPalette: properties, then TArray<FColor> (R, G, B, A). */

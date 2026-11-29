@@ -4,9 +4,10 @@
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { packageRanges, UPackage, type UExport } from './ue2pkg';
+import { UE1_MESH_CLASSES } from './ue1mesh';
 import { decodeUeTexture, resolveMaterial, TEXTURE_CLASSES, type ObjResolver } from './ue2tex';
 
-export interface Ue2Entry extends ArchiveEntry { exp: number; kind: 'tex' | 'sm' | 'skm' }
+export interface Ue2Entry extends ArchiveEntry { exp: number; kind: 'tex' | 'sm' | 'skm' | 'lm' }
 export type Ue2Archive = Archive & { ue2: UPackage };
 
 /** Open packages by name (lower case, without extension). */
@@ -85,9 +86,9 @@ export async function openUe2Package(file: BlobFile): Promise<Ue2Archive> {
   opened.set(pname, pkg);
   const entries: Ue2Entry[] = [];
   pkg.exports.forEach((e, i) => {
-    const kind = TEXTURE_CLASSES.has(e.className) ? 'tex' : e.className === 'StaticMesh' ? 'sm' : e.className === 'SkeletalMesh' ? 'skm' : null;
+    const kind = TEXTURE_CLASSES.has(e.className) ? 'tex' : e.className === 'StaticMesh' ? 'sm' : e.className === 'SkeletalMesh' ? 'skm' : UE1_MESH_CLASSES.has(e.className) ? 'lm' : null;
     if (!kind || e.size <= 0) return;
-    const path = `${pname}/${pkg.objPath(i + 1).toLowerCase().replace(/\./g, '/')}.${kind === 'tex' ? 'utex' : kind === 'sm' ? 'ue2sm' : 'ue2skm'}`;
+    const path = `${pname}/${pkg.objPath(i + 1).toLowerCase().replace(/\./g, '/')}.${kind === 'tex' ? 'utex' : kind === 'sm' ? 'ue2sm' : kind === 'lm' ? 'ue1lm' : 'ue2skm'}`;
     entries.push({ path, exp: i, kind, size: e.size });
   });
   const arch = createArchive<Ue2Entry>({

@@ -2,16 +2,26 @@
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {
-  "title": "Unreal Engine 2",
+  "title": "Unreal Engine 1–2",
   "presets": {
     "lineage2": {
       "title": "Lineage II (Unreal Engine 2) — static meshes, characters and monsters",
       "hint": "Open “Game folder” (the client folder with StaticMeshes, Animations, Textures, SysTextures) — the packages are decrypted and attached automatically. Static meshes are StaticMesh objects from .usx, characters and monsters are SkeletalMesh objects from .ukx with the animations of their package; textures and materials (Shader, FinalBlend) come from .utx. Maps MAPS/xx_yy.unr show the terrain with its layers and every StaticMeshActor (meshes and textures come from the open packages). Lineage2Ver111/121 encryption is supported (Prelude, C1–C4); the RSA of later chronicles (Ver41x) is not.",
       "archiveLabel": "Open packages…"
     },
+    "unreal-gold": {
+      "title": "Unreal Gold (Unreal Engine 1) — monsters, weapons, items, maps",
+      "hint": "Open “Game folder” (the Unreal / Unreal Gold folder with System, Textures, Maps): the packages are attached automatically. Monsters, weapons and items are LodMesh objects from System/*.u (UnrealShare, UnrealI, UPak) with vertex animation and the package textures; maps Maps/*.unr show the level BSP with textures from Textures/*.utx. Procedural textures (fire, water) are shown as stills.",
+      "archiveLabel": "Open packages…"
+    },
+    "ut99": {
+      "title": "Unreal Tournament (UT99, Unreal Engine 1) — characters, weapons, maps",
+      "hint": "Open “Game folder” (the Unreal Tournament folder with System, Textures, Maps): the packages are attached automatically. Characters, weapons and items are LodMesh objects from System/*.u (Botpack, UnrealShare, UnrealI) with vertex animation; maps Maps/*.unr show the level BSP with textures from Textures/*.utx. Procedural textures (fire, water) are shown as stills.",
+      "archiveLabel": "Open packages…"
+    },
     "ut2004": {
       "title": "Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps",
-      "hint": "Open “Game folder” (the UT2004 folder with Animations, StaticMeshes, Textures, Maps): the packages are attached automatically. Characters, weapons and vehicles are SkeletalMesh objects from .ukx with animations, static meshes are StaticMesh objects from .usx, textures and materials come from .utx. Maps Maps/*.ut2 show the level BSP, the terrain and every StaticMeshActor.",
+      "hint": "Open “Game folder” (the UT2004 folder with Animations, StaticMeshes, Textures, Maps): the packages are attached automatically. Characters, weapons and vehicles are SkeletalMesh objects from .ukx with animations, static meshes are StaticMesh objects from .usx, textures and materials come from .utx. Maps Maps/*.ut2 show the level BSP, the terrain and every StaticMeshActor. Vertex-animated VertMesh models (SkaarjPack monsters, flags, effects) come from System/*.u.",
       "archiveLabel": "Open packages…"
     },
     "unreal2-awakening": {
