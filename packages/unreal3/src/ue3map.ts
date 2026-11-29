@@ -194,9 +194,14 @@ async function openMap(main: VFile): Promise<UPackage3> {
   return UPackage3.fromBytes(new Uint8Array(await main.arrayBuffer()), main.name);
 }
 
+let lastMap: { key: string; pkg: UPackage3 } | null = null;
+
 export async function loadUe3Map(main: VFile): Promise<Model> {
   const pkg = await openMap(main);
-  opened3.set(main.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase(), pkg);
+  // the map is registered for import lookups; the previous map is dropped (a cooked map holds hundreds of MB of decompressed chunks)
+  if (lastMap && opened3.get(lastMap.key) === lastMap.pkg) opened3.delete(lastMap.key);
+  lastMap = { key: main.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase(), pkg };
+  opened3.set(lastMap.key, pkg);
   const info: string[] = [`Карта Unreal Engine 3: ${main.name} (пакет v${pkg.ver}/${pkg.lic})`];
   const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>(), matErr = new Set<string>();
   const actorProps = new Map<number, Map<string, Prop3> | null>();
