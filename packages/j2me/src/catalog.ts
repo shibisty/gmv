@@ -40,13 +40,13 @@ export async function catalogJar(bytes: Uint8Array, path: string, deep = false):
     const e: CatalogEntry = {
       ...base, name: g.name, vendor: g.vendor, version: g.version, profile: g.profile, configuration: g.configuration, apis: g.apis,
       d3: [m3gApi && 'M3G', mascotApi && 'Mascot'].filter(Boolean).join('+'),
-      m3g: g.m3g.length, mbac: g.mbac.length, mtra: g.mtra.length, ...(g.glmesh.length ? { gl: g.glmesh.length } : {}), scrambled: g.scrambled, files: arc.entries.length,
+      m3g: g.m3g.length, mbac: g.mbac.length, mtra: g.mtra.length, ...(g.glmesh.length + g.dogmesh.length ? { gl: g.glmesh.length + g.dogmesh.length } : {}), scrambled: g.scrambled, files: arc.entries.length,
     };
     if (deep) {
       let ok = 0;
       for (const p of g.m3g) { try { const u = await readRef(arc, p); if (u && isM3G(u)) { await readM3G(u); ok++; } } catch { /* unreadable */ } }
       for (const p of g.mbac) { try { const u = await readRef(arc, p); if (u) { readMbac(u); ok++; } } catch { /* unreadable */ } }
-      e.readable = ok + g.glmesh.length;
+      e.readable = ok + g.glmesh.length + g.dogmesh.length;
     }
     return e;
   } catch (err) {

@@ -42,7 +42,7 @@ const session = new ViewerSession(createRegistry([j2me.engine]), j2me.preset.id)
 
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,501 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…, and the meshes of Gameloft's own engine in Asphalt 3 / Nitro Street Racing, with their textures); the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 396 jars keep models in other own mesh formats or compressed packs, or build them in code (Gameloft K.O. Fighters / Pro Rally Racing, Synergenix, DS Effects…) |
+| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,547 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…, LZMA-packed ones, and the meshes of Gameloft's own engines: Asphalt 3, Nitro Street Racing, K.O. Fighters, Midnight Pool 2, DogZ 3D, Pro Rally Racing); the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 350 jars keep models in other own formats or build them in code (Mr. Goodliving, DS Effects, Synergenix, Gameloft Guitar Legend / Rock Tour, Nokia…) |
 
 ## Formats
 
@@ -78,6 +78,12 @@ Layout as read by the open micro3d implementation of [J2ME Loader](https://githu
 ### Gameloft engine (Asphalt 3: Street Rules, Nitro Street Racing)
 
 Read as the game's own loader reads them. Packs `mesh1…meshN`: u16 count, u32 offsets, entries; a mesh: u16 vertices, u8 flags, per vertex x y z (int16 or int8 by flags 1 / 2 / 4; x and z negated) and u v (uint16 or uint8 by flags 8 / 16), strip lengths and indices (uint16 or uint8 by flags 32 / 64) of a TriangleStripArray. An entry counts as a mesh only when it is read to its last byte. Textures: the game keeps them in static tables of its classes — a `String[]` of names (`res/<name>.tex` or `.png`) and a `short[][]` indexed by mesh number whose first value is the texture number — and these are read by running the classes' static initialisers on a small stack machine (`classStatics`: constants, array creation and stores, `putstatic`). `res/*.png` and `res/*.tex` carry a u16 length in front.
+
+### Gameloft engines of 2007–2008
+
+- **LZMA:** files packed whole with LZMA — with a u32 packed size in front (K.O. Fighters, Midnight Pool 2) or raw (Pro Rally Racing) — are unpacked (`lzmaDecode`, a port of the reference decoder) and searched like any file: packs of meshes, embedded M3G (Pro Rally cars and scenery). Referenced as `path|z4#offset:size` / `path|z0#…`.
+- **K.O. Fighters / Midnight Pool 2 meshes:** u16 texture, float3 offset + float scale of positions (s16), the same for texture coordinates, u16 indices, u16 strip lengths; textures by number `res/NN.tex` (an LZMA-packed sprite). The boxers' skins are composed by the game at run time, so they are shown untextured; their bones (after the mesh) are not read.
+- **DogZ 3D:** packs of u32 end offsets that continue in `<name>1`, `<name>2`… (`path|c#…`); meshes of s16 positions and texture coordinates (× 1/256) and triangle indices, the texture by number in the pack of sprites. The dogs themselves are in another format and are not shown.
 
 ### Gameloft sprites (ASprite)
 

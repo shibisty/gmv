@@ -278,3 +278,51 @@ describe('Gameloft sprites and class tables', () => {
     expect([...glTextureTable([st], (p) => has.has(p), [0, 2])]).toEqual([[0, 'res/house.png'], [2, 'res/car.tex']]);
   });
 });
+
+import { lzmaDecode } from '../src/lzma';
+import { isGlLzma, isLzmaAlone, readDogMesh, readGlPack32, readKoMesh } from '../src/gameloft';
+
+describe('Gameloft 2007–2008 engines', () => {
+  const hex = '5d00000100ffffffffffffffff00239849a66a1d7ea8d6c4ac3672b008a4f473a5a42ff5f0e1a0b398495f773579fc5ce5d4f035883c4bde7b710dc9ccb8c8e1fbdb6a613b14bd6749503c448026766e2ee2d9fe6e48f2a1c5e9ffff3b2c0000';
+  const plain = new Uint8Array([...new TextEncoder().encode('Gameloft '.repeat(20)), ...Array.from({ length: 64 }, (_, i) => i)]);
+  const stream = Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)));
+  new DataView(stream.buffer).setUint32(5, plain.length, true); new DataView(stream.buffer).setUint32(9, 0, true);
+
+  it('decodes LZMA-alone streams, raw or with the u32 size in front', () => {
+    expect(isLzmaAlone(stream)).toBe(true);
+    expect(Array.from(lzmaDecode(stream))).toEqual(Array.from(plain));
+    const wrapped = new Uint8Array(stream.length + 4); new DataView(wrapped.buffer).setUint32(0, stream.length, true); wrapped.set(stream, 4);
+    expect(isGlLzma(wrapped)).toBe(true);
+    expect(Array.from(lzmaDecode(wrapped, 4))).toEqual(Array.from(plain));
+  });
+
+  it('reads K.O. Fighters meshes (floats: offset and scale)', () => {
+    const b = new ArrayBuffer(2 + 16 + 2 + 3 * 6 + 16 + 2 + 3 * 4 + 2 + 3 * 2 + 2 + 2), v = new DataView(b);
+    let p = 0;
+    const u16 = (x: number) => { v.setUint16(p, x, true); p += 2; }, s16 = (x: number) => { v.setInt16(p, x, true); p += 2; }, f = (x: number) => { v.setFloat32(p, x, true); p += 4; };
+    u16(7); f(1); f(2); f(3); f(0.5); u16(3); for (const c of [0, 0, 0, 2, 0, 0, 0, 2, 4]) s16(c);
+    f(0); f(0); f(0); f(0.25); u16(3); for (const c of [0, 0, 4, 0, 0, 4]) s16(c);
+    u16(3); u16(0); u16(1); u16(2); u16(1); u16(3);
+    const m = readKoMesh(new Uint8Array(b))!;
+    expect(m.texture).toBe(7);
+    // (x·s + ox, z·s + oz, −(y·s + oy))
+    expect(Array.from(m.pos.slice(6, 9))).toEqual([1, 5, -3]);
+    expect(m.uv[2]).toBe(1);
+    expect(m.indices).toEqual([0, 1, 2]);
+  });
+
+  it('reads DogZ packs (u32 end offsets) and meshes', () => {
+    const mesh = new ArrayBuffer(16 + 3 * 10 + 3 * 2), v = new DataView(mesh);
+    v.setUint16(0, 1, true); v.setUint32(8, 5, true); v.setUint16(12, 3, true); v.setUint16(14, 3, true);
+    [0, 0, 0, 256, 0, 0, 0, 256, 0].forEach((x, i) => v.setInt16(16 + i * 2, x, true));
+    [0, 0, 256, 0, 0, 256].forEach((x, i) => v.setInt16(34 + i * 2, x, true));
+    [0, 1, 2].forEach((x, i) => v.setUint16(46 + i * 2, x, true));
+    const m = readDogMesh(new Uint8Array(mesh))!;
+    expect(m.texture).toBe(5);
+    expect(Array.from(m.pos.slice(3, 6))).toEqual([1, 0, 0]);
+    expect(Array.from(m.uv.slice(0, 2))).toEqual([0, 1]);
+    const pack = new Uint8Array(12 + mesh.byteLength); const pv = new DataView(pack.buffer);
+    pv.setUint32(0, 2, true); pv.setUint32(4, 0, true); pv.setUint32(8, mesh.byteLength, true); pack.set(new Uint8Array(mesh), 12);
+    expect(readGlPack32(pack)).toEqual([{ offset: 12, size: 0 }, { offset: 12, size: mesh.byteLength }]);
+  });
+});
