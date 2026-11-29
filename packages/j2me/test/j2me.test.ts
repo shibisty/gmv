@@ -202,3 +202,28 @@ describe('models inside game containers', () => {
     expect(model.meshes.length).toBeGreaterThan(1);
   });
 });
+
+import { looksZUp } from '../src/jar';
+
+describe('Z-up scenes', () => {
+  const box = (dx: number, dy: number, dz: number, faces: 'z' | 'side' = 'side') => {
+    // two triangles facing ±Z, or two equal walls facing ±X and ±Z (a body seen from the side and the front)
+    const pos = faces === 'z' ? new Float32Array([0, 0, 0, dx, 0, 0, 0, dy, 0, dx, dy, 0]) : new Float32Array([0, 0, 0, 0, dy, 0, 0, 0, dz, 0, 0, 0, dz, 0, 0, 0, dy, 0]);
+    return { bounds: { min: [0, 0, 0], max: [dx, dy, dz] }, meshes: [{ pos, indices: Uint16Array.from(faces === 'z' ? [0, 1, 2, 1, 3, 2] : [0, 1, 2, 3, 4, 5]) }] } as never;
+  };
+  it('turns flat tracks and Z-facing models, leaves characters and floors', () => {
+    expect(looksZUp(box(2368, 3214, 470))).toBe(true); // track: flat along Z
+    expect(looksZUp(box(136, 335, 93, 'z'))).toBe(true); // car modelled Z-up
+    expect(looksZUp(box(440, 792, 326))).toBe(false); // character, Y tallest, side normals
+    expect(looksZUp(box(1000, 20, 1000))).toBe(false); // Y-up floor
+  });
+
+  it('gallery turns Z-up parts in their root node', async () => {
+    const one = m3gModel(await readM3G(makeM3G()));
+    const b = one.bounds;
+    const g = gallery([{ label: 'a', model: { ...one, defaultZUp: true } }, { label: 'b', model: one }]);
+    expect((g.skeleton as unknown as { nodes: Array<{ local: number[] }> }).nodes[0]!.local.slice(0, 12)).toEqual([1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0]);
+    expect(g.defaultZUp).toBe(false);
+    expect(b.max[2]! - b.min[2]!).toBeGreaterThanOrEqual(0);
+  });
+});

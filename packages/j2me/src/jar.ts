@@ -108,7 +108,9 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
  */
 export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.15): Model {
   const nodes: SkeletonNode[] = [], meshes: Mesh[] = [], motions: NodeMotion[] = [];
-  const sizes = models.map(({ model }) => { const b = model.bounds; return [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!]; });
+  // Z-up parts are turned Y-up in their root node: (x, y, z) → (x, z, −y)
+  const bnd = models.map(({ model: { bounds: b, defaultZUp } }) => (defaultZUp ? { min: [b.min[0]!, b.min[2]!, -b.max[1]!], max: [b.max[0]!, b.max[2]!, -b.min[1]!] } : b));
+  const sizes = bnd.map((b) => [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!]);
   const unit = Math.max(1e-6, ...sizes.map((s) => Math.max(...s))) * gap;
   const perRow = models.length > 12 ? Math.ceil(Math.sqrt(models.length)) : models.length;
   const place: Array<[number, number]> = [];
@@ -119,8 +121,9 @@ export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.
     x += s[0]! + unit; depth = Math.max(depth, s[2]!);
   }
   for (const [mi, { label, model }] of models.entries()) {
-    const b = model.bounds, base = nodes.length, [px, pz] = place[mi]!;
-    const root: SkeletonNode = { name: label, parent: -1, local: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, px - b.min[0]!, 0, pz - (b.min[2]! + b.max[2]!) / 2, 1], offset: null, helper: true };
+    const b = bnd[mi]!, base = nodes.length, [px, pz] = place[mi]!;
+    const rot = model.defaultZUp ? [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+    const root: SkeletonNode = { name: label, parent: -1, local: [...rot, px - b.min[0]!, 0, pz - (b.min[2]! + b.max[2]!) / 2, 1], offset: null, helper: true };
     nodes.push(root);
     const sk = model.skeleton as NodeSkeleton | null;
     const src = sk?.nodes ?? [];
@@ -143,6 +146,29 @@ export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.
 
 const MAX_MODELS = 128;
 
+/**
+ * Scenes exported Z-up (tracks, pitches, cars of some EA / Gameloft / Superscape games; the game turns them in
+ * code). Z is the smallest extent and below half of Y, and the model is either flat (Z under a fifth of X and Y)
+ * or most of its surface faces ±Z. Y-up characters (side normals as much along X as along Z) and floors are left.
+ */
+export function looksZUp(model: Pick<Model, 'bounds' | 'meshes'>): boolean {
+  const b = model.bounds;
+  const dx = b.max[0]! - b.min[0]!, dy = b.max[1]! - b.min[1]!, dz = b.max[2]! - b.min[2]!;
+  if (!(dz < 0.5 * dy && dz <= dx && dy > 0)) return false;
+  if (dz < 0.2 * Math.min(dx, dy)) return true;
+  const area = [0, 0, 0];
+  for (const m of model.meshes) {
+    if (m.defaultHidden) continue;
+    const P = m.pos, I = m.indices;
+    for (let i = 0; i + 2 < I.length; i += 3) {
+      const a = I[i]! * 3, c = I[i + 1]! * 3, d = I[i + 2]! * 3;
+      const ux = P[c]! - P[a]!, uy = P[c + 1]! - P[a + 1]!, uz = P[c + 2]! - P[a + 2]!, vx = P[d]! - P[a]!, vy = P[d + 1]! - P[a + 1]!, vz = P[d + 2]! - P[a + 2]!;
+      area[0] += Math.abs(uy * vz - uz * vy); area[1] += Math.abs(uz * vx - ux * vz); area[2] += Math.abs(ux * vy - uy * vx);
+    }
+  }
+  return area[2]! > 1.3 * Math.max(area[0]!, area[1]!);
+}
+
 /** Load the M3G models of a game archive into one model (gallery), with the game's description in the info. */
 export async function loadGame(arc: Archive, label: string, jad?: Map<string, string>): Promise<Model> {
   const g = await identify(arc, jad);
@@ -154,7 +180,7 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   info.push(`Файлов ${arc.entries.length}: ${top}`);
   const parts: Array<{ label: string; model: Model }> = [];
   const failed: string[] = [];
-  let empty = 0, m3gGuessed = 0;
+  let empty = 0, m3gGuessed = 0, zUp = 0;
   const pngCache = new Map<string, DecodedImage | null>();
   for (const path of g.m3g.slice(0, MAX_MODELS)) {
     try {
@@ -166,7 +192,9 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       const fallback = placeholder ? await guessAtlas(arc, path.replace(/#.*$/, ''), g.png, pngCache) : null;
       if (fallback) m3gGuessed++;
       const label = path.replace(/#(\d+):\d+$/, ' @$1');
-      parts.push({ label: label.replace(/\.m3g$/i, ''), model: m3gModel(f, { label, external: ext, fallback }) });
+      const mm = m3gModel(f, { label, external: ext, fallback });
+      if (looksZUp(mm)) { mm.defaultZUp = true; zUp++; }
+      parts.push({ label: label.replace(/\.m3g$/i, ''), model: mm });
     } catch (err) {
       // cameras, lights and texture-only files have nothing to draw
       if (/нет мешей/.test((err as Error).message)) empty++; else failed.push(`${path}: ${(err as Error).message}`);
@@ -201,6 +229,7 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   model.info = [...info, `Моделей: ${parts.length}${g.m3g.length ? ` (M3G ${g.m3g.length}` : ' ('}${g.mbac.length ? `${g.m3g.length ? ', ' : ''}Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}` : ''})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
     ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}`] : []),
     ...(m3gGuessed ? [`Текстуры ${m3gGuessed} моделей M3G игра подставляет кодом (в файлах — заглушки 2×2) — подобраны по именам .png`] : []),
+    ...(zUp ? [`Моделей M3G, выгруженных с осью Z вверх (повёрнуты): ${zUp}`] : []),
     ...(g.embedded ? [`Из контейнеров игры извлечено моделей: ${g.embedded}`] : []),
     ...(g.scrambled ? [`Переставленные байты (Fishlabs) восстановлены в ${g.scrambled} файлах`] : []),
     ...(failed.length ? [`Не прочитаны: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}`] : []),

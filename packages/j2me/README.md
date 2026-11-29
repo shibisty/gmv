@@ -60,6 +60,7 @@ Inside a jar, models are also found without extensions (by their magic: `«JSR18
 - **Scene:** every Node is a skeleton node, local = T · R · S · M (the JSR-184 order); World / Group / Mesh / SkinnedMesh / MorphingMesh (base shape); sprites, cameras and lights are not drawn.
 - **Geometry:** VertexArray (8/16-bit, raw or delta-encoded) × scale + bias, normals, first texture coordinates, per-vertex colors (as shading); TriangleStripArray (implicit or explicit indices) → triangles.
 - **Materials:** Texture2D → Image2D (ALPHA / LUMINANCE / LUMINANCE_ALPHA / RGB / RGBA, with or without a palette) or an external PNG (ExternalReference); without a texture — Material diffuse color; alpha threshold / alpha blending → alpha test; additive meshes and meshes with rendering disabled are hidden.
+- **Up axis:** models exported Z-up (EA NFS Carbon tracks and cars, Gameloft Real Football pitch and stadium, Superscape bowling lanes) are turned Y-up: Z is the smallest extent, under half of Y, and the model is flat (Z under a fifth of X and Y) or most of its surface faces ±Z; characters and Y-up floors are left as they are.
 - **Placeholder images:** some games (Fishlabs) ship 2×2 images and put the real texture in from code; inside a jar it is guessed — a `.png` named like the model, one sharing a word with it (skybox, terrain…), otherwise the largest ordinary texture of the model's folder or a `textures` folder (`ships.png` in Galaxy on Fire).
 - **Skinning:** SkinnedMesh bone references (vertex ranges with weights, up to 4 per vertex); the at-rest pose is the loaded transforms, as `SkinnedMesh.addTransform` does.
 - **Animations:** AnimationTrack TRANSLATION / ORIENTATION / SCALE of nodes; controllers with the same timing make one animation (exporters often give every track its own controller); time in milliseconds × controller speed.
@@ -91,7 +92,8 @@ npm run j2me-catalog -- <folder> [--out catalog] [--deep] [--seconds N] [--list 
 ## Not done yet
 
 - Mascot Capsule: textures are guessed (the game binds them in code); figures packed into a game's own container (Gameloft, Digital Chocolate) are not found; sprite / point primitives, lighting flags
-- Morph targets, sprites, cameras and lights of M3G scenes; texture transforms and multi-texturing; the up axis of scenes exported Z-up
+- Morph targets, sprites, cameras and lights of M3G scenes; texture transforms and multi-texturing
+- Z-up detection misses Z-up models with tall side walls (Mini Golf Vegas holes) and turns flat Z-facing backdrops
 - 2D content: sprites and tile maps are developer-specific formats (PNGs open as images)
 
 ## License

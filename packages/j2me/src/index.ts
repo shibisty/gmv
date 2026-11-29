@@ -25,7 +25,9 @@ export const j2meEngine: EnginePlugin = defineEngine({
         const [{ readM3G }, { m3gModel }, { externalImages }, { mascotBytes }] = await Promise.all([import('./m3g'), import('./scene'), import('./jar'), import('./mascot')]);
         const f = await readM3G(mascotBytes(new Uint8Array(await main.arrayBuffer())).data);
         const ext = await externalImages(f.objects, async (uri) => (await ctx.readPath(uri.replace(/^\//, ''))) ?? (await ctx.sibling(uri.split('/').pop()!).then((b) => (b ? new Uint8Array(b) : null))));
-        return m3gModel(f, { label: main.name, external: ext });
+        const m = m3gModel(f, { label: main.name, external: ext });
+        if ((await import('./jar')).looksZUp(m)) m.defaultZUp = true;
+        return m;
       },
     },
     {
