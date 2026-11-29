@@ -15,8 +15,8 @@ export const EN: EngineTexts = {
       "archiveLabel": "Open packages…"
     },
     "unreal2-awakening": {
-      "title": "Unreal II: The Awakening — static meshes, maps",
-      "hint": "Open “Game folder” (the Unreal II folder with StaticMeshes, textures, Maps): the packages are attached automatically. Static meshes are StaticMesh objects from .usx; maps Maps/*.un2 show the BSP, the terrain and StaticMeshActor objects.",
+      "title": "Unreal II: The Awakening — characters, creatures, static meshes, maps",
+      "hint": "Open “Game folder” (the Unreal II folder with StaticMeshes, textures, Maps): the packages are attached automatically. Characters and creatures are Golem models Meshes/*/*.gem with the .dds textures next to them, a skeleton and animations (marines, mercenaries and Skaarj share animations from Meshes/Characters/Biped/*Anims.gem, attached automatically). Static meshes are StaticMesh objects from .usx; maps Maps/*.un2 show the BSP, the terrain and StaticMeshActor objects.",
       "archiveLabel": "Open packages…"
     },
     "ue2": {

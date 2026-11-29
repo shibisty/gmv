@@ -1,0 +1,291 @@
+// Unreal II: The Awakening — Legend "Golem" meshes (.gem, signature LGEM): characters, creatures, weapons.
+// The file is a generic object store: a string table, objects (name, class, data block, properties) and typed
+// properties (int, float, string, object reference). A GemModel refers to GemVertices, GemTriangles, GemBonePoints
+// (positions and bone weights), GemTexUVFrames and GemMaterials; skins are .dds/.tga files next to the .gem.
+import { boundsOf, computeNormals, makeIndices, skinnedBounds, sumTris } from '@gmvjs/core/geometry';
+import { mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
+import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
+import { MotionOnlyError, type Archive, type Mesh, type Model, type NodeChannel, type NodeMotion, type VFile } from '@gmvjs/core/types';
+
+export const GEM_MAGIC = 0x4d45474c; // "LGEM"
+
+export type GemValue = number | string;
+export interface GemObject { index: number; name: string; cls: string; data: DataView; props: Map<string, GemValue[]> }
+export interface GemFile { strings: string[]; objects: GemObject[] }
+
+const T_INT = 1, T_FLOAT = 2, T_STRING = 3, T_OBJECT = 4;
+
+export function parseGem(buf: ArrayBuffer | Uint8Array): GemFile {
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 0x40 || dv.getUint32(0, true) !== GEM_MAGIC) throw new Error('Не файл Golem (.gem): нет сигнатуры LGEM');
+  const h = (i: number) => dv.getUint32(4 + i * 4, true);
+  const [strBytes, strCount, strOff, objCount, objOff, , , , , propCount, propOff] = [h(2), h(3), h(4), h(5), h(6), h(7), h(8), h(9), h(10), h(11), h(12)];
+  const need = (o: number, n: number) => { if (o + n > u8.length) throw new Error('Golem: таблица за концом файла'); };
+  need(strOff, strBytes); need(objOff, objCount * 64); need(propOff, propCount * 16);
+  const strings: string[] = [];
+  for (let p = strOff, end = strOff + strBytes; p < end && strings.length < strCount;) {
+    let q = p;
+    while (q < end && u8[q]) q++;
+    strings.push(String.fromCharCode(...u8.subarray(p, q)));
+    p = q + 1;
+  }
+  const str = (i: number) => strings[i] ?? '';
+  const objects: GemObject[] = [];
+  for (let i = 0; i < objCount; i++) {
+    const o = objOff + i * 64, w = (k: number) => dv.getUint32(o + k * 4, true);
+    const size = w(4), off = w(5), np = w(8), p0 = w(9);
+    if (size) need(off, size);
+    const props = new Map<string, GemValue[]>();
+    for (let k = 0; k < np && p0 + k < propCount; k++) {
+      const d = propOff + (p0 + k) * 16, raw = dv.getUint32(d + 4, true), t = dv.getUint32(d + 8, true), type = t & 0xffff, el = t >>> 16;
+      const v: GemValue = type === T_FLOAT ? dv.getFloat32(d + 4, true) : type === T_STRING ? str(raw) : type === T_OBJECT ? (raw | 0) - 1 : raw | 0;
+      const name = str(dv.getUint32(d, true)), list = props.get(name) ?? [];
+      list[el] = v;
+      props.set(name, list);
+    }
+    objects.push({ index: i, name: str(w(0)), cls: str(w(1)), data: new DataView(u8.buffer, u8.byteOffset + off, size), props });
+  }
+  return { strings, objects };
+}
+
+const num = (o: GemObject | undefined, k: string) => { const v = o?.props.get(k)?.[0]; return typeof v === 'number' ? v : 0; };
+const ref = (g: GemFile, o: GemObject | undefined, k: string) => { const v = o?.props.get(k)?.[0]; return typeof v === 'number' && v >= 0 ? g.objects[v] : undefined; };
+
+export interface GemBone { name: string; parent: number; t: number[]; q: number[]; s: number[] }
+
+/** GemBoneHierarchy: 88 bytes per bone — name, parent, translation, rotation (x, y, z, w), scale, then unused floats. */
+export function gemBones(g: GemFile, h: GemObject): GemBone[] {
+  const n = num(h, 'BoneCount'), d = h.data, out: GemBone[] = [];
+  for (let i = 0; i < n && (i + 1) * 88 <= d.byteLength; i++) {
+    const o = i * 88, f = (k: number) => d.getFloat32(o + 8 + k * 4, true);
+    out.push({ name: g.strings[d.getUint32(o, true)] ?? `bone ${i}`, parent: d.getInt32(o + 4, true), t: [f(0), f(1), f(2)], q: [f(3), f(4), f(5), f(6)], s: [f(7), f(8), f(9)] });
+  }
+  return out;
+}
+
+export interface GemMesh {
+  name: string;
+  /** Positions of the points (model space). */
+  points: Float32Array;
+  /** Per vertex: point index and UV. */
+  vPoint: Uint16Array;
+  uv: Float32Array;
+  /** Triangles by material: vertex indices. */
+  byMat: Map<number, number[]>;
+  /** Texture name of each material. */
+  textures: string[];
+  /** Material names in the model (skin00, skin02.twosided). */
+  matNames: string[];
+  /** Bone weights per point: [bone, weight] lists; bones are the hierarchy's. */
+  weights: Array<Array<[number, number]>>;
+  hierarchy?: GemObject;
+}
+
+/** Geometry of one GemModel. */
+export function gemMesh(g: GemFile, model: GemObject): GemMesh {
+  const V = ref(g, model, 'Vertices'), T = ref(g, model, 'Triangles'), BP = ref(g, model, 'BonePoints'), UV = ref(g, model, 'TexUVFrames'), M = ref(g, model, 'Materials');
+  if (!V || !T || !BP) throw new Error(`${model.name}: нет вершин, граней или точек`);
+  // points: bone name list, then x, y, z, weight count, first weight; then weights (bone, weight)
+  const nb = num(BP, 'BoneCount'), np = num(BP, 'PointCount'), nw = num(BP, 'WeightCount'), bd = BP.data;
+  const p0 = nb * 4, w0 = p0 + np * 16;
+  if (w0 + nw * 8 > bd.byteLength) throw new Error(`${model.name}: точки не помещаются в блок`);
+  const points = new Float32Array(np * 3), weights: GemMesh['weights'] = [];
+  const bpBone = Array.from({ length: nb }, (_, i) => bd.getUint32(i * 4, true));
+  const hierarchy = ref(g, BP, 'BoneHierarchy');
+  const hierName = new Map<number, number>();
+  if (hierarchy) for (let i = 0, n = num(hierarchy, 'BoneCount'); i < n && (i + 1) * 88 <= hierarchy.data.byteLength; i++) hierName.set(hierarchy.data.getUint32(i * 88, true), i);
+  for (let i = 0; i < np; i++) {
+    const o = p0 + i * 16;
+    points.set([bd.getFloat32(o, true), bd.getFloat32(o + 4, true), bd.getFloat32(o + 8, true)], i * 3);
+    const c = bd.getUint16(o + 12, true), s = bd.getUint16(o + 14, true), l: Array<[number, number]> = [];
+    for (let k = 0; k < c && s + k < nw; k++) {
+      const wo = w0 + (s + k) * 8, b = bd.getUint32(wo, true);
+      l.push([hierName.get(bpBone[b] ?? -1) ?? b, bd.getFloat32(wo + 4, true)]);
+    }
+    weights.push(l);
+  }
+  // vertices: point, normal, UV, color (8 bytes)
+  const nv = num(V, 'VertexCount'), vd = V.data, vPoint = new Uint16Array(nv), uvIdx = new Uint16Array(nv);
+  if (nv * 8 > vd.byteLength) throw new Error(`${model.name}: вершины не помещаются в блок`);
+  for (let i = 0; i < nv; i++) { vPoint[i] = Math.min(vd.getUint16(i * 8, true), np - 1); uvIdx[i] = vd.getUint16(i * 8 + 4, true); }
+  const nuv = num(UV, 'TexUVCount'), ud = UV?.data, uv = new Float32Array(nv * 2);
+  if (ud) for (let i = 0; i < nv; i++) { const k = uvIdx[i]!; if (k < nuv && (k + 1) * 8 <= ud.byteLength) { uv[i * 2] = ud.getFloat32(k * 8, true); uv[i * 2 + 1] = ud.getFloat32(k * 8 + 4, true); } }
+  // triangles: an 80-byte header (counts), then material, 3 vertices (u16)
+  const td = T.data, nt = td.getUint32(0, true), byMat = new Map<number, number[]>();
+  if (80 + nt * 8 > td.byteLength) throw new Error(`${model.name}: грани не помещаются в блок`);
+  for (let i = 0; i < nt; i++) {
+    const o = 80 + i * 8, m = td.getUint16(o, true), a = td.getUint16(o + 2, true), b = td.getUint16(o + 4, true), c = td.getUint16(o + 6, true);
+    if (a >= nv || b >= nv || c >= nv) continue;
+    let l = byMat.get(m);
+    if (!l) byMat.set(m, (l = []));
+    l.push(a, b, c);
+  }
+  // materials: 32-byte header per material, then 10 records of 32 bytes each; the third holds the texture name
+  const nm = num(M, 'MaterialCount'), md = M?.data, textures: string[] = [];
+  for (let i = 0; i < nm; i++) {
+    const o = (nm + i * 10 + 2) * 32 + 4;
+    textures.push(md && o + 4 <= md.byteLength ? g.strings[md.getUint32(o, true)] ?? '' : '');
+  }
+  const matNames = (model.props.get('MaterialName') ?? []).map((x) => String(x ?? ''));
+  return { name: model.name, points, vPoint, uv, byMat, textures, matNames, weights, hierarchy };
+}
+
+/** GemModel objects with geometry, the richest first. */
+export function gemModels(g: GemFile): GemObject[] {
+  const tri = (m: GemObject) => { const t = ref(g, m, 'Triangles'); return t && t.data.byteLength >= 4 ? t.data.getUint32(0, true) : 0; };
+  return g.objects.filter((o) => o.cls === 'GemModel' && tri(o) > 1).sort((a, b) => tri(b) - tri(a));
+}
+
+/** Packed rotation (5 bytes): axis in the low 24 bits (3 sign bits, x 10 bits, y 11 bits, z derived), angle in the high 16 bits (π/32768). Returns [w, x, y, z]. */
+export function gemQuat(lo: number, hi: number): number[] {
+  const v = lo & 0xffffff, sign = v >>> 21;
+  let x = (v >>> 11) & 0x3ff, y = v & 0x7ff;
+  if (x + y >= 2047) { x = 2047 - x; y = 2047 - y; }
+  const a = [sign & 4 ? -x : x, sign & 2 ? -y : y, sign & 1 ? -(2046 - x - y) : 2046 - x - y];
+  const n = Math.hypot(a[0]!, a[1]!, a[2]!) || 1, ang = (((lo >>> 24) | (hi << 8)) & 0xffff) * Math.PI / 32768, sn = Math.sin(ang / 2) / n;
+  return [Math.cos(ang / 2), a[0]! * sn, a[1]! * sn, a[2]! * sn];
+}
+
+/** [w, x, y, z] product. */
+const qmul = (q: number[], r: number[]) => [
+  q[0]! * r[0]! - q[1]! * r[1]! - q[2]! * r[2]! - q[3]! * r[3]!,
+  q[0]! * r[1]! + q[1]! * r[0]! + q[2]! * r[3]! - q[3]! * r[2]!,
+  q[0]! * r[2]! - q[1]! * r[3]! + q[2]! * r[0]! + q[3]! * r[1]!,
+  q[0]! * r[3]! + q[1]! * r[2]! - q[2]! * r[1]! + q[3]! * r[0]!,
+];
+
+/** Bind rotation of a hierarchy bone as [w, x, y, z]. */
+const bindQ = (b: GemBone) => [b.q[3]!, b.q[0]!, b.q[1]!, b.q[2]!];
+
+/**
+ * GemBoneFrames: bone names (string indices), per-frame bit masks of the bones keyed for translation, rotation and scale,
+ * per-frame records (counts and first key of each kind, 16 bytes), translation keys (3 floats) and rotation keys (5 bytes).
+ * Keys are offsets from the bind pose: translation is added, rotation is applied after the bind rotation.
+ */
+export function gemMotion(g: GemFile, anim: GemObject, bones: GemBone[]): NodeMotion | null {
+  const n = num(anim, 'UsedBoneCount'), F = num(anim, 'FrameCount'), nT = num(anim, 'TranslateCount'), nR = num(anim, 'RotateCount'), d = anim.data;
+  const bpf = (n + 7) >> 3, rate = num(anim, 'PlayRate') || 30;
+  const p0 = n * 4, pf = p0 + 3 * F * bpf, pt = pf + 16 * F, pr = pt + 12 * nT;
+  if (!n || !F || pr + 5 * nR > d.byteLength) return null;
+  const byName = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
+  const node = Array.from({ length: n }, (_, i) => byName.get((g.strings[d.getUint32(i * 4, true)] ?? '').toLowerCase()) ?? -1);
+  const mask = (kind: number, f: number, b: number) => (d.getUint8(p0 + (kind * F + f) * bpf + (b >> 3)) >> (b & 7)) & 1;
+  const rank = (kind: number, f: number, b: number) => { let c = 0; for (let k = 0; k < b; k++) c += mask(kind, f, k); return c; };
+  const chan = new Map<number, NodeChannel>();
+  for (let b = 0; b < n; b++) {
+    const ni = node[b]!;
+    if (ni < 0) continue;
+    const bone = bones[ni]!, bq = bindQ(bone), pos: Array<[number, number[]]> = [], rot: Array<[number, number[]]> = [];
+    for (let f = 0; f < F; f++) {
+      const rec = pf + f * 16;
+      if (mask(0, f, b)) {
+        const k = d.getUint32(rec + 4, true) + rank(0, f, b), o = pt + k * 12;
+        if (k < nT) pos.push([f, [bone.t[0]! + d.getFloat32(o, true), bone.t[1]! + d.getFloat32(o + 4, true), bone.t[2]! + d.getFloat32(o + 8, true)]]);
+      }
+      if (mask(1, f, b)) {
+        const k = d.getUint32(rec + 8, true) + rank(1, f, b), o = pr + k * 5;
+        if (k < nR) rot.push([f, qmul(bq, gemQuat(d.getUint32(o, true), d.getUint8(o + 4)))]);
+      }
+    }
+    if (pos.length || rot.length) chan.set(ni, { pos: pos.length ? pos : null, rot: rot.length ? rot : null, scl: null });
+  }
+  if (!chan.size) return null;
+  return { kind: 'node', name: anim.name, tps: rate, chan, duration: Math.max(1, F - 1) / rate, frames: F };
+}
+
+/**
+ * Animations for a skeleton: those of the same hierarchy object, otherwise (another .gem) those whose bones mostly
+ * match by name.
+ */
+export function gemMotions(g: GemFile, bones: GemBone[], hierarchy?: GemObject): NodeMotion[] {
+  const all = g.objects.filter((a) => a.cls === 'GemBoneFrames');
+  const own = hierarchy ? all.filter((a) => ref(g, a, 'BoneHierarchy') === hierarchy) : [];
+  const names = new Set(bones.map((b) => b.name.toLowerCase()));
+  const fits = (a: GemObject) => {
+    const n = num(a, 'UsedBoneCount');
+    let hit = 0;
+    for (let i = 0; i < n && (i + 1) * 4 <= a.data.byteLength; i++) if (names.has((g.strings[a.data.getUint32(i * 4, true)] ?? '').toLowerCase())) hit++;
+    return n > 0 && hit * 2 >= n;
+  };
+  const out: NodeMotion[] = [];
+  for (const a of own.length ? own : all.filter(fits)) { const m = gemMotion(g, a, bones); if (m) out.push(m); }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Shared animations of modular characters (marines, mercenaries, Skaarj): Meshes/Characters/Biped/*Anims.gem and
+ * *Anims.gem next to the model, taken when their bones match the skeleton by name.
+ */
+async function sharedMotions(archives: readonly Archive[], main: VFile, bones: GemBone[]): Promise<NodeMotion[]> {
+  const parent = (p: string) => p.split('/').slice(-2, -1)[0] ?? '';
+  const own = parent((main.webkitRelativePath || main.name).toLowerCase());
+  const out: NodeMotion[] = [], seen = new Set<string>();
+  for (const a of archives) for (const e of a.entries) {
+    const p = e.path.toLowerCase(), dir = parent(p);
+    if (!p.endsWith('anims.gem') || seen.has(p) || (dir !== 'biped' && (!own || dir !== own))) continue;
+    seen.add(p);
+    try {
+      const g = parseGem(await a.read(e)), name = e.path.slice(e.path.lastIndexOf('/') + 1);
+      for (const m of gemMotions(g, bones)) out.push({ ...m, source: name });
+    } catch { /* not a Golem file */ }
+  }
+  return out;
+}
+
+export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<string, string>>; archives?: readonly Archive[] }): Promise<Model> {
+  const g = parseGem(new Uint8Array(await main.arrayBuffer()));
+  const models = gemModels(g);
+  if (!models.length) {
+    const attach = [...new Set(g.objects.flatMap((o) => (o.props.get('AttachStaticMesh') ?? []).map(String)))].filter(Boolean);
+    if (attach.length) throw new Error(`${main.name}: модель собирается из StaticMesh (${attach.slice(0, 4).join(', ')}${attach.length > 4 ? '…' : ''}) — в .gem только скелет и анимации`);
+    if (g.objects.some((o) => o.cls === 'GemBoneFrames')) throw new MotionOnlyError(`${main.name}: только анимации — откройте сначала модель персонажа`);
+    throw new Error(`${main.name}: в файле нет моделей (только скрипты)`);
+  }
+  const pick = models.find((m) => m.name === ctx?.options?.model) ?? models[0]!;
+  const gm = gemMesh(g, pick), nv = gm.vPoint.length, pos = new Float32Array(nv * 3);
+  for (let i = 0; i < nv; i++) { const p = gm.vPoint[i]! * 3; pos[i * 3] = gm.points[p]!; pos[i * 3 + 1] = gm.points[p + 1]!; pos[i * 3 + 2] = gm.points[p + 2]!; }
+  // skeleton: local = T·R·S of each hierarchy bone, skin offset = inverse bind world
+  const bones = gm.hierarchy ? gemBones(g, gm.hierarchy) : [];
+  let skeleton: NodeSkeleton | null = null;
+  const bone = new Float32Array(nv * 4), weight = new Float32Array(nv * 4);
+  if (bones.length) {
+    const world: Float64Array[] = [];
+    const nodes: SkeletonNode[] = bones.map((b, i) => {
+      const local = quatMat(bindQ(b), b.t, b.s);
+      world[i] = b.parent >= 0 && b.parent < i ? mulCol(world[b.parent]!, local) : local;
+      return { name: b.name, parent: b.parent >= 0 && b.parent < i ? b.parent : -1, local, offset: rigidInv(world[i]!) };
+    });
+    skeleton = new NodeSkeleton(nodes);
+    for (let i = 0; i < nv; i++) {
+      const l = (gm.weights[gm.vPoint[i]!] ?? []).filter(([b]) => b < bones.length).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = l.reduce((s, x) => s + x[1], 0) || 1;
+      l.forEach(([b, w], k) => { bone[i * 4 + k] = b; weight[i * 4 + k] = w / sum; });
+      if (!l.length) weight[i * 4] = 1;
+    }
+  }
+  const meshes: Mesh[] = [];
+  for (const [m, idx] of [...gm.byMat].sort((a, b) => a[0] - b[0])) {
+    const tex = gm.textures[m] || gm.matNames[m] || `material ${m}`;
+    meshes.push({ name: `${gm.matNames[m] || `material ${m}`} · ${tex}`, texture: tex, shader: '', vertexCount: nv, pos, nor: computeNormals(pos, idx), uv: gm.uv,
+      bone, weight, indices: makeIndices(nv, idx), skinned: !!skeleton });
+  }
+  if (!meshes.length) throw new Error(`${pick.name}: нет граней`);
+  const motions = skeleton ? gemMotions(g, bones, gm.hierarchy) : [];
+  if (skeleton && !motions.length && ctx?.archives) motions.push(...await sharedMotions(ctx.archives, main, bones));
+  const info = [`Golem: ${pick.name} — вершин ${nv}, точек ${gm.points.length / 3}, треугольников ${sumTris(meshes)}, материалов ${meshes.length}`];
+  if (bones.length) {
+    const shared = [...new Set(motions.map((m) => m.source).filter(Boolean))];
+    info.push(`Костей: ${bones.length}, анимаций: ${motions.length}${shared.length ? ` (общие: ${shared.join(', ')})` : ''}`);
+  }
+  if (models.length > 1) info.push(`Моделей в файле: ${models.length}`);
+  return {
+    meshes, skeleton, motions, bounds: skeleton ? skinnedBounds(skeleton, meshes) : boundsOf([{ pos }]), flipZ: false, info,
+    ...(skeleton ? { loadMotions: async (file: VFile) => {
+      const other = parseGem(new Uint8Array(await file.arrayBuffer()));
+      const list = gemMotions(other, bones);
+      if (!list.length) throw new Error(`${file.name}: нет анимаций для этого скелета`);
+      return list.map((m) => ({ ...m, source: file.name }));
+    } } : {}),
+    ...(models.length > 1 ? { options: [{ id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name }] } : {}),
+  };
+}

@@ -55,6 +55,11 @@ export const unreal2Engine: EnginePlugin = defineEngine({
       id: 'ue2-skeletalmesh', title: 'Unreal Engine 2: SkeletalMesh с анимациями (из пакета .ukx)', engine: 'unreal2', extensions: ['ue2skm'], status: 'beta',
       load: async (main) => (await import('./ue2mesh')).loadUe2SkeletalMesh(main),
     },
+    {
+      id: 'golem-gem', title: 'Unreal II: модели Golem (.gem — персонажи, существа, оружие)', engine: 'unreal2', extensions: ['gem'], status: 'beta',
+      sniff: (h) => (u32le(h, 0) === 0x4d45474c ? 1 : 0),
+      load: async (main, ctx) => (await import('./gem')).loadGem(main, ctx),
+    },
     pskFormat('unreal2'),
   ],
   games: [
@@ -64,9 +69,9 @@ export const unreal2Engine: EnginePlugin = defineEngine({
     { id: 'ut2004', group: 'Игры', title: 'Unreal Tournament 2004 — персонажи, оружие, техника, статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/UT2004.exe', 'StaticMeshes', 'Animations'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку UT2004 с Animations, StaticMeshes, Textures, Maps): пакеты подключатся сами. Персонажи, оружие и техника — SkeletalMesh из .ukx с анимациями, статика — StaticMesh из .usx, текстуры и материалы — из .utx. Карты Maps/*.ut2 — BSP-геометрия уровня, ландшафт и все StaticMeshActor.' },
-    { id: 'unreal2-awakening', group: 'Игры', title: 'Unreal II: The Awakening — статика, карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal2.exe', 'StaticMeshes'],
+    { id: 'unreal2-awakening', group: 'Игры', title: 'Unreal II: The Awakening — персонажи, существа, статика, карты', engine: 'unreal2', formats: ['golem-gem', 'ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal2.exe', 'StaticMeshes'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
-      hint: 'Откройте «Папку игры» (папку Unreal II с StaticMeshes, textures, Maps): пакеты подключатся сами. Статика — StaticMesh из .usx, карты Maps/*.un2 — BSP, ландшафт и StaticMeshActor.' },
+      hint: 'Откройте «Папку игры» (папку Unreal II с StaticMeshes, textures, Maps): пакеты подключатся сами. Персонажи и существа — модели Golem Meshes/*/*.gem с текстурами .dds рядом, скелетом и анимациями (у морпехов, наёмников и скаарджей — общие из Meshes/Characters/Biped/*Anims.gem, подключаются сами). Статика — StaticMesh из .usx, карты Maps/*.un2 — BSP, ландшафт и StaticMeshActor.' },
     { id: 'ue2', group: 'Игры', title: 'Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — экспорт PSK/PSA', engine: 'unreal2', formats: ['unreal2-psk'], ui: pskUi, status: 'bridge',
       hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читаются пакеты Lineage II, UT2004 и Unreal II (отдельные пункты).' },
   ],

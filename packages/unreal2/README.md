@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Unreal Engine 2: natively, Lineage II packages (`.usx`, `.utx`, `.ukx`, `.unr` maps, Lineage2Ver111/121 encryption); package versions 61–140, tested on Lineage II only. Any UE2 game via ActorX PSK/PSKX/PSA export. The PSK bridge (`pskFormat`, `@gmvjs/unreal2/psk`) is also used by the `@gmvjs/unreal1`, `unreal3`, `unreal4`, `unreal5` packages.
+Unreal Engine 2: natively, packages of Lineage II (Lineage2Ver111/121 encryption), Unreal Tournament 2004 and Unreal II: The Awakening (`.usx`, `.utx`, `.ukx`; maps `.unr`, `.ut2`, `.un2` with level BSP, terrain and static meshes) and Unreal II Golem models (`.gem`: characters and creatures with skeletons and animations). Any UE2 game via ActorX PSK/PSKX/PSA export. The PSK bridge (`pskFormat`, `@gmvjs/unreal2/psk`) is also used by the `@gmvjs/unreal1`, `unreal3`, `unreal4`, `unreal5` packages.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -43,6 +43,8 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
 | `@gmvjs/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — static meshes, characters and monsters | 🟡 beta | — |
+| `@gmvjs/unreal2/ut2004` | `ut2004` | Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps | 🟡 beta | — |
+| `@gmvjs/unreal2/unreal2-awakening` | `unreal2-awakening` | Unreal II: The Awakening — characters, creatures, static meshes, maps | 🟡 beta | Golem `.gem` models; weapons assembled from StaticMesh are not built yet |
 | `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — PSK/PSA export | 🔌 bridge (via export) | — |
 
 ## Formats
@@ -50,8 +52,9 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 | id | What | Files | Status |
 |---|---|---|---|
 | `ue2-staticmesh` | Unreal Engine 2: StaticMesh (from a .usx package) | `.ue2sm` | 🟡 beta |
-| `ue2-map` | Unreal Engine 2: map (.unr: terrain and StaticMesh) | `.unr` | 🟡 beta |
+| `ue2-map` | Unreal Engine 2: map (level BSP, terrain and StaticMesh) | `.unr`, `.ut2`, `.un2` | 🟡 beta |
 | `ue2-skeletalmesh` | Unreal Engine 2: SkeletalMesh with animations (from a .ukx package) | `.ue2skm` | 🟡 beta |
+| `golem-gem` | Unreal II: Golem models (characters, creatures; skeleton, animations, shared Biped animations) | `.gem` + `.dds`/`.tga` skins | 🟡 beta |
 | `unreal2-psk` | ActorX PSK/PSKX | `.psk`, `.pskx` + `.psa` animations | 🔌 bridge (via export) |
 
 ## Archives
@@ -76,7 +79,8 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 - Lineage II map BSP (the sky zone), lights and emitters
 - RSA of late chronicles (`Ver41x`)
 - Player character body assembly
-- Other UE2 games natively (UT2004, Splinter Cell)
+- Other UE2 games natively (Splinter Cell, Postal 2…)
+- UT2004 VertMesh (`.u`), Unreal II weapons and vehicles assembled from StaticMesh in Golem blueprints, Golem ragdolls and lip-sync curves
 
 ## License
 
