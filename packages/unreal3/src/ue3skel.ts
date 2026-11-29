@@ -240,37 +240,93 @@ function seqTitle(pkg: UPackage3, ref: number): Promise<{ title: string; frames:
   return v;
 }
 
-export async function loadSkeletalMesh3(main: VFile): Promise<Model> {
-  const { pkg, exp } = await exportOf3(main);
-  const r = await pkg.reader(exp);
-  objectBody(r, exp);
-  const sk = readSkeletalMesh3(pkg, r), lod = sk.lods[0];
-  if (!lod || !lod.pos.length) throw new Error(`${exp.name}: в SkeletalMesh нет геометрии`);
-  // skeleton
-  const bones = sk.bones.map((b, i) => ({ name: b.name, q: toOurs(b.q[0]!, b.q[1]!, b.q[2]!, b.q[3]!), t: [b.t[0]! * S, -b.t[1]! * S, b.t[2]! * S], parent: i === 0 ? -1 : b.parent }));
+export interface SkelPart3 { pkg: UPackage3; exp: Export3; label?: string }
+/** A rigid attachment (a weapon in the hand): its bind-pose geometry placed at bone × rel (viewer space, metres) and skinned to that bone. */
+export interface SkelAttach3 { part: SkelPart3; bone: string; rel: number[] }
+
+/**
+ * One SkeletalMesh or several parts of a modular character (UT3: head, torso, arms, thighs, boots, pads, helmet…).
+ * The parts share bone names: the first part's skeleton is the base, bones it lacks are added from the other parts
+ * (with their parents by name), and the vertices of each part are rebound to the merged skeleton by bone name.
+ */
+export async function buildSkeletal3(parts: SkelPart3[], attach: SkelAttach3[] = []): Promise<Model & { verts: number; tris: number; bones: number }> {
+  const bones: Array<{ name: string; q: number[]; t: number[]; parent: number }> = [], byName = new Map<string, number>();
+  const meshes: Mesh[] = [], missing: string[] = [];
+  let verts = 0, tris = 0;
+  for (const part of parts) {
+    const r = await part.pkg.reader(part.exp);
+    objectBody(r, part.exp);
+    const sk = readSkeletalMesh3(part.pkg, r), lod = sk.lods[0];
+    if (!lod || !lod.pos.length) { if (parts.length === 1) throw new Error(`${part.exp.name}: в SkeletalMesh нет геометрии`); missing.push(`${part.exp.name}: нет геометрии`); continue; }
+    // the part's bones in the merged skeleton
+    const map = sk.bones.map(() => 0);
+    sk.bones.forEach((b, i) => {
+      const k = b.name.toLowerCase();
+      let j = byName.get(k);
+      if (j === undefined) {
+        j = bones.length;
+        bones.push({ name: b.name, q: toOurs(b.q[0]!, b.q[1]!, b.q[2]!, b.q[3]!), t: [b.t[0]! * S, -b.t[1]! * S, b.t[2]! * S], parent: i === 0 || b.parent >= i ? -1 : map[b.parent]! });
+        byName.set(k, j);
+      }
+      map[i] = j;
+    });
+    const n = lod.pos.length / 3, boneF = new Float32Array(n * 4), weightF = new Float32Array(n * 4);
+    for (let i = 0; i < n * 4; i++) { boneF[i] = map[lod.bone[i]!] ?? 0; weightF[i] = lod.weight[i]! / 255; }
+    verts += n;
+    for (const s of lod.sections) {
+      const idx: number[] = [];
+      for (let k = 0; k < s.tris * 3; k++) { const v = lod.indices[s.first + k]; if (v !== undefined && v < n) idx.push(v); }
+      if (!idx.length) continue;
+      tris += idx.length / 3;
+      const mat = await materialImage3(part.pkg, sk.materials[s.mat] ?? 0);
+      if (mat.error) missing.push(`${mat.name}: ${mat.error}`);
+      const mname = mat.name ? mat.name.split('.').pop() : 'без материала';
+      meshes.push({
+        name: part.label ? `${part.label} · ${mname}` : `${s.mat} · ${mname}`, texture: mat.image?.name ?? mat.name, shader: '', vertexCount: n, pos: lod.pos, nor: computeNormals(lod.pos, idx), uv: lod.uv,
+        bone: boneF, weight: weightF, indices: makeIndices(n, idx), skinned: true, ...(mat.image ? { image: mat.image } : {}),
+        ...(mat.blend === 'BLEND_Masked' ? { alphaTest: true } : {}),
+      });
+    }
+  }
+  if (!meshes.length) throw new Error('в частях SkeletalMesh нет геометрии');
   const local = bones.map((b) => { const m = new Float64Array(16); compose(b.t, b.q, [1, 1, 1], m); return m; });
   const world: Float64Array[] = [];
   bones.forEach((b, i) => { world[i] = b.parent >= 0 && b.parent < i ? mulCol(world[b.parent]!, local[i]!) : local[i]!; });
   const inv = (M: Float64Array) => { const o = new Float64Array(16); for (let c = 0; c < 3; c++) for (let rr = 0; rr < 3; rr++) o[c * 4 + rr] = M[rr * 4 + c]!; for (let rr = 0; rr < 3; rr++) o[12 + rr] = -(o[rr]! * M[12]! + o[4 + rr]! * M[13]! + o[8 + rr]! * M[14]!); o[15] = 1; return o; };
   const nodes: SkeletonNode[] = bones.map((b, i) => ({ name: b.name, parent: b.parent, local: local[i]!, offset: inv(world[i]!) }));
   const skeleton = new NodeSkeleton(nodes);
-  // meshes per section
-  const n = lod.pos.length / 3, boneF = new Float32Array(n * 4), weightF = new Float32Array(n * 4);
-  for (let i = 0; i < n * 4; i++) { boneF[i] = lod.bone[i]!; weightF[i] = lod.weight[i]! / 255; }
-  const meshes: Mesh[] = [], missing: string[] = [];
-  for (const s of lod.sections) {
-    const idx: number[] = [];
-    for (let k = 0; k < s.tris * 3; k++) { const v = lod.indices[s.first + k]; if (v !== undefined && v < n) idx.push(v); }
-    if (!idx.length) continue;
-    const mat = await materialImage3(pkg, sk.materials[s.mat] ?? 0);
-    if (mat.error) missing.push(`${mat.name}: ${mat.error}`);
-    meshes.push({
-      name: `${s.mat} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, texture: mat.image?.name ?? mat.name, shader: '', vertexCount: n, pos: lod.pos, nor: computeNormals(lod.pos, idx), uv: lod.uv,
-      bone: boneF, weight: weightF, indices: makeIndices(n, idx), skinned: true, ...(mat.image ? { image: mat.image } : {}),
-    });
+  for (const at of attach) {
+    const bi = byName.get(at.bone.toLowerCase());
+    if (bi === undefined) { missing.push(`${at.part.exp.name}: нет кости ${at.bone}`); continue; }
+    try {
+      const r = await at.part.pkg.reader(at.part.exp);
+      objectBody(r, at.part.exp);
+      const sk = readSkeletalMesh3(at.part.pkg, r), lod = sk.lods[0];
+      if (!lod || !lod.pos.length) continue;
+      const M = mulCol(world[bi]!, Float64Array.from(at.rel)), n = lod.pos.length / 3, pos = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        const x = lod.pos[v * 3]!, y = lod.pos[v * 3 + 1]!, z = lod.pos[v * 3 + 2]!;
+        for (let k = 0; k < 3; k++) pos[v * 3 + k] = M[k]! * x + M[4 + k]! * y + M[8 + k]! * z + M[12 + k]!;
+      }
+      const boneF = new Float32Array(n * 4), weightF = new Float32Array(n * 4);
+      for (let v = 0; v < n; v++) { boneF[v * 4] = bi; weightF[v * 4] = 1; }
+      verts += n;
+      for (const s of lod.sections) {
+        const idx: number[] = [];
+        for (let k = 0; k < s.tris * 3; k++) { const v = lod.indices[s.first + k]; if (v !== undefined && v < n) idx.push(v); }
+        if (!idx.length) continue;
+        tris += idx.length / 3;
+        const mat = await materialImage3(at.part.pkg, sk.materials[s.mat] ?? 0);
+        if (mat.error) missing.push(`${mat.name}: ${mat.error}`);
+        meshes.push({
+          name: `${at.part.label ?? 'оружие'} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, texture: mat.image?.name ?? mat.name, shader: '', vertexCount: n, pos, nor: computeNormals(pos, idx), uv: lod.uv,
+          bone: boneF, weight: weightF, indices: makeIndices(n, idx), skinned: true, ...(mat.image ? { image: mat.image } : {}),
+          ...(mat.blend === 'BLEND_Masked' ? { alphaTest: true } : mat.blend && mat.blend !== 'BLEND_Opaque' ? { defaultHidden: true } : {}),
+        });
+      }
+    } catch (e) { missing.push(`${at.part.exp.name}: ${(e as Error).message}`); }
   }
   // animations: AnimSets of the open packages matching the skeleton; sequences are decoded on selection
-  const byName = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
   const motions: NodeMotion[] = [];
   for (const set of await animSetsFor(bones.map((b) => b.name))) {
     const nodeOf = set.tracks.map((t) => byName.get(t.toLowerCase()) ?? -1);
@@ -283,8 +339,15 @@ export async function loadSkeletalMesh3(main: VFile): Promise<Model> {
       motions.push(stub);
     }
   }
-  const info = [`Unreal Engine 3 SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver})`, `Вершин ${n}, треугольников ${lod.indices.length / 3}, костей ${bones.length}, секций ${meshes.length}, анимаций ${motions.length}`];
+  const info: string[] = [];
   if (!motions.length) info.push('Анимации — AnimSet из пакетов CH_Anim*.upk: откройте «Папку игры»');
   if (missing.length) info.push(`Материалы без текстуры: ${[...new Set(missing)].slice(0, 6).join('; ')}`);
-  return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: 0, info };
+  return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: 0, info, verts, tris, bones: bones.length };
+}
+
+export async function loadSkeletalMesh3(main: VFile): Promise<Model> {
+  const { pkg, exp } = await exportOf3(main);
+  const m = await buildSkeletal3([{ pkg, exp }]);
+  m.info = [`Unreal Engine 3 SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver})`, `Вершин ${m.verts}, треугольников ${m.tris}, костей ${m.bones}, секций ${m.meshes.length}, анимаций ${m.motions.length}`, ...m.info];
+  return m;
 }

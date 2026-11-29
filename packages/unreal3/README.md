@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Unreal Engine 3: natively, Unreal Tournament 3 packages (version 512; `.upk`, `.u`, LZO/zlib-compressed packages): SkeletalMesh with AnimSet animations, StaticMesh, maps (`.ut3`: level BSP, terrain, StaticMesh actors), Texture2D (including streamed mips from the owning package) and materials. Other UE3 games (Gears of War, Mass Effect, BioShock Infinite…) through ActorX PSK/PSKX/PSA exported by UModel / FModel; PSK parsing comes from [`@gmvjs/unreal2`](../unreal2/README.md).
+Unreal Engine 3: natively, Unreal Tournament 3 packages (version 512; `.upk`, `.u`, LZO/zlib-compressed packages): SkeletalMesh with AnimSet animations, characters assembled from parts (`DefaultCustomChar.ini`) with a weapon in the hand, StaticMesh, maps (`.ut3`: level BSP, terrain, StaticMesh actors), Texture2D (including streamed mips from the owning package) and materials. Other UE3 games (Gears of War, Mass Effect, BioShock Infinite…) through ActorX PSK/PSKX/PSA exported by UModel / FModel; PSK parsing comes from [`@gmvjs/unreal2`](../unreal2/README.md).
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -52,11 +52,13 @@ const session = new ViewerSession(createRegistry([ue3.engine]), ue3.preset.id);
 | `ue3-skeletalmesh` | Unreal Engine 3: SkeletalMesh with AnimSet animations (from a .upk package) | `.ue3skm` | 🟡 beta |
 | `ue3-staticmesh` | Unreal Engine 3: StaticMesh (from a .upk package) | `.ue3sm` | 🟡 beta |
 | `ue3-map` | Unreal Engine 3: map (BSP, terrain with layers, StaticMesh actors) | `.ut3` | 🟡 beta |
+| `ue3-character` | Unreal Tournament 3: character assembled from parts (DefaultCustomChar.ini), weapon in the WeaponPoint socket | `.ue3char` | 🟡 beta |
 | `unreal3-psk` | ActorX PSK/PSKX | `.psk`, `.pskx` + `.psa` animations | 🔌 bridge (via export) |
 
 ## Archives
 
 - `ue3` — Unreal Engine 3 packages (.upk, .u; LZO/zlib-compressed) (`.upk`, `.u`)
+- `ue3-chars` — Unreal Tournament 3 characters (DefaultCustomChar.ini) (`.ini`)
 
 ## Textures
 

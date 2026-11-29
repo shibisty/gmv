@@ -2,6 +2,7 @@
 // inline G8 mip.
 import { describe, expect, it } from 'vitest';
 import { Reader3, UPackage3, objectBody, type Export3 } from '../src/ue3pkg';
+import { parseCustomChar, parseUStruct } from '../src/ue3char';
 import { decodeTexture3 } from '../src/ue3tex';
 
 class W {
@@ -75,5 +76,21 @@ describe('Unreal Engine 3 packages', () => {
     const exp = (outer: number): Export3 => ({ classIndex: -1, superIndex: 0, outer, name: 'StaticMeshComponent0', archetype: 0, flags: 0, flagsHi: 0, size: 0, offset: 0, className: 'StaticMeshComponent' });
     expect(objectBody(new Reader3(body(false), pkg), exp(2)).get('Scale')?.value).toBe(2.5);
     expect(objectBody(new Reader3(body(true), pkg), exp(1)).get('Scale')?.value).toBe(2.5);
+  });
+
+  it('DefaultCustomChar.ini: parts by family and slot, X shoulder pads split into L and R, NONE skipped', () => {
+    expect(parseUStruct('(A="x,y",B=(C=1,D=true),E=Z)')).toEqual({ A: 'x,y', B: { C: '1', D: 'true' }, E: 'Z' });
+    const ini = [
+      '[UTGame.UTCustomChar_Data]',
+      'Parts=(Part=PART_Head,ObjectName="CH_Fam.Mesh.SK_Head02",PartID="B",FamilyID="FAM")',
+      'Parts=(Part=PART_Torso,ObjectName="CH_Fam.Mesh.SK_Torso01",PartID="A",FamilyID="FAM")',
+      'Parts=(Part=PART_ShoPad,ObjectName="CH_Fam.Mesh.SK_XShoPad01",PartID="A",FamilyID="FAM")',
+      'Parts=(Part=PART_Helmet,ObjectName="",PartID="NONE",FamilyID="FAM")',
+      'Characters=(CharName="Bob",Description="<Strings:X.Y>",Faction="Team",CharData=(FamilyID="FAM",HeadID="B",HelmetID="NONE",TorsoID="A",ShoPadID="A",bHasLeftShoPad=false,bHasRightShoPad=true),AIData=(Accuracy=0.5))',
+    ].join('\r\n');
+    const [c] = parseCustomChar(ini);
+    expect(c).toEqual({ name: 'Bob', faction: 'Team', family: 'FAM', parts: [
+      { part: 'Torso', path: 'CH_Fam.Mesh.SK_Torso01' }, { part: 'Head', path: 'CH_Fam.Mesh.SK_Head02' }, { part: 'RShoPad', path: 'CH_Fam.Mesh.SK_RShoPad01' },
+    ] });
   });
 });

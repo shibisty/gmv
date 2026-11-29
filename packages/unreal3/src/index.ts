@@ -17,6 +17,13 @@ export const unreal3Engine: EnginePlugin = defineEngine({
       openFromFolder: (h) => u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300,
       open: async (file) => (await import('./ue3archive')).openUe3Package(file),
     },
+    {
+      // UTGame/Config/DefaultCustomChar.ini: the characters assembled from parts (head, torso, arms…)
+      id: 'ue3-chars', title: 'Персонажи Unreal Tournament 3 (DefaultCustomChar.ini)', engine: 'unreal3', extensions: ['ini'],
+      sniff: (_h, name) => (/(^|[\\/])DefaultCustomChar\.ini$/i.test(name) ? 1 : 0),
+      openFromFolder: (_h, name) => /(^|[\\/])DefaultCustomChar\.ini$/i.test(name),
+      open: async (file) => (await import('./ue3char')).openCharList(file),
+    },
   ],
   codecs: [{ id: 'ue3-texture', extensions: ['ue3tex'], decode: async (buf) => (await import('./ue3archive')).unpackRgba3(buf) }],
   formats: [
@@ -33,12 +40,16 @@ export const unreal3Engine: EnginePlugin = defineEngine({
       sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300 ? 1 : 0),
       load: async (main) => (await import('./ue3map')).loadUe3Map(main),
     },
+    {
+      id: 'ue3-character', title: 'Unreal Tournament 3: персонаж из частей (DefaultCustomChar.ini)', engine: 'unreal3', extensions: ['ue3char'], status: 'beta',
+      load: async (main, ctx) => (await import('./ue3char')).loadCharacter3(main, ctx),
+    },
     pskFormat('unreal3'),
   ],
   games: [
-    { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — персонажи, оружие, статика, карты', engine: 'unreal3', formats: ['ue3-skeletalmesh', 'ue3-staticmesh', 'ue3-map'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
+    { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — персонажи, оружие, статика, карты', engine: 'unreal3', formats: ['ue3-character', 'ue3-skeletalmesh', 'ue3-staticmesh', 'ue3-map'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
       ui: { archives: true, archiveExts: ['upk', 'u'], archiveLabel: 'Открыть пакеты…', zUp: true },
-      hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Персонажи и оружие — SkeletalMesh из Characters/*.upk и Weapons/*.upk с анимациями AnimSet (подбираются по именам костей из всех открытых пакетов: CH_AnimHuman, CH_AnimKrall…). Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком. Карты CookedPC/Maps/*.ut3 — BSP уровня, ландшафт со слоями и все StaticMesh (меши, материалы и текстуры лежат в самой карте). Световые лучи и другие полупрозрачные поверхности по умолчанию скрыты; деревья SpeedTree не показываются.' },
+      hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Готовые персонажи (Персонажи/<фракция>/<имя>) собираются из частей — голова, торс, наплечники, руки, бёдра, ботинки, шлем — по UTGame/Config/DefaultCustomChar.ini (нужна папка игры целиком); в руку можно дать оружие (сокет WeaponPoint). Отдельные части и оружие — SkeletalMesh из Characters/*.upk и Weapons/*.upk с анимациями AnimSet (подбираются по именам костей из всех открытых пакетов: CH_AnimHuman, CH_AnimKrall…). Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком. Карты CookedPC/Maps/*.ut3 — BSP уровня, ландшафт со слоями и все StaticMesh (меши, материалы и текстуры лежат в самой карте). Световые лучи и другие полупрозрачные поверхности по умолчанию скрыты; деревья SpeedTree не показываются.' },
     { id: 'ue3', group: 'Игры', title: 'Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — экспорт PSK/PSA', engine: 'unreal3', formats: ['unreal3-psk'], ui: pskUi, status: 'bridge',
       hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читается Unreal Tournament 3 (отдельный пункт).' },
   ],
