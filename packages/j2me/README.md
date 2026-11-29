@@ -42,7 +42,7 @@ const session = new ViewerSession(createRegistry([j2me.engine]), j2me.preset.id)
 
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,461 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…) and all of them are read in 1,442; the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 436 jars keep models in their own mesh formats or compressed packs, or build them in code (Gameloft Asphalt 3 / K.O. Fighters / Nitro Street Racing, Synergenix, DS Effects…) |
+| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,501 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…, and the meshes of Gameloft's own engine in Asphalt 3 / Nitro Street Racing); the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 396 jars keep models in other own mesh formats or compressed packs, or build them in code (Gameloft K.O. Fighters / Pro Rally Racing, Synergenix, DS Effects…) |
 
 ## Formats
 
@@ -74,6 +74,10 @@ Layout as read by the open micro3d implementation of [J2ME Loader](https://githu
 - **MTRA:** per action and bone — a fixed matrix, identity, or keyframed translation / scale / direction of the Z axis / roll; the action matrix of every frame is baked into node keys (local = bone · action), 15 frames per second.
 - **Textures:** 8-bit BMP, palette index 0 transparent. The game binds textures in code, so they are guessed: a `.bmp` named like the model, otherwise the folder's textures when their number matches, otherwise the largest texture the coordinates fit into (shared atlases).
 - **Fishlabs** (Galaxy on Fire, Motoraver, Robot Alliance, V-Rally 3D, Planet Riders…) store `.mbac` / `.mtra` / `.bmp`, and in their M3G games `.m3g` / `.png` too, with byte i swapped with byte n−1−i for every i < k (k from the file size, as their resource loader does: when k passes the middle, the inner pairs are swapped back); the same swap restores them.
+
+### Gameloft engine (Asphalt 3: Street Rules, Nitro Street Racing)
+
+Read as the game's own loader reads them. Packs `mesh1…meshN`: u16 count, u32 offsets, entries; a mesh: u16 vertices, u8 flags, per vertex x y z (int16 or int8 by flags 1 / 2 / 4; x and z negated) and u v (uint16 or uint8 by flags 8 / 16), strip lengths and indices (uint16 or uint8 by flags 32 / 64) of a TriangleStripArray. An entry counts as a mesh only when it is read to its last byte. Which `.tex` (a Gameloft sprite) goes on which mesh is in the game's code, so the meshes are shown untextured.
 
 ## Catalogue of a dump
 

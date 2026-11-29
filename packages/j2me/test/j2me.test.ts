@@ -227,3 +227,30 @@ describe('Z-up scenes', () => {
     expect(b.max[2]! - b.min[2]!).toBeGreaterThanOrEqual(0);
   });
 });
+
+import { findGlMeshes, readGlMesh, readGlPack } from '../src/gameloft';
+
+describe('Gameloft engine packs (Asphalt 3)', () => {
+  // quad: 4 vertices int8, uv uint8, one strip of 4
+  const mesh = Uint8Array.from([4, 0, 0, /* x y z u v */ 0, 0, 0, 0, 0, 10, 0, 0, 20, 0, 0, 10, 0, 0, 20, 10, 10, 0, 20, 20, /* strips */ 1, 0, 4, /* indices */ 4, 0, 0, 1, 2, 3]);
+  const pack = (...entries: Uint8Array[]) => {
+    const n = entries.length + 1, head = new Uint8Array(2 + 4 * n), dv = new DataView(head.buffer);
+    dv.setUint16(0, n, true);
+    let o = 0;
+    entries.forEach((e, i) => { dv.setUint32(2 + 4 * i, o, true); o += e.length; });
+    dv.setUint32(2 + 4 * entries.length, o, true);
+    const out = new Uint8Array(head.length + o); out.set(head); let p = head.length; for (const e of entries) { out.set(e, p); p += e.length; }
+    return out;
+  };
+  it('reads a pack and its meshes (x and z negated, strips to triangles)', () => {
+    const p = pack(new Uint8Array(0), mesh, Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]));
+    expect(readGlPack(p)!.map((e) => e.size)).toEqual([0, mesh.length, 8]);
+    const found = findGlMeshes(p);
+    expect(found).toHaveLength(1);
+    const m = readGlMesh(p.subarray(found[0]!.offset, found[0]!.offset + found[0]!.size))!;
+    expect(Array.from(m.pos.slice(3, 6)).map((x) => x + 0)).toEqual([-10, 0, 0]);
+    expect(m.indices).toEqual([0, 1, 2, 2, 1, 3]);
+    expect(m.uv[2]).toBeCloseTo(20 / 256);
+    expect(readGlMesh(mesh.subarray(0, mesh.length - 1))).toBeNull();
+  });
+});

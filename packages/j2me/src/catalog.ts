@@ -16,6 +16,8 @@ export interface CatalogEntry {
   /** 'M3G', 'Mascot', 'M3G+Mascot' or '' (also from the APIs when the files are packed away). */
   d3: string;
   m3g: number; mbac: number; mtra: number;
+  /** Gameloft engine meshes (Asphalt 3, Nitro Street Racing). */
+  gl?: number;
   /** Model files that were read without errors (deep mode only). */
   readable?: number;
   scrambled: number;
@@ -38,13 +40,13 @@ export async function catalogJar(bytes: Uint8Array, path: string, deep = false):
     const e: CatalogEntry = {
       ...base, name: g.name, vendor: g.vendor, version: g.version, profile: g.profile, configuration: g.configuration, apis: g.apis,
       d3: [m3gApi && 'M3G', mascotApi && 'Mascot'].filter(Boolean).join('+'),
-      m3g: g.m3g.length, mbac: g.mbac.length, mtra: g.mtra.length, scrambled: g.scrambled, files: arc.entries.length,
+      m3g: g.m3g.length, mbac: g.mbac.length, mtra: g.mtra.length, ...(g.glmesh.length ? { gl: g.glmesh.length } : {}), scrambled: g.scrambled, files: arc.entries.length,
     };
     if (deep) {
       let ok = 0;
       for (const p of g.m3g) { try { const u = await readRef(arc, p); if (u && isM3G(u)) { await readM3G(u); ok++; } } catch { /* unreadable */ } }
       for (const p of g.mbac) { try { const u = await readRef(arc, p); if (u) { readMbac(u); ok++; } } catch { /* unreadable */ } }
-      e.readable = ok;
+      e.readable = ok + g.glmesh.length;
     }
     return e;
   } catch (err) {
@@ -53,7 +55,7 @@ export async function catalogJar(bytes: Uint8Array, path: string, deep = false):
 }
 
 export interface CatalogGame {
-  key: string; name: string; vendor: string; versions: string[]; d3: string; m3g: number; mbac: number; mtra: number; readable?: number;
+  key: string; name: string; vendor: string; versions: string[]; d3: string; m3g: number; mbac: number; mtra: number; gl: number; readable?: number;
   apis: string[]; copies: CatalogEntry[]; unique: number;
 }
 
@@ -71,16 +73,16 @@ export function groupGames(entries: readonly CatalogEntry[]): CatalogGame[] {
   for (const e of entries) {
     const name = cleanName(e.name), key = name ? norm(name) || name : `#${e.sha1}`;
     let g = map.get(key);
-    if (!g) map.set(key, g = { key, name: name || e.path.split('/').pop()!, vendor: e.vendor, versions: [], d3: '', m3g: 0, mbac: 0, mtra: 0, apis: [], copies: [], unique: 0 });
+    if (!g) map.set(key, g = { key, name: name || e.path.split('/').pop()!, vendor: e.vendor, versions: [], d3: '', m3g: 0, mbac: 0, mtra: 0, gl: 0, apis: [], copies: [], unique: 0 });
     g.copies.push(e);
     if (e.version && !g.versions.includes(e.version)) g.versions.push(e.version);
     for (const a of e.apis) if (!g.apis.includes(a)) g.apis.push(a);
     if (e.d3.length > g.d3.length) g.d3 = e.d3;
-    g.m3g = Math.max(g.m3g, e.m3g); g.mbac = Math.max(g.mbac, e.mbac); g.mtra = Math.max(g.mtra, e.mtra);
+    g.m3g = Math.max(g.m3g, e.m3g); g.gl = Math.max(g.gl, e.gl ?? 0); g.mbac = Math.max(g.mbac, e.mbac); g.mtra = Math.max(g.mtra, e.mtra);
     if (e.readable !== undefined) g.readable = Math.max(g.readable ?? 0, e.readable);
   }
   for (const g of map.values()) g.unique = new Set(g.copies.map((c) => c.sha1)).size;
-  return [...map.values()].sort((a, b) => (b.d3 ? 1 : 0) - (a.d3 ? 1 : 0) || (b.m3g + b.mbac) - (a.m3g + a.mbac) || a.name.localeCompare(b.name));
+  return [...map.values()].sort((a, b) => (b.d3 ? 1 : 0) - (a.d3 ? 1 : 0) || (b.m3g + b.mbac + b.gl) - (a.m3g + a.mbac + a.gl) || a.name.localeCompare(b.name));
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -91,7 +93,7 @@ export function catalogHtml(entries: readonly CatalogEntry[], title = 'Java ME g
   const ok = entries.filter((e) => !e.error);
   const d3 = games.filter((g) => g.d3);
   const stat = (k: string) => games.filter((g) => g.d3.includes(k)).length;
-  const files = (g: CatalogGame) => g.m3g || g.mbac ? `${g.m3g ? `m3g ${g.m3g}` : ''}${g.m3g && g.mbac ? ', ' : ''}${g.mbac ? `mbac ${g.mbac}${g.mtra ? ` / mtra ${g.mtra}` : ''}` : ''}${g.readable !== undefined ? ` (ok ${g.readable})` : ''}` : g.d3 ? 'packed' : '';
+  const files = (g: CatalogGame) => g.m3g || g.mbac || g.gl ? `${[g.m3g && `m3g ${g.m3g}`, g.mbac && `mbac ${g.mbac}${g.mtra ? ` / mtra ${g.mtra}` : ''}`, g.gl && `gameloft ${g.gl}`].filter(Boolean).join(', ')}${g.readable !== undefined ? ` (ok ${g.readable})` : ''}` : g.d3 ? 'packed' : '';
   const rows = games.map((g) => `<tr data-3d="${g.d3 ? 1 : 0}"><td>${esc(g.name)}</td><td>${esc(g.vendor)}</td><td>${esc(g.versions.join(', '))}</td><td>${esc(g.d3)}</td><td>${esc(files(g))}</td><td>${esc(g.apis.filter((a) => !/M3G|Mascot/.test(a)).join(', '))}</td><td data-v="${g.copies.length}">${g.copies.length}${g.unique < g.copies.length ? ` (${g.unique} unique)` : ''}</td><td><details><summary>${esc(g.copies[0]!.path.split('/').slice(-1)[0]!)}</summary>${g.copies.map((c) => `<div>${esc(c.path)} · ${(c.size / 1024).toFixed(0)} KB · ${c.sha1.slice(0, 8)}</div>`).join('')}</details></td></tr>`).join('\n');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 body{font:14px system-ui,sans-serif;margin:24px;background:#1e1f22;color:#ddd}h1{font-size:20px}table{border-collapse:collapse;width:100%}

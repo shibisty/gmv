@@ -7,6 +7,7 @@ import type { Archive, DecodedImage, Mesh, Model, NodeMotion, VFile } from '@gmv
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import { skinnedBounds } from '@gmvjs/core/geometry';
 import { findM3G, isM3G, readM3G, T } from './m3g';
+import { findGlMeshes, glMeshModel, readGlMesh } from './gameloft';
 import { m3gModel } from './scene';
 import { findMascot, isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
 
@@ -40,7 +41,9 @@ export const API_MARKS: Array<[string, string]> = [
 
 export interface GameInfo {
   name: string; vendor: string; version: string; profile: string; configuration: string; description: string;
-  icon: string; midlets: string[]; apis: string[]; m3g: string[]; png: string[]; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
+  icon: string; midlets: string[]; apis: string[]; m3g: string[]; png: string[];
+  /** Gameloft engine meshes in packs (Asphalt 3, Nitro Street Racing): `path#offset:size`. */
+  glmesh: string[]; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
   /** Fishlabs-scrambled resources (restored when read). */
   scrambled: number;
   /** M3G and Mascot files found inside containers (referenced as `path#offset:size`). */
@@ -56,7 +59,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   const at = (k: string) => jad?.get(k) ?? mf.get(k) ?? '';
   const midlets = [...new Set([...(jad ?? new Map()).keys(), ...mf.keys()].filter((k) => /^MIDlet-\d+$/.test(k)))].map((k) => (jad?.get(k) ?? mf.get(k) ?? '').split(',')[0]!.trim()).filter(Boolean);
   const icon = (at('MIDlet-Icon') || (jad?.get('MIDlet-1') ?? mf.get('MIDlet-1') ?? '').split(',')[1]?.trim() || '').replace(/^\//, '');
-  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], png: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
+  const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], png: string[] = [], glmesh: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
   let scrambled = 0, embedded = 0;
   for (const e of arc.entries) {
     const p = e.path.toLowerCase(), ext = p.includes('.') ? p.slice(p.lastIndexOf('.') + 1) : '';
@@ -87,8 +90,11 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
       // other engines' files under the .m3g name (In-Fusio, "GNS") still count, to be reported as unreadable
       else if (ext === 'm3g') m3g.push(e.path);
       else if (ext !== 'bmp') {
+        const u = mascotBytes(await arc.read(e)).data;
+        const gl = ext ? [] : findGlMeshes(u);
+        for (const x of gl) glmesh.push(`${e.path}#${x.offset}:${x.size}`);
         // Mascot figures inside the game's own container
-        const f = findMascot(mascotBytes(await arc.read(e)).data);
+        const f = gl.length ? { mbac: [], mtra: [], bmp: [] } : findMascot(u);
         for (const x of f.mbac) mbac.push(`${e.path}#${x.offset}:${x.size}`);
         for (const x of f.mtra) mtra.push(`${e.path}#${x.offset}:${x.size}`);
         for (const x of f.bmp) bmp.push(`${e.path}#${x.offset}:${x.size}`);
@@ -98,7 +104,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   }
   return {
     name: at('MIDlet-Name'), vendor: at('MIDlet-Vendor'), version: at('MIDlet-Version'), description: at('MIDlet-Description'),
-    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, mbac, mtra, bmp, counts, scrambled, embedded,
+    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, glmesh, mbac, mtra, bmp, counts, scrambled, embedded,
   };
 }
 
@@ -216,6 +222,10 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       parts.push({ label: label.replace(/\.mbac$/i, ''), model: mascotModel(fig, { label, textures, actions }) });
     } catch (err) { failed.push(`${path}: ${(err as Error).message}`); }
   }
+  for (const path of g.glmesh.slice(0, Math.max(0, MAX_MODELS - parts.length))) {
+    const u = await readRef(arc, path), m = u ? readGlMesh(u) : null;
+    if (m) parts.push({ label: path.replace(/#(\d+):\d+$/, ' @$1'), model: glMeshModel(m, path) });
+  }
   if (!parts.length) {
     const why = g.mbac.length ? (failed.length ? `модели Mascot Capsule не прочитаны (${failed.slice(0, 2).join('; ')})` : 'модели Mascot Capsule не прочитаны')
       : g.m3g.length ? (failed.length ? `M3G не прочитаны (${failed.slice(0, 2).join('; ')})` : 'в файлах M3G нет геометрии')
@@ -225,10 +235,12 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
     throw new Error(`${info[0]}. ${why}`);
   }
   const model = parts.length === 1 ? parts[0]!.model : gallery(parts);
-  const total = g.m3g.length + g.mbac.length;
-  model.info = [...info, `Моделей: ${parts.length}${g.m3g.length ? ` (M3G ${g.m3g.length}` : ' ('}${g.mbac.length ? `${g.m3g.length ? ', ' : ''}Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}` : ''})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
+  const total = g.m3g.length + g.mbac.length + g.glmesh.length;
+  const kinds = [g.m3g.length && `M3G ${g.m3g.length}`, g.mbac.length && `Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}`, g.glmesh.length && `Gameloft ${g.glmesh.length}`].filter(Boolean).join(', ');
+  model.info = [...info, `Моделей: ${parts.length} (${kinds})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
     ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}`] : []),
     ...(m3gGuessed ? [`Текстуры ${m3gGuessed} моделей M3G игра подставляет кодом (в файлах — заглушки 2×2) — подобраны по именам .png`] : []),
+    ...(g.glmesh.length ? [`Меши движка Gameloft: ${g.glmesh.length} (без текстур — меш с текстурой связывает код игры)`] : []),
     ...(zUp ? [`Моделей M3G, выгруженных с осью Z вверх (повёрнуты): ${zUp}`] : []),
     ...(g.embedded ? [`Из контейнеров игры извлечено моделей: ${g.embedded}`] : []),
     ...(g.scrambled ? [`Переставленные байты (Fishlabs) восстановлены в ${g.scrambled} файлах`] : []),
