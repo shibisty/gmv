@@ -338,6 +338,11 @@ export interface Model {
   flipZ?: boolean;
   defaultZUp?: boolean;
   cameraYaw?: number;
+  /**
+   * 2D content (images, sprites of 2D games) laid out as flat quads on the XY plane: shown face-on without
+   * lighting, without the grid, textures magnified without smoothing (pixels stay sharp).
+   */
+  view2d?: boolean;
   /** Lines for the "Details" panel. */
   info: string[];
   /** Vertex animation: update mesh pos/nor for time t. */

@@ -63,6 +63,8 @@ viewer.start();
 | `mat4` | column-major matrices |
 | `DARK_THEME`, `LIGHT_THEME` | background, grid and skeleton colors |
 
+A model with `view2d` (2D sheets: pictures and sprites as flat quads) is drawn face-on, without lighting and the grid, with textures magnified without smoothing.
+
 ## Dependencies
 
 - `@gmvjs/core` — model types, tangents (`computeTangents`), ray picking (`pickRay`)

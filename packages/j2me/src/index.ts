@@ -50,6 +50,18 @@ export const j2meEngine: EnginePlugin = defineEngine({
       },
     },
     {
+      id: 'j2me-sprite', title: 'Gameloft sprite (ASprite / .bsprite)', engine: 'j2me', extensions: ['bsprite', 'sprite', 'tex'], status: 'beta',
+      // version 0x03DF at the start, or after a u16 length (Asphalt 3 res/*.tex)
+      sniff: (h) => ((h[0] === 0xdf && h[1] === 0x03) || (h[2] === 0xdf && h[3] === 0x03) ? 0.8 : 0),
+      load: async (main) => {
+        const [{ findASprites, spriteItems }, { readASprite }, { sheetModel }] = await Promise.all([import('./twod'), import('./asprite'), import('./sheet')]);
+        const sprites = findASprites(new Uint8Array(await main.arrayBuffer()));
+        const items = sprites.flatMap((b, i) => spriteItems(readASprite(b), sprites.length > 1 ? `${main.name} #${i}` : main.name));
+        if (!items.length) throw new Error(`${main.name}: в спрайте нет кадров с пикселями`);
+        return sheetModel(items, [`Спрайт Gameloft: ${main.name}, анимаций ${items.filter((x) => x.frames.length > 1).length}`]);
+      },
+    },
+    {
       id: 'j2me-game', title: 'Java ME game (.jar / .jad)', engine: 'j2me', extensions: ['jar', 'jad'], status: 'beta',
       sniff: (h) => (h[0] === 0x50 && h[1] === 0x4b ? 1 : /MIDlet-(Name|Jar-URL|1)\s*:/.test(head(h)) ? 1 : 0),
       load: async (main, ctx) => (await import('./jar')).loadJarOrJad(main, ctx),
@@ -57,8 +69,8 @@ export const j2meEngine: EnginePlugin = defineEngine({
   ],
   games: [
     {
-      id: 'j2me', group: 'Игры', title: 'Java ME (J2ME) — мобильные игры: jar / jad, модели M3G и Mascot Capsule', engine: 'j2me', formats: ['j2me-game', 'j2me-m3g', 'j2me-mbac'], status: 'beta',
-      hint: 'Откройте .jar (или .jad рядом с ним): игра определится по атрибутам MIDlet, все модели M3G (JSR-184) из архива встанут в ряд — с текстурами, скелетом и анимациями. Отдельные .m3g и .mbac (Mascot Capsule V3, анимации .mtra, текстура .bmp с тем же именем) тоже открываются. Переставленные байты моделей Fishlabs восстанавливаются.',
+      id: 'j2me', group: 'Игры', title: 'Java ME (J2ME) — мобильные игры: jar / jad, модели M3G и Mascot Capsule, 2D-графика', engine: 'j2me', formats: ['j2me-game', 'j2me-m3g', 'j2me-mbac', 'j2me-sprite'], status: 'beta',
+      hint: 'Откройте .jar (или .jad рядом с ним): игра определится по атрибутам MIDlet, все модели M3G (JSR-184) из архива встанут в ряд — с текстурами, скелетом и анимациями. Отдельные .m3g и .mbac (Mascot Capsule V3, анимации .mtra, текстура .bmp с тем же именем) тоже открываются. Переставленные байты моделей Fishlabs восстанавливаются. У двухмерных игр (и по выбору «Показ: 2D-графика» у трёхмерных) показываются картинки и спрайты Gameloft с анимациями — выбранная анимация играет крупно.',
     } satisfies GamePreset,
   ],
 });

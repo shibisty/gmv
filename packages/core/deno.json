@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/core",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "gmv: the core: plugin API, model types, registry, session, archives, textures",
   "license": "MIT",
   "exports": {

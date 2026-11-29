@@ -13,6 +13,10 @@ export interface ASprite {
   /** Frame modules: module index, offset, flags. */
   fmodules: Array<{ module: number; x: number; y: number; flags: number }>;
   frames: Array<{ first: number; count: number }>;
+  /** Animation frames: frame index, duration in game ticks, offset, flags. */
+  aframes: Array<{ frame: number; time: number; x: number; y: number; flags: number }>;
+  /** Animations: their animation frames. */
+  anims: Array<{ first: number; count: number }>;
   palettes: number[][];
   encoding: number;
 }
@@ -49,8 +53,10 @@ export function readASprite(b: Uint8Array): ASprite {
   const nf = u16(), frames: ASprite['frames'] = [];
   for (let i = 0; i < nf; i++) { const count = u8(); u8(); frames.push({ count, first: u16() }); }
   p += nf * 4;
-  const naf = u16(); p += naf * 5;
-  const nan = u16(); p += nan * 4;
+  const naf = u16(), aframes: ASprite['aframes'] = [];
+  for (let i = 0; i < naf; i++) aframes.push({ frame: u8(), time: u8(), x: s8(), y: s8(), flags: u8() });
+  const nan = u16(), anims: ASprite['anims'] = [];
+  for (let i = 0; i < nan; i++) { const count = u8(); u8(); anims.push({ count, first: u16() }); }
   const palettes: number[][] = [];
   let encoding = 0;
   if (nm && flags & 0x1000000) {
@@ -72,7 +78,7 @@ export function readASprite(b: Uint8Array): ASprite {
     encoding = u16();
     for (const m of modules) { const n = u16(); need(n); m.data = b.subarray(p, p + n); p += n; }
   }
-  return { flags, modules, fmodules, frames, palettes, encoding };
+  return { flags, modules, fmodules, frames, aframes, anims, palettes, encoding };
 }
 
 /** Palette indices of a module's pixels (row by row), or null for an unknown encoding. */
@@ -110,6 +116,11 @@ export function moduleIndices(s: ASprite, mi: number): Uint8Array | null {
 
 /** A frame (by default the first) drawn into an RGBA image; null when the sprite has no pixel data. */
 export function aspriteImage(s: ASprite, frame = 0, palette = 0): DecodedImage | null {
+  return aspriteFrame(s, frame, palette)?.image ?? null;
+}
+
+/** A frame drawn into an RGBA image with its top-left corner in sprite coordinates (y down). */
+export function aspriteFrame(s: ASprite, frame = 0, palette = 0): { image: DecodedImage; x: number; y: number } | null {
   const f = s.frames[frame], pal = s.palettes[palette] ?? s.palettes[0];
   if (!f || !pal || !f.count) return null;
   const parts = s.fmodules.slice(f.first, f.first + f.count).filter((fm) => s.modules[fm.module]);
@@ -130,5 +141,5 @@ export function aspriteImage(s: ASprite, frame = 0, palette = 0): DecodedImage |
       rgba[d] = (c >> 16) & 255; rgba[d + 1] = (c >> 8) & 255; rgba[d + 2] = c & 255; rgba[d + 3] = a;
     }
   }
-  return { width, height, rgba };
+  return { image: { width, height, rgba }, x: x0, y: y0 };
 }

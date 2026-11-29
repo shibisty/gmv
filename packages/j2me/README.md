@@ -93,7 +93,16 @@ Read as the game's own loader reads them. Packs `mesh1…meshN`: u16 count, u32 
 
 ### Gameloft sprites (ASprite)
 
-`readASprite` / `aspriteImage`: modules, frame modules, frames, palettes (8888, 4444, 1555, 565 with magenta transparent), pixel encodings I2 / I4 / I16 / I256 and the run-length I64RLE / I127RLE / I256RLE; a frame is drawn into an RGBA image (flips by the frame-module flags). Used for the Gameloft engine textures; sprites of 2D games are not shown yet.
+`readASprite` / `aspriteImage`: modules, frame modules, frames, palettes (8888, 4444, 1555, 565 with magenta transparent), pixel encodings I2 / I4 / I16 / I256 and the run-length I64RLE / I127RLE / I256RLE; a frame is drawn into an RGBA image (flips by the frame-module flags). Used for the Gameloft engine textures and for the 2D sheet (below).
+
+## 2D graphics
+
+A game without 3D models opens as a **2D sheet**; a 3D game gets the choice *View: 3D models / 2D graphics* (`Model.options`). The sheet (`sheetModel`, `Model.view2d`) lays out flat quads on the XY plane, one pixel = one unit, shown face-on, without lighting and with sharp texels:
+
+- pictures — PNG / GIF / JPEG / BMP files, also without extensions, after the vendors' tweaks (Fishlabs / HeroCraft swaps, a u16 length in front, PNG without its signature), and PNGs packed inside containers (from the signature to `IEND`);
+- Gameloft sprites (ASprite) in files and in packs (u16 / u32 offsets, LZMA): every animation becomes a tile (frames with their offsets and durations, a game tick = 1/15 s), sprites without animations show their frames. Selecting an animation plays it alone, enlarged to the sheet.
+
+A single sprite file (`.bsprite`, Asphalt 3 `res/*.tex`) opens with the `j2me-sprite` format.
 
 ## Catalogue of a dump
 
@@ -114,7 +123,7 @@ npm run j2me-catalog -- <folder> [--out catalog] [--deep] [--seconds N] [--list 
 - Mascot Capsule: textures are guessed (the game binds them in code); figures packed into a game's own container (Gameloft, Digital Chocolate) are not found; sprite / point primitives, lighting flags
 - Morph targets, sprites, cameras and lights of M3G scenes; texture transforms and multi-texturing
 - Z-up detection misses Z-up models with tall side walls (Mini Golf Vegas holes) and turns flat Z-facing backdrops
-- 2D content: sprites and tile maps are developer-specific formats (PNGs open as images)
+- 2D: tile maps and other vendors' sprite formats (their pictures are shown as files; how a game cuts them into frames is in its code)
 
 ## License
 

@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/j2me",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "gmv: Java ME (J2ME) mobile games \u2014 jar/jad identification, M3G (JSR-184) and Mascot Capsule V3 models, skinning, animations and scenes",
   "keywords": [
     "gmv",
@@ -50,7 +50,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.3"
+    "@gmvjs/core": "^0.1.4"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

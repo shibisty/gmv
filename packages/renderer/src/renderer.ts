@@ -69,7 +69,7 @@ uniform int uFx; uniform sampler2D uRefl, uRefr, uDepth; uniform vec2 uScreen, u
 float linDepth(float z){ float n=uNF.x, f=uNF.y; return 2.0*n*f/(f+n-(z*2.0-1.0)*(f-n)); }
 // срез сверху: всё выше uClipY (мировая высота показа) не рисуется — чтобы заглянуть внутрь уровня
 uniform float uClipY;
-uniform sampler2D uTex, uNorm, uSurf; uniform bool uHasTex, uAlphaTest, uFlat, uHasNorm, uHasSurf; uniform vec3 uFlatColor, uBase; uniform float uFlatAlpha;
+uniform sampler2D uTex, uNorm, uSurf; uniform bool uHasTex, uAlphaTest, uFlat, uHasNorm, uHasSurf, uUnlit; uniform vec3 uFlatColor, uBase; uniform float uFlatAlpha;
 // uNormPack: 0 — xyz в RGB, 1 — XY в RG (BC5), 2 — X в альфе, Y в зелёном (DXT5nm); uNormY: +1 OpenGL (Y вверх), -1 Direct3D; uMirror: -1 при отражённой сцене
 uniform int uNormPack, uView; uniform float uNormY, uMirror, uNI;
 vec3 tangentNormal(vec4 t){
@@ -125,6 +125,7 @@ void main(){
   if(uAlphaTest&&c.a<0.5) discard;
   if(uTerr) c.rgb=terrainColor(c.rgb);
   c.rgb*=vS; // запечённый свет по вершинам (без него — 1)
+  if(uUnlit){ o=vec4(c.rgb,1.0); return; } // 2D: цвет как в картинке
   // нормали моделей бывают развёрнуты как угодно (обход граней у игр разный, сцена может быть отражена):
   // освещаем сторону, обращённую к камере
   vec3 V=normalize(-vP), N=normalize(vN);
@@ -303,6 +304,8 @@ export class Renderer {
   private readonly aniso: EXT_texture_filter_anisotropic | null;
   private boneCount = 0;
   private gridN = 0;
+  /** 2D content (Model.view2d): unlit, sharp texels, no grid. */
+  private view2d = false;
   private skelN = 0;
   private flip: Float32Array = FLIPZ;
   private flipOn = true;
@@ -344,7 +347,7 @@ export class Renderer {
     this.qVao = gl.createVertexArray()!;
     const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n);
     this.U = { proj: u(this.p, 'uProj'), mv: u(this.p, 'uMV'), model: u(this.p, 'uModel'), clipY: u(this.p, 'uClipY'), bones: u(this.p, 'uBones'), skinned: u(this.p, 'uSkinned'), tex: u(this.p, 'uTex'),
-      hasTex: u(this.p, 'uHasTex'), alpha: u(this.p, 'uAlphaTest'), flat: u(this.p, 'uFlat'), flatColor: u(this.p, 'uFlatColor'), flatAlpha: u(this.p, 'uFlatAlpha'), lm: u(this.p, 'uLm'), hasLm: u(this.p, 'uHasLm'), lmRgb: u(this.p, 'uLmRgb'), lmK: u(this.p, 'uLmK'), base: u(this.p, 'uBase'),
+      hasTex: u(this.p, 'uHasTex'), alpha: u(this.p, 'uAlphaTest'), unlit: u(this.p, 'uUnlit'), flat: u(this.p, 'uFlat'), flatColor: u(this.p, 'uFlatColor'), flatAlpha: u(this.p, 'uFlatAlpha'), lm: u(this.p, 'uLm'), hasLm: u(this.p, 'uHasLm'), lmRgb: u(this.p, 'uLmRgb'), lmK: u(this.p, 'uLmK'), base: u(this.p, 'uBase'),
       terr: u(this.p, 'uTerr'), tIdx: u(this.p, 'uTIdx'), tLay: u(this.p, 'uTLay'), tNrm: u(this.p, 'uTNrm'), tMid: u(this.p, 'uTMid'), tHasN: u(this.p, 'uTHasN'), tHasM: u(this.p, 'uTHasM'), tMPar: u(this.p, 'uTMPar'), tMMean: u(this.p, 'uTMMean'), tPar: u(this.p, 'uTPar'), tMean: u(this.p, 'uTMean'), tFade: u(this.p, 'uTFade'),
       lmB: u(this.p, 'uLmB'), hasLmB: u(this.p, 'uHasLmB'), clipOn: u(this.p, 'uClipOn'), clipPl: u(this.p, 'uClipPl'),
       fx: u(this.p, 'uFx'), refl: u(this.p, 'uRefl'), refr: u(this.p, 'uRefr'), depth: u(this.p, 'uDepth'), screen: u(this.p, 'uScreen'), nf: u(this.p, 'uNF'), fxScroll: u(this.p, 'uFxScroll'),
@@ -420,6 +423,7 @@ export class Renderer {
   setModel(model: Model): void {
     const gl = this.gl;
     this.clear();
+    this.view2d = !!model.view2d;
     // culling cells: 1/16 of the scene size, at least 8 units; skinned models move their vertices, so no culling
     const B = model.bounds, ext = Math.max(B.max[0]! - B.min[0]!, B.max[1]! - B.min[1]!, B.max[2]! - B.min[2]!);
     const cellSize = Math.max(8, ext / 16), still = !model.skeleton;
@@ -703,7 +707,7 @@ export class Renderer {
     const gl = this.gl, { min, max } = this.rawBounds;
     const lo = this.zUp ? [min[0]!, min[2]!, -max[1]!] : min, hi = this.zUp ? [max[0]!, max[2]!, -min[1]!] : max;
     const half = Math.max(hi[0]! - lo[0]!, hi[2]! - lo[2]!, (hi[1]! - lo[1]!) * 0.6) || 1, g: number[] = [];
-    for (let i = -10; i <= 10; i++) { const v = (i * half) / 10; g.push(-half, lo[1]!, v, half, lo[1]!, v, v, lo[1]!, -half, v, lo[1]!, half); }
+    if (!this.view2d) for (let i = -10; i <= 10; i++) { const v = (i * half) / 10; g.push(-half, lo[1]!, v, half, lo[1]!, v, v, lo[1]!, -half, v, lo[1]!, half); }
     gl.bindVertexArray(this.gridVao.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.gridVao.buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g), gl.STATIC_DRAW);
@@ -718,6 +722,8 @@ export class Renderer {
     camera.yaw = this.yaw0;
     camera.target = [...b.center];
     camera.dist = b.radius * 2.6;
+    // 2D: face-on, the sheet fills the view
+    if (this.view2d) { camera.pitch = 0; camera.dist = b.radius * 2.2; }
   }
 
   setTexture(i: number, img: DecodedImage | null): void {
@@ -752,7 +758,8 @@ export class Renderer {
     else if (img.bitmap) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img.bitmap);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // 2D: pixels stay sharp when magnified
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, this.view2d ? gl.NEAREST : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
@@ -859,6 +866,7 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, sf ? m.surf : null);
       gl.uniform1i(this.U.hasSurf!, sf ? 1 : 0);
       gl.uniform1i(this.U.alpha!, o.alpha || m.data.alphaTest ? 1 : 0);
+      gl.uniform1i(this.U.unlit!, this.view2d ? 1 : 0);
       const lmOn = !!(this.lmTex && m.data.uv2 && o.lightmap !== false);
       gl.uniform1i(this.U.hasLm!, lmOn ? 1 : 0);
       gl.uniform1i(this.U.hasLmB!, lmOn && this.lmBTex && o.bumpLightmap !== false ? 1 : 0);

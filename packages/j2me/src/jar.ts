@@ -12,6 +12,7 @@ import { lzmaDecode } from './lzma';
 import { aspriteImage, readASprite } from './asprite';
 import { classStatics } from './classfile';
 import { read3ds, readMd2 } from './formats';
+import { load2d } from './twod';
 import { m3gModel } from './scene';
 import { findMascot, isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
 
@@ -204,7 +205,13 @@ export function looksZUp(model: Pick<Model, 'bounds' | 'meshes'>): boolean {
 }
 
 /** Load the M3G models of a game archive into one model (gallery), with the game's description in the info. */
-export async function loadGame(arc: Archive, label: string, jad?: Map<string, string>): Promise<Model> {
+/** The "3D models / 2D graphics" choice of a game. */
+function viewOption(value: '3d' | '2d'): NonNullable<Model['options']> {
+  return [{ id: 'view', label: 'Показ', values: [{ id: '3d', label: '3D-модели' }, { id: '2d', label: '2D-графика' }], value }];
+}
+
+/** Load a game: its 3D models (a gallery), or with `view: '2d'` — and when it has none — its pictures and sprites. */
+export async function loadGame(arc: Archive, label: string, jad?: Map<string, string>, view?: string): Promise<Model> {
   const g = await identify(arc, jad);
   const info: string[] = [];
   info.push(`Java ME: ${g.name || label}${g.version ? ` ${g.version}` : ''}${g.vendor ? ` — ${g.vendor}` : ''}`);
@@ -212,6 +219,10 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   info.push(`Платформа: ${[g.profile, g.configuration].filter(Boolean).join(', ') || 'не указана'}${g.apis.length ? `; API: ${g.apis.join(', ')}` : ''}`);
   const top = [...g.counts].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(', ');
   info.push(`Файлов ${arc.entries.length}: ${top}`);
+  if (view === '2d') {
+    const m2 = await load2d(arc, decodeAny, info);
+    if (m2) { m2.options = viewOption('2d'); return m2; }
+  }
   const parts: Array<{ label: string; model: Model }> = [];
   const failed: string[] = [];
   let empty = 0, m3gGuessed = 0, zUp = 0;
@@ -320,6 +331,9 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       : g.apis.includes('Mascot Capsule') ? 'игра использует Mascot Capsule, но файлов MBAC не найдено (они упакованы в собственный архив игры)'
       : g.apis.includes('M3G (JSR-184)') ? 'игра использует M3G, но строит сцену кодом — файлов .m3g нет'
       : '3D-моделей нет — игра двухмерная';
+    // no 3D: the game's pictures and sprites
+    const m2 = await load2d(arc, decodeAny, [...info, `3D: ${why}`]);
+    if (m2) return m2;
     throw new Error(`${info[0]}. ${why}`);
   }
   const model = parts.length === 1 ? parts[0]!.model : gallery(parts);
@@ -335,6 +349,7 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
     ...(g.scrambled ? [`Переставленные байты (Fishlabs) восстановлены в ${g.scrambled} файлах`] : []),
     ...(failed.length ? [`Не прочитаны: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}`] : []),
     ...(parts.length === 1 ? parts[0]!.model.info : [])];
+  model.options = viewOption('3d');
   return model;
 }
 
@@ -383,6 +398,9 @@ const joined = new WeakMap<Archive, Map<string, Uint8Array>>();
 
 /** LZMA-unpacked files of an archive (read once). */
 const unpacked = new WeakMap<Archive, Map<string, Uint8Array>>();
+
+/** A picture (PNG, GIF, JPEG, BMP) decoded by the browser; null elsewhere or when unreadable. */
+const decodeAny = (u: Uint8Array) => decodePng(u);
 
 /** PNG decoded in the browser (createImageBitmap); null elsewhere or when unreadable. */
 async function decodePng(u8: Uint8Array): Promise<DecodedImage | null> {
@@ -451,7 +469,7 @@ export async function loadJarOrJad(main: VFile, ctx: LoadContext): Promise<Model
   const blob = new Blob([jarBytes]) as Blob & { name: string };
   Object.defineProperty(blob, 'name', { value: jarName });
   const arc = await openZip(blob as never);
-  return loadGame(arc, jarName.replace(/\.jar$/i, ''), jad);
+  return loadGame(arc, jarName.replace(/\.jar$/i, ''), jad, ctx.options?.view);
 }
 
 const fileOf = (ref: string) => ref.replace(/#\d+:\d+$/, '');

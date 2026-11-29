@@ -374,3 +374,53 @@ describe('other vendors', () => {
     expect(Array.from(m.pos.slice(3, 6)).map((x) => x + 0)).toEqual([0, 0, -4]);
   });
 });
+
+import { sheetModel } from '../src/sheet';
+import { findPngs, pictureBytes, spriteItems } from '../src/twod';
+
+describe('2D sheet', () => {
+  const img = (w: number, h: number) => ({ width: w, height: h, rgba: new Uint8Array(w * h * 4).fill(255) });
+  it('lays images out as quads (1 px = 1 unit, Y up) and plays an animation alone, enlarged', () => {
+    const m = sheetModel([
+      { label: 'still', frames: [{ image: img(10, 20), x: 0, y: 0, time: 1 }] },
+      { label: 'run', motion: 'run', frames: [{ image: img(4, 4), x: 0, y: 0, time: 0.5 }, { image: img(4, 4), x: 2, y: 0, time: 0.5 }] },
+    ]);
+    expect(m.view2d).toBe(true);
+    expect(m.meshes).toHaveLength(3);
+    expect(m.motions.map((x) => x.name)).toEqual(['run']);
+    const still = m.meshes[0]!;
+    expect(Array.from(still.pos.slice(0, 6))).toEqual([0, -0, 0, 10, -0, 0]);
+    expect(still.pos[7]).toBe(-20);
+    // second frame hidden at rest
+    const f2 = m.meshes[2]!;
+    expect(f2.pos[0]).toBe(f2.pos[3]);
+    m.animate!(m.motions[0]!, 0.7, true);
+    expect(still.pos[0]).toBe(still.pos[3]); // others hidden
+    expect(f2.pos[3]! - f2.pos[0]!).toBeGreaterThan(4); // enlarged
+    m.animate!(null, 0, true);
+    expect(still.pos[3]).toBe(10);
+  });
+
+  it('turns sprites into items and finds pictures', () => {
+    const items = spriteItems(readASprite(makeASprite()), 's');
+    expect(items).toHaveLength(1);
+    expect(items[0]!.frames[0]!.image.width).toBe(2);
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 1, 2, 3, 4]);
+    expect(findPngs(Uint8Array.from([7, 7, ...png, 9]))).toEqual([{ offset: 2, size: 20 }]);
+    // Qplaze: PNG without its signature
+    expect(pictureBytes(Uint8Array.from([0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...new Array(17).fill(0)]))!.subarray(0, 8)).toEqual(png.subarray(0, 8));
+  });
+});
+
+import { moduleSheet, pieces } from '../src/twod';
+
+describe('2D pieces', () => {
+  it('splits packs into entries and draws tile sets of modules', () => {
+    const sp = makeASprite();
+    const pack = new Uint8Array(2 + 8 + sp.length); const dv = new DataView(pack.buffer);
+    dv.setUint16(0, 2, true); dv.setUint32(2, 0, true); dv.setUint32(6, sp.length, true); pack.set(sp, 10);
+    expect(pieces(pack).map((x) => x.length)).toEqual([sp.length]);
+    const tiles = moduleSheet(readASprite(sp))!;
+    expect([tiles.width, tiles.height]).toEqual([3, 2]);
+  });
+});

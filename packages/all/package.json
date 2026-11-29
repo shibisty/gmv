@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/all",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "gmv: every engine and a build for <script>",
   "keywords": [
     "gmv",
@@ -45,7 +45,7 @@
     "@gmvjs/4a": "^0.1.2",
     "@gmvjs/assimp": "^0.1.2",
     "@gmvjs/atmosfear": "^0.1.2",
-    "@gmvjs/core": "^0.1.2",
+    "@gmvjs/core": "^0.1.4",
     "@gmvjs/creation1": "^0.1.2",
     "@gmvjs/cryengine1": "^0.1.2",
     "@gmvjs/cryengine3": "^0.1.2",
@@ -65,7 +65,7 @@
     "@gmvjs/rage": "^0.1.2",
     "@gmvjs/real-virtuality3": "^0.1.2",
     "@gmvjs/real-virtuality4": "^0.1.2",
-    "@gmvjs/renderer": "^0.1.2",
+    "@gmvjs/renderer": "^0.1.3",
     "@gmvjs/renderware-v3": "^0.1.2",
     "@gmvjs/source1": "^0.1.2",
     "@gmvjs/source2": "^0.1.2",
@@ -78,7 +78,7 @@
     "@gmvjs/unreal5": "^0.1.2",
     "@gmvjs/vostok": "^0.1.2",
     "@gmvjs/xray-v1": "^0.1.2",
-    "@gmvjs/j2me": "^0.1.0"
+    "@gmvjs/j2me": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"
