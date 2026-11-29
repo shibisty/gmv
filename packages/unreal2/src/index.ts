@@ -34,7 +34,7 @@ export const unreal2Engine: EnginePlugin = defineEngine({
   archives: [
     {
       id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u'],
-      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
+      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) <= 200) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the header and tables are read, objects on selection
       openFromFolder: (_h, name) => /\.(usx|utx|ukx|u)$/i.test(name),
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),

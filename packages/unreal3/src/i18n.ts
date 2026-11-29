@@ -2,11 +2,16 @@
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {
-  "title": "Unreal Engine 3, via PSK export",
+  "title": "Unreal Engine 3",
   "presets": {
+    "ut3": {
+      "title": "Unreal Tournament 3 — static meshes and textures",
+      "hint": "Open “Game folder” (the Unreal Tournament 3 folder or UTGame/CookedPC): .upk packages are attached automatically, LZO-compressed ones too. Static meshes are StaticMesh objects from Environments/*.upk and other packages with materials and textures (MaterialInstanceConstant → diffuse texture). Large character mips are in the main package (CH_…_Male.upk) while _SF packages hold only small ones: open the whole folder.",
+      "archiveLabel": "Open packages…"
+    },
     "ue3": {
       "title": "Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — PSK/PSA export",
-      "hint": "Export the model with UModel (UEViewer) to PSK/PSKX (+ PSA for animations, textures as TGA/PNG) and open the export folder with \"Game folder\". Native .upk/.u are not read yet."
+      "hint": "Export the model with UModel (UEViewer) to PSK/PSKX (+ PSA for animations, textures as TGA/PNG) and open the export folder with \"Game folder\". Unreal Tournament 3 is read natively (a separate entry)."
     }
   }
 };

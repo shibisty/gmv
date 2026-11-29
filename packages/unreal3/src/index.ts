@@ -1,15 +1,36 @@
-// Unreal Engine 3: a bridge only for now; models and animations exported to ActorX PSK/PSKX/PSA. PSK parsing comes from @gmvjs/unreal2.
+// Unreal Engine 3: natively Unreal Tournament 3 packages (version 512: textures, StaticMesh; LZO-compressed packages);
+// other UE3 games through ActorX PSK/PSKX/PSA export (PSK parsing comes from @gmvjs/unreal2).
+import { u32le } from '@gmvjs/core/binary';
 import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { pskFormat, pskUi } from '@gmvjs/unreal2';
 import { EN } from './i18n';
 
 export const unreal3Engine: EnginePlugin = defineEngine({
   id: 'unreal3',
-  title: 'Unreal Engine 3, через экспорт PSK',
+  title: 'Unreal Engine 3',
   i18n: { en: EN },
-  formats: [pskFormat('unreal3')],
+  archives: [
+    {
+      id: 'ue3', title: 'Пакеты Unreal Engine 3 (.upk, .u; сжатые LZO/zlib)', engine: 'unreal3', extensions: ['upk', 'u'],
+      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300 ? 1 : 0),
+      // in the "Game folder" packages open by themselves: only the summary and tables are read, objects on selection
+      openFromFolder: (h) => u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300,
+      open: async (file) => (await import('./ue3archive')).openUe3Package(file),
+    },
+  ],
+  codecs: [{ id: 'ue3-texture', extensions: ['ue3tex'], decode: async (buf) => (await import('./ue3archive')).unpackRgba3(buf) }],
+  formats: [
+    {
+      id: 'ue3-staticmesh', title: 'Unreal Engine 3: StaticMesh (из пакета .upk)', engine: 'unreal3', extensions: ['ue3sm'], status: 'beta',
+      load: async (main) => (await import('./ue3mesh')).loadStaticMesh3(main),
+    },
+    pskFormat('unreal3'),
+  ],
   games: [
+    { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — статика и текстуры', engine: 'unreal3', formats: ['ue3-staticmesh'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
+      ui: { archives: true, archiveExts: ['upk', 'u'], archiveLabel: 'Открыть пакеты…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком.' },
     { id: 'ue3', group: 'Игры', title: 'Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — экспорт PSK/PSA', engine: 'unreal3', formats: ['unreal3-psk'], ui: pskUi, status: 'bridge',
-      hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативные .upk/.u пока не читаются.' },
+      hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читается Unreal Tournament 3 (отдельный пункт).' },
   ],
 });

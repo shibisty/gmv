@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/unreal3",
   "version": "0.1.2",
-  "description": "gmv: Unreal Engine 3, via PSK export",
+  "description": "gmv: Unreal Engine 3 — Unreal Tournament 3 natively, other games via PSK export",
   "keywords": [
     "gmv",
     "unreal-engine-3",
@@ -32,6 +32,11 @@
       "gmv-source": "./src/games/ue3.ts",
       "types": "./dist/games/ue3.d.ts",
       "import": "./dist/games/ue3.js"
+    },
+    "./ut3": {
+      "gmv-source": "./src/games/ut3.ts",
+      "types": "./dist/games/ut3.d.ts",
+      "import": "./dist/games/ut3.js"
     }
   },
   "main": "./dist/index.js",
@@ -46,7 +51,8 @@
   },
   "dependencies": {
     "@gmvjs/core": "^0.1.2",
-    "@gmvjs/unreal2": "^0.1.2"
+    "@gmvjs/unreal2": "^0.1.2",
+    "@gmvjs/codecs": "^0.1.2"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"
