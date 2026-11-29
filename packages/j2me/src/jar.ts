@@ -6,9 +6,9 @@ import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, DecodedImage, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import { skinnedBounds } from '@gmvjs/core/geometry';
-import { isM3G, readM3G, T } from './m3g';
+import { findM3G, isM3G, readM3G, T } from './m3g';
 import { m3gModel } from './scene';
-import { isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
+import { findMascot, isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
 
 /** MANIFEST.MF / .jad: "Key: value" lines, continuation lines start with a space. */
 export function parseManifest(text: string): Map<string, string> {
@@ -43,6 +43,8 @@ export interface GameInfo {
   icon: string; midlets: string[]; apis: string[]; m3g: string[]; png: string[]; mbac: string[]; mtra: string[]; bmp: string[]; counts: Map<string, number>;
   /** Fishlabs-scrambled resources (restored when read). */
   scrambled: number;
+  /** M3G and Mascot files found inside containers (referenced as `path#offset:size`). */
+  embedded: number;
 }
 
 const latin = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]!); return s; };
@@ -55,7 +57,7 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
   const midlets = [...new Set([...(jad ?? new Map()).keys(), ...mf.keys()].filter((k) => /^MIDlet-\d+$/.test(k)))].map((k) => (jad?.get(k) ?? mf.get(k) ?? '').split(',')[0]!.trim()).filter(Boolean);
   const icon = (at('MIDlet-Icon') || (jad?.get('MIDlet-1') ?? mf.get('MIDlet-1') ?? '').split(',')[1]?.trim() || '').replace(/^\//, '');
   const apis = new Set<string>(), counts = new Map<string, number>(), m3g: string[] = [], png: string[] = [], mbac: string[] = [], mtra: string[] = [], bmp: string[] = [];
-  let scrambled = 0;
+  let scrambled = 0, embedded = 0;
   for (const e of arc.entries) {
     const p = e.path.toLowerCase(), ext = p.includes('.') ? p.slice(p.lastIndexOf('.') + 1) : '';
     counts.set(ext || '—', (counts.get(ext || '—') ?? 0) + 1);
@@ -71,29 +73,54 @@ export async function identify(arc: Archive, jad?: Map<string, string>): Promise
         const m = mascotBytes(await arc.read(e));
         if (m.scrambled) { scrambled++; h = m.data.subarray(0, 32); }
       }
-      if (isM3G(h)) m3g.push(e.path);
+      let found: ReturnType<typeof findM3G> = [];
+      if (isM3G(h) && ext === 'm3g') m3g.push(e.path);
+      else if (ext !== 'm3g' && !isMbac(h) && !isMtra(h) && (found = findM3G(mascotBytes(await arc.read(e)).data)).length) {
+        // M3G inside a container (Gameloft: res/N, *.bar, objectMeshes…): one reference per embedded file
+        if (found.length === 1 && found[0]!.offset === 0 && found[0]!.size === e.size) m3g.push(e.path);
+        else for (const f of found) m3g.push(`${e.path}#${f.offset}:${f.size}`);
+        if (!isM3G(h)) embedded += found.length;
+      } else if (isM3G(h)) m3g.push(e.path);
       else if (isMbac(h)) mbac.push(e.path);
       else if (isMtra(h)) mtra.push(e.path);
       else if (h[0] === 0x42 && h[1] === 0x4d && h[28] === 8) bmp.push(e.path);
       // other engines' files under the .m3g name (In-Fusio, "GNS") still count, to be reported as unreadable
       else if (ext === 'm3g') m3g.push(e.path);
+      else if (ext !== 'bmp') {
+        // Mascot figures inside the game's own container
+        const f = findMascot(mascotBytes(await arc.read(e)).data);
+        for (const x of f.mbac) mbac.push(`${e.path}#${x.offset}:${x.size}`);
+        for (const x of f.mtra) mtra.push(`${e.path}#${x.offset}:${x.size}`);
+        for (const x of f.bmp) bmp.push(`${e.path}#${x.offset}:${x.size}`);
+        embedded += f.mbac.length;
+      }
     }
   }
   return {
     name: at('MIDlet-Name'), vendor: at('MIDlet-Vendor'), version: at('MIDlet-Version'), description: at('MIDlet-Description'),
-    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, mbac, mtra, bmp, counts, scrambled,
+    profile: at('MicroEdition-Profile'), configuration: at('MicroEdition-Configuration'), icon, midlets, apis: [...apis], m3g, png, mbac, mtra, bmp, counts, scrambled, embedded,
   };
 }
 
-/** Several models side by side along X (each keeps its skeleton and animations; node indices are shifted). */
+/**
+ * Several models side by side (each keeps its skeleton and animations; node indices are shifted): one row along X,
+ * or rows of about √n models stacked along Z when there are many.
+ */
 export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.15): Model {
   const nodes: SkeletonNode[] = [], meshes: Mesh[] = [], motions: NodeMotion[] = [];
-  let x = 0;
   const sizes = models.map(({ model }) => { const b = model.bounds; return [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!]; });
   const unit = Math.max(1e-6, ...sizes.map((s) => Math.max(...s))) * gap;
+  const perRow = models.length > 12 ? Math.ceil(Math.sqrt(models.length)) : models.length;
+  const place: Array<[number, number]> = [];
+  let x = 0, z = 0, depth = 0;
+  for (const [mi, s] of sizes.entries()) {
+    if (mi && mi % perRow === 0) { z += depth + unit; x = 0; depth = 0; }
+    place.push([x, z + s[2]! / 2]);
+    x += s[0]! + unit; depth = Math.max(depth, s[2]!);
+  }
   for (const [mi, { label, model }] of models.entries()) {
-    const b = model.bounds, base = nodes.length;
-    const root: SkeletonNode = { name: label, parent: -1, local: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x - b.min[0]!, 0, -(b.min[2]! + b.max[2]!) / 2, 1], offset: null, helper: true };
+    const b = model.bounds, base = nodes.length, [px, pz] = place[mi]!;
+    const root: SkeletonNode = { name: label, parent: -1, local: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, px - b.min[0]!, 0, pz - (b.min[2]! + b.max[2]!) / 2, 1], offset: null, helper: true };
     nodes.push(root);
     const sk = model.skeleton as NodeSkeleton | null;
     const src = sk?.nodes ?? [];
@@ -108,7 +135,6 @@ export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.
       const chan = new Map([...mo.chan].map(([k, v]) => [k + base + 1, v] as const));
       motions.push({ ...mo, name: models.length > 1 ? `${label} · ${mo.name}` : mo.name, chan });
     }
-    x += sizes[mi]![0]! + unit;
   }
   const skeleton = new NodeSkeleton(nodes);
   const vis = meshes.filter((m) => !m.defaultHidden);
@@ -131,15 +157,16 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   let empty = 0, m3gGuessed = 0;
   const pngCache = new Map<string, DecodedImage | null>();
   for (const path of g.m3g.slice(0, MAX_MODELS)) {
-    const e = arc.lookup(path);
-    if (!e) continue;
     try {
-      const f = await readM3G(mascotBytes(await arc.read(e)).data);
+      const u = await readRef(arc, path);
+      if (!u) continue;
+      const f = await readM3G(u);
       const ext = await externalImages(f.objects, (uri) => { const x = arc.lookup(uri.replace(/^\//, '').toLowerCase()); return x ? arc.read(x).then((u) => mascotBytes(u).data) : Promise.resolve(null); });
       const placeholder = f.objects.some((o) => o?.type === T.Image2D && (o as { width: number }).width * (o as { height: number }).height <= 16);
-      const fallback = placeholder ? await guessAtlas(arc, path, g.png, pngCache) : null;
+      const fallback = placeholder ? await guessAtlas(arc, path.replace(/#.*$/, ''), g.png, pngCache) : null;
       if (fallback) m3gGuessed++;
-      parts.push({ label: path.replace(/\.m3g$/i, ''), model: m3gModel(f, { label: path, external: ext, fallback }) });
+      const label = path.replace(/#(\d+):\d+$/, ' @$1');
+      parts.push({ label: label.replace(/\.m3g$/i, ''), model: m3gModel(f, { label, external: ext, fallback }) });
     } catch (err) {
       // cameras, lights and texture-only files have nothing to draw
       if (/нет мешей/.test((err as Error).message)) empty++; else failed.push(`${path}: ${(err as Error).message}`);
@@ -147,15 +174,18 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   }
   let mascotNoTex = 0;
   for (const path of g.mbac.slice(0, Math.max(0, MAX_MODELS - parts.length))) {
-    const e = arc.lookup(path);
-    if (!e) continue;
     try {
-      const fig = readMbac(mascotBytes(await arc.read(e)).data);
+      const u = await readRef(arc, path);
+      if (!u) continue;
+      const fig = readMbac(u);
       const textures = await guessTextures(arc, path, g.bmp, fig.numTextures, uvExtent(fig));
       if (!textures.some(Boolean) && fig.polys.some((p) => p.tex >= 0)) mascotNoTex++;
       const actions: Array<{ name: string; actions: ReturnType<typeof readMtra> }> = [];
-      for (const t of sameStem(path, g.mtra)) { const te = arc.lookup(t); if (te) try { actions.push({ name: base(t), actions: readMtra(mascotBytes(await arc.read(te)).data) }); } catch { /* skip */ } }
-      parts.push({ label: path.replace(/\.mbac$/i, ''), model: mascotModel(fig, { label: path, textures, actions }) });
+      // in a container, actions only when it holds one figure (otherwise which table drives which figure is in code)
+      const own = fileOf(path) === path || g.mbac.filter((p) => fileOf(p) === fileOf(path)).length === 1;
+      if (own) for (const t of sameStem(path, g.mtra)) { try { const tu = await readRef(arc, t); if (tu) actions.push({ name: base(t), actions: readMtra(tu) }); } catch { /* skip */ } }
+      const label = path.replace(/#(\d+):\d+$/, ' @$1');
+      parts.push({ label: label.replace(/\.mbac$/i, ''), model: mascotModel(fig, { label, textures, actions }) });
     } catch (err) { failed.push(`${path}: ${(err as Error).message}`); }
   }
   if (!parts.length) {
@@ -171,10 +201,20 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   model.info = [...info, `Моделей: ${parts.length}${g.m3g.length ? ` (M3G ${g.m3g.length}` : ' ('}${g.mbac.length ? `${g.m3g.length ? ', ' : ''}Mascot ${g.mbac.length}, анимаций MTRA ${g.mtra.length}` : ''})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
     ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}`] : []),
     ...(m3gGuessed ? [`Текстуры ${m3gGuessed} моделей M3G игра подставляет кодом (в файлах — заглушки 2×2) — подобраны по именам .png`] : []),
+    ...(g.embedded ? [`Из контейнеров игры извлечено моделей: ${g.embedded}`] : []),
     ...(g.scrambled ? [`Переставленные байты (Fishlabs) восстановлены в ${g.scrambled} файлах`] : []),
     ...(failed.length ? [`Не прочитаны: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}`] : []),
     ...(parts.length === 1 ? parts[0]!.model.info : [])];
   return model;
+}
+
+/** Bytes of a model reference: an archive path, or `path#offset:size` for a file inside a container. */
+export async function readRef(arc: Archive, ref: string): Promise<Uint8Array | null> {
+  const m = /^(.*)#(\d+):(\d+)$/.exec(ref);
+  const e = arc.lookup(m ? m[1]! : ref);
+  if (!e) return null;
+  const u = mascotBytes(await arc.read(e)).data;
+  return m ? u.subarray(+m[2]!, +m[2]! + +m[3]!) : u;
 }
 
 /** PNG decoded in the browser (createImageBitmap); null elsewhere or when unreadable. */
@@ -247,10 +287,13 @@ export async function loadJarOrJad(main: VFile, ctx: LoadContext): Promise<Model
   return loadGame(arc, jarName.replace(/\.jar$/i, ''), jad);
 }
 
-const base = (p: string) => p.split('/').pop()!.replace(/\.[^.]*$/, '').toLowerCase();
+const fileOf = (ref: string) => ref.replace(/#\d+:\d+$/, '');
+const base = (p: string) => fileOf(p).split('/').pop()!.replace(/\.[^.]*$/, '').toLowerCase();
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '');
 /** Files whose name starts with the model's stem (car.mbac → car.mtra, car_anim.mtra). */
 function sameStem(model: string, list: string[]): string[] {
+  // inside a container: the files of the same container
+  if (fileOf(model) !== model) return list.filter((p) => fileOf(p) === fileOf(model));
   const b = base(model);
   return list.filter((p) => { const x = base(p); return x === b || (b.length >= 3 && x.startsWith(b)) || (x.length >= 3 && b.startsWith(x)); });
 }
@@ -260,7 +303,7 @@ function sameStem(model: string, list: string[]): string[] {
  * otherwise, in the model's folder, as many textures as the figure has when the count matches, otherwise the only one.
  */
 async function guessTextures(arc: Archive, model: string, bmps: string[], count: number, uv: [number, number]): Promise<Array<{ name: string; image: DecodedImage } | null>> {
-  const read = async (p: string) => { const e = arc.lookup(p); if (!e) return null; try { return readMascotBmp(mascotBytes(await arc.read(e)).data); } catch { return null; } };
+  const read = async (p: string) => { try { const u = await readRef(arc, p); return u ? readMascotBmp(u) : null; } catch { return null; } };
   let picked = sameStem(model, bmps).sort();
   if (!picked.length) {
     const here = bmps.filter((p) => dirOf(p) === dirOf(model)).sort();

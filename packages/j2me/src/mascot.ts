@@ -272,6 +272,37 @@ export function actionMatrix(b: BoneAction, frame: number): number[] {
 }
 
 /** 8-bit BMP (core or v3 header, uncompressed): palette index 0 is transparent, as micro3d does. */
+export interface Embedded { offset: number; size: number }
+
+/**
+ * Mascot figures, action tables and 8-bit BMPs packed into a game's own container (Namco, EA, Ubisoft, Hands-On,
+ * Digital Chocolate…): candidates by magic, kept when they parse. An MBAC / MTRA runs to the next candidate.
+ */
+export function findMascot(u8: Uint8Array): { mbac: Embedded[]; mtra: Embedded[]; bmp: Embedded[] } {
+  const marks: Array<{ offset: number; kind: 'mbac' | 'mtra' }> = [];
+  for (let i = u8.indexOf(0x4d); i >= 0 && i + 4 <= u8.length; i = u8.indexOf(0x4d, i + 1))
+    if (u8[i + 3] === 0 && u8[i + 2]! >= 2 && u8[i + 2]! <= 5 && (u8[i + 1] === 0x42 || u8[i + 1] === 0x54)) marks.push({ offset: i, kind: u8[i + 1] === 0x42 ? 'mbac' : 'mtra' });
+  const bmp: Embedded[] = [];
+  for (let i = u8.indexOf(0x42); i >= 0 && i + 54 <= u8.length; i = u8.indexOf(0x42, i + 1)) {
+    if (u8[i + 1] !== 0x4d || u8[i + 14] !== 40 || u8[i + 28] !== 8 || u8[i + 30] !== 0) continue;
+    const dv = new DataView(u8.buffer, u8.byteOffset + i, 54);
+    const w = dv.getInt32(18, true), h = Math.abs(dv.getInt32(22, true)), raster = dv.getUint32(10, true);
+    const size = raster + ((w + 3) & ~3) * h;
+    if (w <= 0 || w > 1024 || h <= 0 || h > 1024 || raster < 54 || i + size > u8.length) continue;
+    bmp.push({ offset: i, size });
+    i += size - 1;
+  }
+  const mbac: Embedded[] = [], mtra: Embedded[] = [];
+  for (const [k, m] of marks.entries()) {
+    const end = marks[k + 1]?.offset ?? u8.length, part = u8.subarray(m.offset, end);
+    try {
+      if (m.kind === 'mbac') { const f = readMbac(part); if (f.polys.length && f.vertices.length) mbac.push({ offset: m.offset, size: part.length }); }
+      else { const a = readMtra(part); if (a.length) mtra.push({ offset: m.offset, size: part.length }); }
+    } catch { /* not a figure */ }
+  }
+  return { mbac, mtra, bmp };
+}
+
 export function readMascotBmp(u8: Uint8Array): { width: number; height: number; rgba: Uint8Array } {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (u8[0] !== 0x42 || u8[1] !== 0x4d) throw new Error('Не BMP');

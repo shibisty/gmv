@@ -59,5 +59,8 @@ export function makeM3G(opts: { compress?: boolean } = {}): Uint8Array {
   objs.push(obj(22, (b) => { node(b, 14, null); b.u32(1).u32(13).u32(0).u32(0); }));
   const all = new Bin();
   for (const o of objs) all.bytes(o);
-  return new Bin().bytes(Uint8Array.from(ID)).bytes(section(head, false)).bytes(section(all.toU8(), !!opts.compress)).toU8();
+  const out = new Bin().bytes(Uint8Array.from(ID)).bytes(section(head, false)).bytes(section(all.toU8(), !!opts.compress)).toU8();
+  // header TotalFileSize (the checksum of the header section is not checked by the reader)
+  new DataView(out.buffer, out.byteOffset).setUint32(29, out.length, true);
+  return out;
 }

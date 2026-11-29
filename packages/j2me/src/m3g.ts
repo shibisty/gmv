@@ -6,6 +6,22 @@ import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 export const M3G_ID = [0xab, 0x4a, 0x53, 0x52, 0x31, 0x38, 0x34, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 export const isM3G = (h: Uint8Array) => h.length >= 12 && M3G_ID.every((b, i) => h[i] === b);
 
+/**
+ * M3G files embedded in a container (Gameloft packs, resource bundles): every «JSR184» identifier whose header
+ * object gives the total file size (the header section is uncompressed by the specification).
+ */
+export function findM3G(u8: Uint8Array): Array<{ offset: number; size: number }> {
+  const out: Array<{ offset: number; size: number }> = [];
+  for (let i = u8.indexOf(0xab); i >= 0 && i + 33 <= u8.length; i = u8.indexOf(0xab, i + 1)) {
+    if (!M3G_ID.every((b, k) => u8[i + k] === b) || u8[i + 12] !== 0 || u8[i + 21] !== T.Header) continue;
+    const size = u8[i + 29]! | (u8[i + 30]! << 8) | (u8[i + 31]! << 16) | (u8[i + 32]! << 24);
+    if (size < 33 || i + size > u8.length) continue;
+    out.push({ offset: i, size });
+    i += size - 1;
+  }
+  return out;
+}
+
 export const T = {
   Header: 0, AnimationController: 1, AnimationTrack: 2, Appearance: 3, Background: 4, Camera: 5, CompositingMode: 6, Fog: 7,
   PolygonMode: 8, Group: 9, Image2D: 10, TriangleStripArray: 11, Light: 12, Material: 13, Mesh: 14, MorphingMesh: 15,

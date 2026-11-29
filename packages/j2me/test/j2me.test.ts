@@ -166,3 +166,39 @@ describe('atlas guess for placeholder M3G images', () => {
     expect(pickAtlas('a/x.m3g', ['b/y.png'], size)).toBeNull();
   });
 });
+
+import { findM3G } from '../src/m3g';
+import { findMascot } from '../src/mascot';
+import { loadGame, readRef } from '../src/jar';
+import { openZip } from '@gmvjs/core/archives/zip';
+
+describe('models inside game containers', () => {
+  const cat = (...parts: Uint8Array[]) => { const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+  it('finds M3G files by the header file size', () => {
+    const m = makeM3G();
+    const pack = cat(new Uint8Array([1, 2, 3, 4]), m, new Uint8Array(7), m);
+    expect(findM3G(pack)).toEqual([{ offset: 4, size: m.length }, { offset: 4 + m.length + 7, size: m.length }]);
+  });
+
+  it('finds Mascot figures, action tables and 8-bit BMPs that parse', () => {
+    const a = makeMbac(), t = makeMtra(), b = makeBmp8();
+    const pack = cat(new Uint8Array([0x4d, 0x42, 3, 0, 9, 9]), a, b, t);
+    const f = findMascot(pack);
+    expect(f.mbac).toEqual([{ offset: 6, size: a.length + b.length }]);
+    expect(f.bmp).toEqual([{ offset: 6 + a.length, size: b.length }]);
+    expect(f.mtra.map((x) => x.offset)).toEqual([6 + a.length + b.length]);
+  });
+
+  it('identifies and loads them from a jar (path#offset:size)', async () => {
+    const m = makeM3G(), a = makeMbac();
+    const jar = makeZip({ 'META-INF/MANIFEST.MF': 'MIDlet-Name: Pack\n', 'res/1': cat(new Uint8Array(4), m), 'data.bin': cat(new Uint8Array(3), a) });
+    const arc = await openZip(new File([jar.slice().buffer], 'p.jar'));
+    const g = await identify(arc);
+    expect(g.m3g).toEqual([`res/1#4:${m.length}`]);
+    expect(g.mbac).toEqual([`data.bin#3:${a.length}`]);
+    expect(g.embedded).toBe(2);
+    expect(Array.from((await readRef(arc, g.m3g[0]!))!)).toEqual(Array.from(m));
+    const model = await loadGame(arc, 'p.jar');
+    expect(model.meshes.length).toBeGreaterThan(1);
+  });
+});

@@ -42,7 +42,7 @@ const session = new ViewerSession(createRegistry([j2me.engine]), j2me.preset.id)
 
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): of 1,252 jars with model files, all models are read in 1,233; the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 645 more jars use M3G / Mascot Capsule with the models packed into the game's own containers (Gameloft, Digital Chocolate, Synergenix…) or built in code |
+| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,461 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…) and all of them are read in 1,442; the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 436 jars keep models in their own mesh formats or compressed packs, or build them in code (Gameloft Asphalt 3 / K.O. Fighters / Nitro Street Racing, Synergenix, DS Effects…) |
 
 ## Formats
 
@@ -52,7 +52,7 @@ const session = new ViewerSession(createRegistry([j2me.engine]), j2me.preset.id)
 | `j2me-m3g` | M3G (JSR-184) file | `.m3g` | 🟡 beta |
 | `j2me-mbac` | Mascot Capsule V3 figure; actions from a `.mtra`, the texture from a `.bmp` with the same name | `.mbac` (+ `.mtra`, `.bmp`) | 🟡 beta |
 
-Inside a jar, models are also found without extensions (by their magic: `«JSR184»`, `MB`, `MT`, `BM`).
+Inside a jar, models are also found without extensions (by their magic: `«JSR184»`, `MB`, `MT`, `BM`), and inside the games' own containers (`res/61`, `data018.bar`, `map.dat`, `XmenMods.cat`…): an embedded M3G is cut by the file size in its header, an MBAC / MTRA runs to the next candidate and is kept when it parses, a BMP by its header. Such models are named `container @offset`; a container's textures go to its figures, its action tables only when it holds one figure. Many models are laid out in a grid.
 
 ### M3G
 

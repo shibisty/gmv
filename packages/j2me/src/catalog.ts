@@ -1,7 +1,7 @@
 // Catalogue of a folder of Java ME games: one record per .jar (name, vendor, APIs, 3D content, hash for
 // duplicates) and an HTML report that groups copies of the same game.
 import { openZip } from '@gmvjs/core/archives/zip';
-import { identify } from './jar';
+import { identify, readRef } from './jar';
 import { isM3G, readM3G } from './m3g';
 import { mascotBytes, readMbac } from './mascot';
 
@@ -42,8 +42,8 @@ export async function catalogJar(bytes: Uint8Array, path: string, deep = false):
     };
     if (deep) {
       let ok = 0;
-      for (const p of g.m3g) { const x = arc.lookup(p); if (!x) continue; try { const u = mascotBytes(await arc.read(x)).data; if (isM3G(u)) { await readM3G(u); ok++; } } catch { /* unreadable */ } }
-      for (const p of g.mbac) { const x = arc.lookup(p); if (!x) continue; try { readMbac(mascotBytes(await arc.read(x)).data); ok++; } catch { /* unreadable */ } }
+      for (const p of g.m3g) { try { const u = await readRef(arc, p); if (u && isM3G(u)) { await readM3G(u); ok++; } } catch { /* unreadable */ } }
+      for (const p of g.mbac) { try { const u = await readRef(arc, p); if (u) { readMbac(u); ok++; } } catch { /* unreadable */ } }
       e.readable = ok;
     }
     return e;
