@@ -254,3 +254,27 @@ describe('Gameloft engine packs (Asphalt 3)', () => {
     expect(readGlMesh(mesh.subarray(0, mesh.length - 1))).toBeNull();
   });
 });
+
+import { makeASprite, makeTableClass } from '@gmvjs/test-utils/gameloft';
+import { aspriteImage, readASprite } from '../src/asprite';
+import { classStatics } from '../src/classfile';
+import { glResource, glTextureTable } from '../src/gameloft';
+
+describe('Gameloft sprites and class tables', () => {
+  it('decodes an ASprite frame (palette 8888, I256RLE), with or without the length in front', () => {
+    for (const pre of [false, true]) {
+      const im = aspriteImage(readASprite(makeASprite(pre)))!;
+      expect([im.width, im.height]).toEqual([2, 2]);
+      expect(Array.from(im.rgba!.slice(0, 8))).toEqual([0, 0, 0, 0, 0x10, 0x20, 0x30, 255]);
+    }
+    expect(glResource(Uint8Array.from([2, 0, 7, 8]))).toEqual(Uint8Array.from([7, 8]));
+  });
+
+  it('reads static constant arrays from <clinit> and links meshes to textures', () => {
+    const st = classStatics(makeTableClass());
+    expect(st.get('n')).toEqual(['car', 'house']);
+    expect(st.get('t')).toEqual([[1], null, [0]]);
+    const has = new Set(['res/car.tex', 'res/house.png']);
+    expect([...glTextureTable([st], (p) => has.has(p), [0, 2])]).toEqual([[0, 'res/house.png'], [2, 'res/car.tex']]);
+  });
+});

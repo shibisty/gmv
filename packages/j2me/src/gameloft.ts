@@ -6,7 +6,13 @@
 //         u16 indices + indices (u16 when flag 64, else u8) — TriangleStripArray(indices, lengths);
 //         texture coordinates × 1/256. The texture of a mesh is chosen in code, so meshes come without one.
 import { boundsOf, computeNormals } from '@gmvjs/core/geometry';
-import type { Mesh, Model } from '@gmvjs/core/types';
+import type { DecodedImage, Mesh, Model } from '@gmvjs/core/types';
+import type { StaticValue } from './classfile';
+
+/** A loose resource as the engine reads it: `res/*.tex` and `res/*.png` carry a u16 length in front. */
+export function glResource(u8: Uint8Array): Uint8Array {
+  return u8.length > 2 && (u8[0]! | (u8[1]! << 8)) === u8.length - 2 ? u8.subarray(2) : u8;
+}
 
 /** Entries of a pack, or null when the bytes are not one. */
 export function readGlPack(u8: Uint8Array): Array<{ offset: number; size: number }> | null {
@@ -77,13 +83,47 @@ export function findGlMeshes(u8: Uint8Array): Array<{ offset: number; size: numb
   return entries.filter((e) => e.size >= 7 && readGlMesh(u8.subarray(e.offset, e.offset + e.size)));
 }
 
-/** One mesh as a model (no texture: a light grey colour). */
-export function glMeshModel(m: GlMesh, label: string): Model {
+/** One mesh as a model (without a texture: a light grey colour). */
+export function glMeshModel(m: GlMesh, label: string, texture?: { name: string; image: DecodedImage } | null): Model {
   const n = m.pos.length / 3;
   const mesh: Mesh = {
-    name: label, texture: '', vertexCount: n, pos: m.pos, nor: computeNormals(m.pos, m.indices), uv: m.uv,
+    name: label, texture: texture ? `gameloft:${texture.name}` : '', ...(texture ? { image: texture.image } : {}), vertexCount: n, pos: m.pos, nor: computeNormals(m.pos, m.indices), uv: m.uv,
     bone: new Float32Array(n * 4), weight: new Float32Array(n * 4).map((_, k) => (k % 4 ? 0 : 1)),
-    indices: n > 65535 ? Uint32Array.from(m.indices) : Uint16Array.from(m.indices), skinned: false, color: [0.75, 0.75, 0.75],
+    indices: n > 65535 ? Uint32Array.from(m.indices) : Uint16Array.from(m.indices), skinned: false, ...(texture ? { alphaTest: true } : { color: [0.75, 0.75, 0.75] }),
   };
   return { meshes: [mesh], skeleton: null, motions: [], bounds: boundsOf([mesh]), defaultZUp: false, cameraYaw: 0, info: [] };
+}
+
+/**
+ * Texture of each mesh, from the game's static tables: a String[] of texture names (most of them `res/<name>.tex`
+ * or `.png` in the jar) and a short[][] indexed by mesh number whose first value is the texture number (≥ 1000: a
+ * colour, < 0: none). Returns mesh number → the texture's path.
+ */
+export function glTextureTable(statics: ReadonlyArray<Map<string, StaticValue>>, exists: (path: string) => boolean, meshIds: readonly number[]): Map<number, string> {
+  const file = (x: string) => [`res/${x}.tex`, `res/${x}.png`].find(exists);
+  let names: string[] | null = null, best = 0;
+  for (const m of statics) for (const v of m.values()) {
+    if (!Array.isArray(v) || !v.length || typeof v.find((x) => x !== null) !== 'string') continue;
+    const hits = v.filter((x) => typeof x === 'string' && file(x)).length;
+    if (hits > best && hits >= v.length / 2) { best = hits; names = v as string[]; }
+  }
+  const out = new Map<number, string>();
+  if (!names || !meshIds.length) return out;
+  const maxId = Math.max(...meshIds);
+  let table: StaticValue[] | null = null, score = 0;
+  for (const m of statics) for (const v of m.values()) {
+    if (!Array.isArray(v) || v.length <= maxId) continue;
+    let s = 0;
+    for (const id of meshIds) { const row = v[id]; if (Array.isArray(row) && typeof row[0] === 'number' && row[0] >= 0 && row[0] < names.length) s++; }
+    if (s > score) { score = s; table = v; }
+  }
+  if (!table || score < meshIds.length / 2) return out;
+  for (const id of meshIds) {
+    const row = table[id];
+    if (!Array.isArray(row)) continue;
+    const t = row[0] as number, name = names[t];
+    const f = t >= 0 && t < 1000 && typeof name === 'string' ? file(name) : undefined;
+    if (f) out.set(id, f);
+  }
+  return out;
 }

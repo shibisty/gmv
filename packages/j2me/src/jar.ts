@@ -7,7 +7,9 @@ import type { Archive, DecodedImage, Mesh, Model, NodeMotion, VFile } from '@gmv
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import { skinnedBounds } from '@gmvjs/core/geometry';
 import { findM3G, isM3G, readM3G, T } from './m3g';
-import { findGlMeshes, glMeshModel, readGlMesh } from './gameloft';
+import { findGlMeshes, glMeshModel, glResource, glTextureTable, readGlMesh, readGlPack } from './gameloft';
+import { aspriteImage, readASprite } from './asprite';
+import { classStatics } from './classfile';
 import { m3gModel } from './scene';
 import { findMascot, isMbac, isMtra, mascotBytes, mascotModel, readMascotBmp, readMbac, readMtra } from './mascot';
 
@@ -150,7 +152,7 @@ export function gallery(models: Array<{ label: string; model: Model }>, gap = 0.
   return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [] };
 }
 
-const MAX_MODELS = 128;
+const MAX_MODELS = 256;
 
 /**
  * Scenes exported Z-up (tracks, pitches, cars of some EA / Gameloft / Superscape games; the game turns them in
@@ -222,9 +224,27 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
       parts.push({ label: label.replace(/\.mbac$/i, ''), model: mascotModel(fig, { label, textures, actions }) });
     } catch (err) { failed.push(`${path}: ${(err as Error).message}`); }
   }
-  for (const path of g.glmesh.slice(0, Math.max(0, MAX_MODELS - parts.length))) {
-    const u = await readRef(arc, path), m = u ? readGlMesh(u) : null;
-    if (m) parts.push({ label: path.replace(/#(\d+):\d+$/, ' @$1'), model: glMeshModel(m, path) });
+  let glTex = 0;
+  if (g.glmesh.length) {
+    // mesh number = entry number in its pack; textures from the game's static tables
+    const ids = new Map<string, number>();
+    for (const file of new Set(g.glmesh.map(fileOf))) {
+      const e = arc.lookup(file), entries = e ? readGlPack(await arc.read(e)) : null;
+      entries?.forEach((x, i) => ids.set(`${file}#${x.offset}:${x.size}`, i));
+    }
+    const statics = [];
+    for (const e of arc.entries) if (/\.class$/i.test(e.path)) { try { statics.push(classStatics(await arc.read(e))); } catch { /* not a class */ } }
+    const table = glTextureTable(statics, (p) => !!arc.lookup(p), [...ids.values()]);
+    const images = new Map<string, DecodedImage | null>();
+    for (const path of g.glmesh.slice(0, Math.max(0, MAX_MODELS - parts.length))) {
+      const u = await readRef(arc, path), m = u ? readGlMesh(u) : null;
+      if (!m) continue;
+      const tex = table.get(ids.get(path) ?? -1);
+      if (tex && !images.has(tex)) { const te = arc.lookup(tex); let im: DecodedImage | null = null; try { im = te ? (/\.png$/i.test(tex) ? await decodePng(glResource(await arc.read(te))) : aspriteImage(readASprite(await arc.read(te)))) : null; } catch { /* unreadable */ } images.set(tex, im); }
+      const image = tex ? images.get(tex) : null;
+      if (image) glTex++;
+      parts.push({ label: path.replace(/#(\d+):\d+$/, ' @$1'), model: glMeshModel(m, path, image ? { name: tex!, image } : null) });
+    }
   }
   if (!parts.length) {
     const why = g.mbac.length ? (failed.length ? `модели Mascot Capsule не прочитаны (${failed.slice(0, 2).join('; ')})` : 'модели Mascot Capsule не прочитаны')
@@ -240,7 +260,7 @@ export async function loadGame(arc: Archive, label: string, jad?: Map<string, st
   model.info = [...info, `Моделей: ${parts.length} (${kinds})${total > MAX_MODELS ? `, показаны первые ${MAX_MODELS}` : ''}${empty ? `, без геометрии (камеры, текстуры) ${empty}` : ''}${failed.length ? `, не прочитано ${failed.length}` : ''}`,
     ...(g.mbac.length ? [`Текстуры Mascot назначает код игры — подобраны по именам .bmp${mascotNoTex ? `; без текстуры ${mascotNoTex}` : ''}`] : []),
     ...(m3gGuessed ? [`Текстуры ${m3gGuessed} моделей M3G игра подставляет кодом (в файлах — заглушки 2×2) — подобраны по именам .png`] : []),
-    ...(g.glmesh.length ? [`Меши движка Gameloft: ${g.glmesh.length} (без текстур — меш с текстурой связывает код игры)`] : []),
+    ...(g.glmesh.length ? [`Меши движка Gameloft: ${g.glmesh.length}${glTex ? `, с текстурой по таблицам классов игры ${glTex}` : ' (без текстур — таблиц текстур в классах не найдено)'}`] : []),
     ...(zUp ? [`Моделей M3G, выгруженных с осью Z вверх (повёрнуты): ${zUp}`] : []),
     ...(g.embedded ? [`Из контейнеров игры извлечено моделей: ${g.embedded}`] : []),
     ...(g.scrambled ? [`Переставленные байты (Fishlabs) восстановлены в ${g.scrambled} файлах`] : []),

@@ -42,7 +42,7 @@ const session = new ViewerSession(createRegistry([j2me.engine]), j2me.preset.id)
 
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
-| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,501 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…, and the meshes of Gameloft's own engine in Asphalt 3 / Nitro Street Racing); the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 396 jars keep models in other own mesh formats or compressed packs, or build them in code (Gameloft K.O. Fighters / Pro Rally Racing, Synergenix, DS Effects…) |
+| `@gmvjs/j2me/j2me` | `j2me` | Java ME (J2ME) — mobile games: jar / jad, M3G and Mascot Capsule models | 🟡 beta | checked on a dump of 41,675 jars (≈8,400 games): 1,897 jars use 3D; models are found in 1,501 (also inside the games' own containers: Gameloft, Namco, EA, Ubisoft, Hands-On, Sega…, and the meshes of Gameloft's own engine in Asphalt 3 / Nitro Street Racing, with their textures); the rest use other engines' files under the `.m3g` name (In-Fusio, a "GNS" format) or encrypted ones (Fishlabs Gladiator arenas). 396 jars keep models in other own mesh formats or compressed packs, or build them in code (Gameloft K.O. Fighters / Pro Rally Racing, Synergenix, DS Effects…) |
 
 ## Formats
 
@@ -77,7 +77,11 @@ Layout as read by the open micro3d implementation of [J2ME Loader](https://githu
 
 ### Gameloft engine (Asphalt 3: Street Rules, Nitro Street Racing)
 
-Read as the game's own loader reads them. Packs `mesh1…meshN`: u16 count, u32 offsets, entries; a mesh: u16 vertices, u8 flags, per vertex x y z (int16 or int8 by flags 1 / 2 / 4; x and z negated) and u v (uint16 or uint8 by flags 8 / 16), strip lengths and indices (uint16 or uint8 by flags 32 / 64) of a TriangleStripArray. An entry counts as a mesh only when it is read to its last byte. Which `.tex` (a Gameloft sprite) goes on which mesh is in the game's code, so the meshes are shown untextured.
+Read as the game's own loader reads them. Packs `mesh1…meshN`: u16 count, u32 offsets, entries; a mesh: u16 vertices, u8 flags, per vertex x y z (int16 or int8 by flags 1 / 2 / 4; x and z negated) and u v (uint16 or uint8 by flags 8 / 16), strip lengths and indices (uint16 or uint8 by flags 32 / 64) of a TriangleStripArray. An entry counts as a mesh only when it is read to its last byte. Textures: the game keeps them in static tables of its classes — a `String[]` of names (`res/<name>.tex` or `.png`) and a `short[][]` indexed by mesh number whose first value is the texture number — and these are read by running the classes' static initialisers on a small stack machine (`classStatics`: constants, array creation and stores, `putstatic`). `res/*.png` and `res/*.tex` carry a u16 length in front.
+
+### Gameloft sprites (ASprite)
+
+`readASprite` / `aspriteImage`: modules, frame modules, frames, palettes (8888, 4444, 1555, 565 with magenta transparent), pixel encodings I2 / I4 / I16 / I256 and the run-length I64RLE / I127RLE / I256RLE; a frame is drawn into an RGBA image (flips by the frame-module flags). Used for the Gameloft engine textures; sprites of 2D games are not shown yet.
 
 ## Catalogue of a dump
 
