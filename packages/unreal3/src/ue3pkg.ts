@@ -238,9 +238,23 @@ export function readProps3(r: Reader3): Map<string, Prop3> {
 export const propNum3 = (p: Map<string, Prop3>, k: string, def = 0): number => { const v = p.get(k)?.value; return typeof v === 'number' ? v : typeof v === 'boolean' ? Number(v) : def; };
 export const propObj3 = (p: Map<string, Prop3>, k: string): number => { const v = p.get(k); return v && (v.type === 'ObjectProperty' || v.type === 'ComponentProperty') ? (v.value as number) : 0; };
 
-/** UObject header in v322+: NetIndex before the properties (classes have none). */
+/** Component classes (subobjects of actors and of particle systems): their header has the template owner first. */
+export const isComponentClass = (cls: string): boolean => /Component$/.test(cls) || cls.startsWith('Distribution');
+
+/**
+ * UObject header: [RF_HasStack (actors): state frame — Node, StateNode, ProbeMask u64, 8 more bytes, Offset if Node],
+ * [components: TemplateOwnerClass, TemplateName for templates (archetypes and objects of class defaults)],
+ * NetIndex (322+), then the properties (classes have none).
+ */
 export function objectBody(r: Reader3, e: Export3): Map<string, Prop3> {
-  if (r.pkg && r.pkg.ver >= 322) r.i32();
+  const pkg = r.pkg;
+  if (e.flagsHi & 0x02000000) { const node = r.i32(); r.i32(); r.skip(16); if (node) r.i32(); }
+  if (isComponentClass(e.className)) {
+    r.i32();
+    const template = (e.flagsHi & 0x4) !== 0 || (pkg ? pkg.objName(e.outer).startsWith('Default__') : false) || e.name.startsWith('Default__');
+    if (template) r.skip(8);
+  }
+  if (pkg && pkg.ver >= 322) r.i32();
   if (e.className === 'Class') return new Map();
   return readProps3(r);
 }

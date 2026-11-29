@@ -1,4 +1,4 @@
-// Unreal Engine 3: natively Unreal Tournament 3 packages (version 512: textures, StaticMesh; LZO-compressed packages);
+// Unreal Engine 3: natively Unreal Tournament 3 packages (version 512: textures, StaticMesh, SkeletalMesh, maps; LZO-compressed packages);
 // other UE3 games through ActorX PSK/PSKX/PSA export (PSK parsing comes from @gmvjs/unreal2).
 import { u32le } from '@gmvjs/core/binary';
 import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
@@ -28,12 +28,17 @@ export const unreal3Engine: EnginePlugin = defineEngine({
       id: 'ue3-skeletalmesh', title: 'Unreal Engine 3: SkeletalMesh с анимациями AnimSet (из пакета .upk)', engine: 'unreal3', extensions: ['ue3skm'], status: 'beta',
       load: async (main) => (await import('./ue3skel')).loadSkeletalMesh3(main),
     },
+    {
+      id: 'ue3-map', title: 'Unreal Engine 3: карта (.ut3 — BSP, ландшафт, StaticMesh)', engine: 'unreal3', extensions: ['ut3'], status: 'beta',
+      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300 ? 1 : 0),
+      load: async (main) => (await import('./ue3map')).loadUe3Map(main),
+    },
     pskFormat('unreal3'),
   ],
   games: [
-    { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — персонажи, оружие, статика', engine: 'unreal3', formats: ['ue3-skeletalmesh', 'ue3-staticmesh'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
+    { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — персонажи, оружие, статика, карты', engine: 'unreal3', formats: ['ue3-skeletalmesh', 'ue3-staticmesh', 'ue3-map'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
       ui: { archives: true, archiveExts: ['upk', 'u'], archiveLabel: 'Открыть пакеты…', zUp: true },
-      hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Персонажи и оружие — SkeletalMesh из Characters/*.upk и Weapons/*.upk с анимациями AnimSet (подбираются по именам костей из всех открытых пакетов: CH_AnimHuman, CH_AnimKrall…). Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком.' },
+      hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Персонажи и оружие — SkeletalMesh из Characters/*.upk и Weapons/*.upk с анимациями AnimSet (подбираются по именам костей из всех открытых пакетов: CH_AnimHuman, CH_AnimKrall…). Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком. Карты CookedPC/Maps/*.ut3 — BSP уровня, ландшафт со слоями и все StaticMesh (меши, материалы и текстуры лежат в самой карте). Световые лучи и другие полупрозрачные поверхности по умолчанию скрыты; деревья SpeedTree не показываются.' },
     { id: 'ue3', group: 'Игры', title: 'Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — экспорт PSK/PSA', engine: 'unreal3', formats: ['unreal3-psk'], ui: pskUi, status: 'bridge',
       hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читается Unreal Tournament 3 (отдельный пункт).' },
   ],

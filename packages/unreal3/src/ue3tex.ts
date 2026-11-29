@@ -99,6 +99,19 @@ export function objArray3(pkg: UPackage3, p: Prop3 | undefined): number[] {
   return r.arr((x) => x.i32(), 4096);
 }
 
+/** Blend mode of a material (BLEND_Opaque, BLEND_Masked, BLEND_Translucent, BLEND_Additive, BLEND_Modulate): from the Material at the root of the instance chain. */
+export async function materialBlend3(pkg: UPackage3, ref: number, depth = 0): Promise<string> {
+  if (!ref || depth > 8) return 'BLEND_Opaque';
+  const hit = resolve3(pkg, ref);
+  if (!hit || TEXTURE3_CLASSES.has(hit.exp.className)) return 'BLEND_Opaque';
+  const props = objectBody(await hit.pkg.reader(hit.exp), hit.exp);
+  const own = props.get('BlendMode')?.value;
+  if (typeof own === 'string') return own;
+  const parent = propObj3(props, 'Parent');
+  if (parent) return materialBlend3(hit.pkg, parent, depth + 1);
+  return typeof own === 'number' ? ['BLEND_Opaque', 'BLEND_Masked', 'BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate'][own] ?? 'BLEND_Opaque' : 'BLEND_Opaque';
+}
+
 const DIFFUSE = /diff|albedo|base|color|_d\d*$|_d_|tex$/i;
 
 /** Diffuse texture of a material (references in pkg), or null. */

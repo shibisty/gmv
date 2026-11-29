@@ -48,7 +48,7 @@ export const unreal2Engine: EnginePlugin = defineEngine({
     },
     {
       id: 'ue2-map', title: 'Unreal Engine 2: карта (.unr, .ut2, .un2 — ландшафт и StaticMesh)', engine: 'unreal2', extensions: ['unr', 'ut2', 'un2'], status: 'beta',
-      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 || /^L\0i\0n\0e\0a\0g\0e\x002\0/.test(String.fromCharCode(...h.subarray(0, 16))) ? 1 : 0),
+      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) < 300) || /^L\0i\0n\0e\0a\0g\0e\x002\0/.test(String.fromCharCode(...h.subarray(0, 16))) ? 1 : 0),
       load: async (main) => (await import('./ue2map')).loadUe2Map(main),
     },
     {

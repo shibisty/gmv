@@ -29,7 +29,7 @@ export class LevelBuilder {
 
   /** Prototype: model parts; kind is the group key prefix (grass separate from static geometry so it can be hidden). */
   proto(name: string, parts: Mesh[], kind: string, label: (p: Mesh) => string, hidden = false): number {
-    const gs = parts.map((p) => this.group(`${kind}|${p.texture}|${p.material ?? ''}|${p.color?.join(',') ?? ''}`, label(p), p, hidden));
+    const gs = parts.map((p) => this.group(`${kind}|${p.texture}|${p.material ?? ''}|${p.color?.join(',') ?? ''}${p.defaultHidden ? '|h' : ''}${p.alphaTest ? '|a' : ''}`, label(p), p, hidden || !!p.defaultHidden));
     this.protoParts.push(gs.map((g) => g.index));
     this.scene.protos.push({ name, parts: parts.map((p, i) => ({ mesh: gs[i]!.index, pos: p.pos, nor: p.nor, uv: p.uv, indices: Uint32Array.from(p.indices) })) });
     this.groupsByIndex = null;

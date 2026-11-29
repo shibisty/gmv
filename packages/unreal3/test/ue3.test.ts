@@ -1,7 +1,7 @@
 // Unreal Engine 3 (UT3, version 512): package summary and tables, FName-tagged properties, a Texture2D with an
 // inline G8 mip.
 import { describe, expect, it } from 'vitest';
-import { UPackage3, objectBody } from '../src/ue3pkg';
+import { Reader3, UPackage3, objectBody, type Export3 } from '../src/ue3pkg';
 import { decodeTexture3 } from '../src/ue3tex';
 
 class W {
@@ -61,5 +61,19 @@ describe('Unreal Engine 3 packages', () => {
     const t = await decodeTexture3(p, p.exports[0]!);
     expect([t.width, t.height]).toEqual([2, 2]);
     expect(Array.from(t.rgba.subarray(0, 8))).toEqual([10, 10, 10, 255, 20, 20, 20, 255]);
+  });
+
+  it('component header: TemplateOwnerClass, TemplateName for class-default subobjects, then NetIndex', () => {
+    const names = ['None', 'Scale', 'FloatProperty'];
+    const pkg = { ver: 512, names, objName: (ref: number) => (ref === 1 ? 'Default__InterpActor' : 'PersistentLevel') } as unknown as UPackage3;
+    const body = (template: boolean) => {
+      const w = new W().i32(-77);
+      if (template) w.i32(1).i32(0);
+      w.i32(-1).i32(1).i32(0).i32(2).i32(0).i32(4).i32(0).f32(2.5).i32(0).i32(0);
+      return new Uint8Array(w.b);
+    };
+    const exp = (outer: number): Export3 => ({ classIndex: -1, superIndex: 0, outer, name: 'StaticMeshComponent0', archetype: 0, flags: 0, flagsHi: 0, size: 0, offset: 0, className: 'StaticMeshComponent' });
+    expect(objectBody(new Reader3(body(false), pkg), exp(2)).get('Scale')?.value).toBe(2.5);
+    expect(objectBody(new Reader3(body(true), pkg), exp(1)).get('Scale')?.value).toBe(2.5);
   });
 });

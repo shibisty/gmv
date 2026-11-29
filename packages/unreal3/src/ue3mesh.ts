@@ -4,7 +4,7 @@
 import { boundsOf, computeNormals } from '@gmvjs/core/geometry';
 import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { objectBody, Reader3, skipBulk, type Export3, type UPackage3 } from './ue3pkg';
-import { decodeTexture3, materialTexture3 } from './ue3tex';
+import { decodeTexture3, materialBlend3, materialTexture3 } from './ue3tex';
 
 const S = 0.01;
 
@@ -62,10 +62,10 @@ function readLod(pkg: UPackage3, r: Reader3): Ue3SmLod {
   return { sections, pos, uv, indices };
 }
 
-const texCache = new WeakMap<UPackage3, Map<number, Promise<{ image?: DecodedImage; name: string; error?: string }>>>();
+const texCache = new WeakMap<UPackage3, Map<number, Promise<{ image?: DecodedImage; name: string; error?: string; blend?: string }>>>();
 
 /** Material → its diffuse texture as an image (cached per package object). */
-export function materialImage3(pkg: UPackage3, ref: number): Promise<{ image?: DecodedImage; name: string; error?: string }> {
+export function materialImage3(pkg: UPackage3, ref: number): Promise<{ image?: DecodedImage; name: string; error?: string; blend?: string }> {
   let m = texCache.get(pkg);
   if (!m) texCache.set(pkg, (m = new Map()));
   let v = m.get(ref);
@@ -73,11 +73,12 @@ export function materialImage3(pkg: UPackage3, ref: number): Promise<{ image?: D
     v = (async () => {
       const name = ref ? pkg.objPath(ref) : '';
       if (!ref) return { name };
+      const blend = await materialBlend3(pkg, ref).catch(() => 'BLEND_Opaque');
       try {
         const t = await materialTexture3(pkg, ref);
-        if (!t) return { name, error: 'текстура материала не найдена (пакет не открыт?)' };
+        if (!t) return { name, blend, error: 'текстура материала не найдена (пакет не открыт?)' };
         const img = await decodeTexture3(t.pkg, t.exp);
-        return { name, image: { ...img, name: t.exp.name } };
+        return { name, blend, image: { ...img, name: t.exp.name } };
       } catch (e) { return { name, error: (e as Error).message }; }
     })();
     m.set(ref, v);
@@ -110,6 +111,8 @@ export async function staticMeshParts3(pkg: UPackage3, e: Export3, materials?: n
       name: `${s} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, texture: mat.image?.name ?? mat.name, shader: '', vertexCount: nv, pos, nor: computeNormals(pos, I), uv: Float32Array.from(U),
       bone: new Float32Array(nv * 4), weight: new Float32Array(nv * 4).map((_, k) => (k % 4 === 0 ? 1 : 0)), indices: nv > 65535 ? Uint32Array.from(I) : Uint16Array.from(I), skinned: false,
       ...(mat.image ? { image: mat.image } : {}),
+      // light shafts, fog cards, glows: no additive blending in the viewer, so hidden by default; masked → alpha test
+      ...(mat.blend === 'BLEND_Masked' ? { alphaTest: true } : mat.blend && mat.blend !== 'BLEND_Opaque' ? { defaultHidden: true } : {}),
     });
   }
   return { meshes, missing, tris: lod.indices.length / 3, verts: lod.pos.length / 3 };
