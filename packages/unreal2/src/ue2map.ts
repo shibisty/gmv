@@ -329,6 +329,8 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
       continue;
     }
     const loc = propVec(own, 'Location', [0, 0, 0]), rot = propVec(own, 'Rotation', [0, 0, 0]);
+    // Conviction: the editor's Pitch / Yaw / Roll in degrees override a stale Rotation (Rotation 0, Yaw 90)
+    if (pkg.lead) (['Pitch', 'Yaw', 'Roll'] as const).forEach((k, i) => { const v = own.get(k)?.value; if (typeof v === 'number') rot[i] = Math.round((v * 65536) / 360); });
     const ok = await placeMesh(view, loc, rot, e.name, cls);
     if (ok !== null) { actors++; if (ok) { placed++; if (!/StaticMeshActor$/.test(cls)) classPlaced++; } }
     // what a pickup base spawns at run time: PowerUp, or the pickup of WeaponType (xWeaponBase), SpawnHeight above it
@@ -352,7 +354,8 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры» с StaticMeshes`);
   // level BSP: the brush geometry (walls, floors of UE1 and UT2004 maps)
   const bsp: Mesh[] = [];
-  const mi = models ? levelModel(pkg) : -1;
+  // Conviction levels are built from static meshes only (their Model objects are brushes and volumes)
+  const mi = models && !pkg.lead ? levelModel(pkg) : -1;
   if (mi >= 0) {
     try {
       const r = await pkg.reader(pkg.exports[mi]!);

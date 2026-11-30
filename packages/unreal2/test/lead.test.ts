@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { lzxDecompress, xmemDecompress } from '../src/lzx';
 import { isEpck, leadObjectRecords, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
-import { UPackage } from '../src/ue2pkg';
+import { readProps, UPackage, UReader } from '../src/ue2pkg';
 import { loadUe2StaticMesh } from '../src/ue2mesh';
 import { W } from '@gmvjs/test-utils/ue2';
 
@@ -65,7 +65,7 @@ function leadMesh(): Uint8Array {
 
 /** LEAD package: v100/90, the extra i32 before the flags, u32 names in the tables, names without nulls and flags. */
 function leadPackage(): Uint8Array {
-  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'LeadMesh', 'Tri', 'Tri_l3d', 'All', 'CollisionShape'];
+  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'LeadMesh', 'Tri', 'Tri_l3d', 'All', 'CollisionShape', 'Group', 'Tag', 'DrawScale', 'Location', 'Vector'];
   const ni = (s: string) => names.indexOf(s);
   const mesh = leadMesh(), sm = new W().i32(0).u;
   const w = new W();
@@ -131,6 +131,22 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     expect(pkg.exports.map((e) => `${e.className}:${e.name}`)).toEqual(['CollisionShape:All', 'StaticMesh:Tri', 'LeadMesh:Tri_l3d', 'CollisionShape:CollisionShape_26']);
   });
 
+  it('detected by its name table; properties with u32 names, a stripped value is skipped', () => {
+    const pkg = UPackage.fromBytes(leadPackage(), 'test.usx');
+    expect(pkg.lead).toBe(true);
+    const n = (s: string) => pkg.names.indexOf(s);
+    const w = new W()
+      .i32(n('Group')).u8(0x26) // a name tag without its value
+      .i32(n('Tag')).u8(0x26).i32(n('Tri'))
+      .i32(n('DrawScale')).u8(0x24).f32(2)
+      .i32(n('Location')).u8(0x3a).i32(n('Vector')).f32(1).f32(2).f32(3)
+      .i32(n('None'));
+    const p = readProps(pkg, new UReader(w.u, 100, 90));
+    expect([...p.keys()]).toEqual(['Tag', 'DrawScale', 'Location']);
+    expect(p.get('Tag')!.value).toBe('Tri');
+    expect(p.get('DrawScale')!.value).toBe(2);
+  });
+
   it('a sparse package assembled from two containers; the StaticMesh takes its geometry from LeadMesh', async () => {
     const u = leadPackage(), path = 'staticmeshes\\test.usx';
     // the shared container has the header and the tables, the level one has the objects
@@ -145,6 +161,11 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     const a2 = await openLeadUmd(shared, [level, shared]);
     expect(a1.entries.length).toBe(0);
     expect(a2.entries.map((e) => e.path)).toEqual(['test/tri.ue2sm']);
+    // the archive also lists the levels whose header is in it, read as a whole
+    const map = blob(epck([['maps\\_single\\m.unr', u.length, [[0, u]]]]), 'Level.umd');
+    const a3 = await openLeadUmd(map, [map]);
+    expect(a3.entries.map((e) => e.path)).toEqual(['maps/_single/m.unr']);
+    expect((await a3.read(a3.entries[0]!)).length).toBe(u.length);
     const m = await loadUe2StaticMesh(a2.fileOf(a2.entries[0]!));
     expect(m.meshes[0]!.vertexCount).toBe(3);
     expect([...m.meshes[0]!.pos.slice(3, 6)]).toEqual([1, -0, 0]);

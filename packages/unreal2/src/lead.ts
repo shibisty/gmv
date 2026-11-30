@@ -242,7 +242,7 @@ export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
 }
 
 // ---------- archive ----------
-interface LeadEntry extends ArchiveEntry { inner: Archive; e: ArchiveEntry }
+interface LeadEntry extends ArchiveEntry { inner?: Archive; e?: ArchiveEntry; map?: VirtualFile }
 
 /**
  * A Conviction .umd as one archive: the objects of the packages whose header is in this container (the shared ones are
@@ -261,9 +261,11 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
   const umd = await leadUmd(file);
   const entries: LeadEntry[] = [];
   for (const f of umd.files) {
-    if (!/\.usx$/i.test(f.name)) continue;
     const v = vfiles.get(f.name.toLowerCase());
     if (!v || v.owner !== umd) continue;
+    // a level: the whole map package (read by the ue2-map format)
+    if (/\.unr$/i.test(f.name)) { if (coveredVirtual(v, 0, Math.min(v.size, 64))) entries.push({ path: v.name.toLowerCase(), size: v.size, map: v }); continue; }
+    if (!/\.usx$/i.test(f.name)) continue;
     let pkg: UPackage;
     try { pkg = await openLeadPackage(v); } catch { continue; }
     const byName = new Map<string, number>();
@@ -278,8 +280,9 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
   }
   const arch = createArchive<LeadEntry>({
     name: file.name, kind: 'umd', version: 2, entries,
-    read: (e) => e.inner.read(e.e),
+    read: (e) => (e.map ? readVirtual(e.map, 0, e.map.size) : e.inner!.read(e.e!)),
   });
-  arch.fileOf = (e) => (e as LeadEntry).inner.fileOf((e as LeadEntry).e);
+  const own = arch.fileOf.bind(arch);
+  arch.fileOf = (e) => { const x = e as LeadEntry; return x.inner ? x.inner.fileOf(x.e!) : own(e); };
   return arch;
 }

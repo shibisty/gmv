@@ -40,8 +40,8 @@ export const EN: EngineTexts = {
       "archiveLabel": "Open packages…"
     },
     "splinter-cell-conviction": {
-      "title": "Splinter Cell: Conviction (Ubisoft LEAD, Unreal Engine 2.5) — static meshes",
-      "hint": "Open “Game folder” (the Conviction folder with src/system/UMDS): the .umd containers (pages compressed with Xbox 360 LZX) are attached automatically. The packages inside are sparse — every level holds only the parts it needs, the headers of the shared packages are in Conviction.umd — so the .umd files are opened together. Static meshes are StaticMesh objects from staticmeshes/*.usx (geometry in LeadMesh objects, by section, no textures yet); the list shows only the meshes whose data is in the opened containers. Maps, characters and textures (.ass) are not read yet.",
+      "title": "Splinter Cell: Conviction (Ubisoft LEAD, Unreal Engine 2.5) — static meshes and maps",
+      "hint": "Open “Game folder” (the Conviction folder with src/system/UMDS): the .umd containers (pages compressed with Xbox 360 LZX) are attached automatically. The packages inside are sparse — every level holds only the parts it needs, the headers of the shared packages are in Conviction.umd — so the .umd files are opened together. Static meshes are StaticMesh objects from staticmeshes/*.usx (geometry in LeadMesh objects, by section, no textures yet); the list shows only the meshes whose data is in the opened containers. Maps maps/*.unr (in their level's container) show every actor with a StaticMesh (StaticMeshActor, GI_* objects, rigid bodies); the levels have no BSP. Characters and textures (.ass) are not read yet.",
       "archiveLabel": "Open .umd…"
     },
     "unreal2-awakening": {

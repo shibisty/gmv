@@ -144,6 +144,16 @@ export async function unpackSdc(u8: Uint8Array, name = ''): Promise<Uint8Array> 
   return out;
 }
 
+/**
+ * Splinter Cell: Conviction (LEAD) package: v100, licensee 85–95, names without the null and flags of Chaos Theory —
+ * after the first name comes the length of the next one, not a zero.
+ */
+export function isLeadPackage(ver: number, lic: number, names: Uint8Array): boolean {
+  if (ver !== 100 || lic < 85 || lic > 95 || names.length < 2) return false;
+  const n = names[0]!;
+  return n > 0 && n < 64 && names.length > n + 1 && names[n + 1] !== 0;
+}
+
 /** Splinter Cell: Chaos Theory packages (v100, licensee ≥ 83) have one more i32 before the package flags. */
 const scxHeader = (ver: number, lic: number): boolean => ver === 100 && lic >= 83;
 /**
@@ -170,6 +180,7 @@ export class UPackage {
   /** The whole package in memory (decrypted). */
   static fromBytes(data: Uint8Array, fileName = ''): UPackage {
     const p = new UPackage(fileName, async (o, e) => data.subarray(o, e));
+    if (data.length >= 64) { const dv = new DataView(data.buffer, data.byteOffset, 64), x = scxHeader(pkgVersion(dv), dv.getUint16(6, true)) ? 4 : 0, no = dv.getInt32(16 + x, true); if (no > 0 && no < data.length) p.lead = isLeadPackage(pkgVersion(dv), dv.getUint16(6, true), data.subarray(no, no + 256)); }
     p.parseTables(data, 0, data, 0, data.length);
     return p;
   }
@@ -187,6 +198,7 @@ export class UPackage {
     // names: by an estimated length, reading more if needed
     let nEnd = Math.min(size, no + Math.max(4096, nn * 48));
     let names = await read(no, nEnd);
+    if (!p.lead) p.lead = isLeadPackage(ver, lic, names);
     for (let k = 0; k < 6; k++) {
       try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(p.lead ? r.leadName() : r.name(ver, lic, no)); break; }
       catch (e) { if (nEnd >= size) throw e; nEnd = Math.min(size, no + (nEnd - no) * 4); names = await read(no, nEnd); }
@@ -205,7 +217,7 @@ export class UPackage {
     if (this.ver < 60 || (this.ver > 140 && !hashedNames(this.ver))) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if ([nn, en, inn].some((n) => n < 0 || n > 4_000_000) || [no, eo, io].some((o) => o < 0 || o > size)) throw new Error(`${this.fileName}: повреждённый заголовок пакета`);
-    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(r.name(this.ver, this.lic)); }
+    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(this.lead ? r.leadName() : r.name(this.ver, this.lic)); }
     const t = new UReader(tail);
     t.pos = io - tailOff;
     // Chaos Theory Versus (v175): every name reference in the tables carries a compact hash of the name after it
@@ -258,12 +270,14 @@ const PT = { BYTE: 1, INT: 2, BOOL: 3, FLOAT: 4, OBJECT: 5, NAME: 6, STRING: 7, 
 /** Object properties (tagged UE2) up to "None". Objects as package references, names as strings. */
 export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
   if (hashedNames(pkg.ver)) return readProps175(pkg, r);
+  if (pkg.lead) return readPropsLead(pkg, r);
   const out = new Map<string, UProp>();
+  const nref = (x: UReader) => x.idx();
   for (let guard = 0; guard < 4096; guard++) {
-    const name = pkg.name(r.idx());
+    const name = pkg.name(nref(r));
     if (name === 'None') break;
     const info = r.u8v(), type = info & 15, sz = (info >> 4) & 7, isArr = !!(info & 0x80);
-    const struct = type === PT.STRUCT ? pkg.name(r.idx()) : '';
+    const struct = type === PT.STRUCT ? pkg.name(nref(r)) : '';
     let size: number;
     switch (sz) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = r.u8v(); break; case 6: size = r.u16(); break; default: size = r.i32(); }
     let index = 0;
@@ -280,7 +294,7 @@ export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
       case PT.INT: value = size >= 4 ? sub.i32() : 0; break;
       case PT.FLOAT: value = size >= 4 ? sub.f32() : 0; break;
       case PT.OBJECT: case PT.CLASS: value = size ? sub.idx() : 0; break;
-      case PT.NAME: value = size ? pkg.name(sub.idx()) : ''; break;
+      case PT.NAME: value = size ? pkg.name(nref(sub)) : ''; break;
       case PT.STR: case PT.STRING: value = size ? sub.str() : ''; break;
       case PT.VECTOR: value = size >= 12 ? sub.vec() : [0, 0, 0]; break;
       case PT.ROTATOR: value = size >= 12 ? [sub.i32(), sub.i32(), sub.i32()] : [0, 0, 0]; break;
@@ -289,6 +303,83 @@ export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
     }
     if (type !== PT.BOOL) r.pos = end;
     out.set(index ? `${name}[${index}]` : name, { name, type, index, value });
+  }
+  return out;
+}
+
+/**
+ * Conviction (LEAD) properties: UE2 tags with u32 names (index | number << 16). Some tags have no value although they give
+ * a size (Group, CatalogActorName, CatalogItem — stripped at cooking), so the list is walked with backtracking: a value as
+ * the tag says, else none, whichever lets the list run to its None.
+ */
+function readPropsLead(pkg: UPackage, r: UReader): Map<string, UProp> {
+  const u8 = r.u8, dv = r.dv, nn = pkg.names.length;
+  interface Tag { at: number; name: string; type: number; struct: string; isArr: boolean; index: number; v: number; size: number; stripped?: boolean }
+  let budget = 20000;
+  const walk = (p: number, out: Tag[]): number => {
+    for (;;) {
+      if (--budget < 0 || p + 4 > u8.length) return -1;
+      const ni = dv.getUint16(p, true);
+      if (ni >= nn) return -1;
+      const name = pkg.names[ni]!;
+      if (name === 'None') return p + 4;
+      if (p + 5 > u8.length) return -1;
+      const info = u8[p + 4]!, type = info & 15, sz = (info >> 4) & 7, isArr = !!(info & 0x80);
+      if (!type || type > 13) return -1;
+      let q = p + 5, struct = '';
+      if (type === PT.STRUCT) { if (q + 4 > u8.length) return -1; const si = dv.getUint16(q, true); if (si >= nn) return -1; struct = pkg.names[si]!; q += 4; }
+      let size: number;
+      if (sz < 5) size = [1, 2, 4, 12, 16][sz]!;
+      else if (sz === 5) { if (q >= u8.length) return -1; size = u8[q++]!; }
+      else if (sz === 6) { if (q + 2 > u8.length) return -1; size = dv.getUint16(q, true); q += 2; }
+      else { if (q + 4 > u8.length) return -1; size = dv.getInt32(q, true); q += 4; }
+      let index = 0;
+      if (isArr && type !== PT.BOOL) {
+        if (q >= u8.length) return -1;
+        const b = u8[q++]!;
+        if (b < 128) index = b; else if (b < 192) { index = ((b & 0x7f) << 8) | u8[q++]!; } else { index = ((b & 0x3f) << 24) | (u8[q]! << 16) | (u8[q + 1]! << 8) | u8[q + 2]!; q += 3; }
+      }
+      if (type === PT.BOOL) size = 0;
+      const tag: Tag = { at: q, name, type, struct, isArr, index, v: q, size };
+      if (size > 0) {
+        // the value as the tag says, else none (stripped catalog / editor values keep their tag)
+        const mark = out.length;
+        if (q + size <= u8.length) {
+          out.push(tag);
+          const end = walk(q + size, out);
+          if (end >= 0) return end;
+          out.length = mark;
+        }
+        out.push({ ...tag, size: 0, stripped: true });
+        p = q;
+        continue;
+      }
+      out.push(tag);
+      p = q;
+    }
+  };
+  const tags: Tag[] = [], end = walk(r.pos, tags);
+  if (end < 0) throw new Error(`LEAD: не разобран список свойств @${r.pos}`);
+  r.pos = end;
+  const out = new Map<string, UProp>();
+  for (const t of tags) {
+    if (t.stripped) continue;
+    const sub = new UReader(u8.subarray(t.v, t.v + t.size), r.ver, r.lic);
+    let value: UPropValue;
+    switch (t.type) {
+      case PT.BOOL: value = t.isArr; break;
+      case PT.BYTE: value = t.size >= 1 ? sub.u8v() : 0; break;
+      case PT.INT: value = t.size >= 4 ? sub.i32() : 0; break;
+      case PT.FLOAT: value = t.size >= 4 ? sub.f32() : 0; break;
+      case PT.OBJECT: case PT.CLASS: try { value = t.size ? sub.idx() : 0; } catch { value = 0; } break;
+      case PT.NAME: value = t.size >= 4 ? pkg.name(sub.u32() & 0xffff) : 'None'; break;
+      case PT.STR: case PT.STRING: try { value = t.size ? sub.str() : ''; } catch { value = ''; } break;
+      case PT.VECTOR: value = t.size >= 12 ? sub.vec() : [0, 0, 0]; break;
+      case PT.ROTATOR: value = t.size >= 12 ? [sub.i32(), sub.i32(), sub.i32()] : [0, 0, 0]; break;
+      case PT.STRUCT: value = { struct: t.struct, data: sub.u8 }; break;
+      default: value = { array: sub.u8 };
+    }
+    out.set(t.index ? `${t.name}[${t.index}]` : t.name, { name: t.name, type: t.type, index: t.index, value });
   }
   return out;
 }
