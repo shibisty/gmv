@@ -312,7 +312,16 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     if (cls === 'Model') { models++; continue; }
     if (cls !== 'TerrainInfo' && !/StaticMeshActor$/.test(cls) && !(e.flags & 0x02000000)) continue;
     let own: Map<string, UProp>;
-    try { const r = await pkg.reader(e); skipStateFrame(e, r); own = readProps(pkg, r); } catch { continue; }
+    try {
+      const r = await pkg.reader(e); skipStateFrame(e, r); own = readProps(pkg, r);
+      // Conviction: some actors (NPCs of later levels) store their properties as several lists one after another — the
+      // subclass's own fields, then the pawn's (Location, LegoSytemPreset…): the following lists add what is not there yet
+      for (let k = 0; pkg.lead && k < 4 && r.pos < r.u8.length - 8; k++) {
+        const at = r.pos;
+        try { for (const [n, v] of readProps(pkg, r)) if (!own.has(n)) own.set(n, v); } catch { break; }
+        if (r.pos <= at) break;
+      }
+    } catch { continue; }
     if (cls === 'TerrainInfo') { try { ground.push(...(await terrain(pkg, own, info))); } catch (er) { info.push(`Ландшафт: ошибка — ${(er as Error).message}`); } continue; }
     // the actor's values over its class defaults (System/*.u of UT2004: pickups, chargers, weapon bases take their mesh from the class)
     const def = await classDefaults(pkg, e.classIndex);
