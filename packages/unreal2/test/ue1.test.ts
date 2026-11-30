@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { UPackage, readProps } from '../src/ue2pkg';
 import { readUe1Mesh } from '../src/ue1mesh';
+import { defaultsAt } from '../src/ue1class';
 import { makeUe2Package, W } from '@gmvjs/test-utils/ue2';
 
 const pack = (x: number, y: number, z: number) => ((x & 0x7ff) | ((y & 0x7ff) << 11) | ((z & 0x3ff) << 22)) | 0;
@@ -55,5 +56,16 @@ describe('Unreal Engine 1', () => {
     expect(m.tris[0]!.uv).toEqual([0, 0, 255, 0, 0, 255]);
     // frame 2, vertex 3: z = 5 · Scale.Z (2)
     expect(m.verts[(3 + 2) * 3 + 2]).toBeCloseTo(10, 5);
+  });
+
+  it('class defaults: the earliest tag list that runs to the end of the export, with declared property names only', () => {
+    const names = ['None', 'Mesh', 'DrawType', 'Junk'];
+    const pkg = { ver: 68, lic: 0, names, name: (i: number) => names[i] ?? `name#${i}` } as unknown as UPackage;
+    // bytecode-like bytes (contain the index of "Junk", which is not a property), then Mesh = object 5, DrawType = 2, None
+    const u8 = Uint8Array.from([0x24, 0x03, 0x05, 0x00, 0x2a, 0x01, 0x05, 0x05, 0x02, 0x01, 0x02, 0x00]);
+    const d = defaultsAt(pkg, u8, new Set(['mesh', 'drawtype']))!;
+    expect([...d.keys()]).toEqual(['Mesh', 'DrawType']);
+    expect(d.get('Mesh')!.value).toBe(5);
+    expect(d.get('DrawType')!.value).toBe(2);
   });
 });

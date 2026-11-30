@@ -12,6 +12,8 @@ export type Ue2Archive = Archive & { ue2: UPackage };
 
 /** Open packages by name (lower case, without extension). */
 const opened = new Map<string, UPackage>();
+/** The open packages (by lower-case name). */
+export const openedPackages = (): ReadonlyMap<string, UPackage> => opened;
 const pathIndex = new WeakMap<UPackage, Map<string, UExport>>();
 
 export const packageName = (file: string): string => file.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase();

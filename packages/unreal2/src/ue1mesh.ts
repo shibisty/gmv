@@ -174,6 +174,51 @@ function animate(meshes: FrameMesh[]) {
   };
 }
 
+const meshCache = new WeakMap<UPackage, Map<UExport, Promise<Ue1Mesh>>>();
+
+/**
+ * One frame of a vertex-animated mesh as plain geometry (map actors: decorations, pickups, monsters).
+ * skin(textureIndex, meshTexture) picks the texture: the actor's MultiSkins / Skin over the mesh's own.
+ */
+export async function ue1FrameParts(pkg: UPackage, e: UExport, pose: { seq?: string; at?: number }, skin: (ti: number, meshTex: number) => { pkg: UPackage; ref: number }): Promise<{ meshes: Mesh[]; missing: string[] }> {
+  const { material } = await import('./ue2mesh');
+  let c = meshCache.get(pkg);
+  if (!c) meshCache.set(pkg, (c = new Map()));
+  let mp = c.get(e);
+  if (!mp) { mp = pkg.reader(e).then((r) => { readProps(pkg, r); return readUe1Mesh(pkg, e, r); }); c.set(e, mp); }
+  const m = await mp, sq = pose.seq ? m.seqs.find((q) => q.name.toLowerCase() === pose.seq!.toLowerCase()) : undefined;
+  const frame = sq ? sq.start + Math.min(sq.frames - 1, Math.max(0, Math.floor((pose.at ?? 0) * sq.frames))) : 0;
+  const f = Math.min(Math.max(0, frame), m.frames - 1), base = f * m.frameVerts;
+  const groups = new Map<number, Ue1Mesh['tris']>();
+  for (const t of m.tris) {
+    if (t.flags & PF_INVISIBLE) continue;
+    let g = groups.get(t.tex);
+    if (!g) groups.set(t.tex, (g = []));
+    g.push(t);
+  }
+  const meshes: Mesh[] = [], missing: string[] = [];
+  for (const [ti, tris] of [...groups].sort((a, b) => a[0] - b[0])) {
+    const sk = skin(ti, m.textures[ti] ?? 0), mat = await material(sk.pkg, sk.ref);
+    if (mat.error) missing.push(mat.name);
+    const n = tris.length * 3, uvs = m.uvUnit ? 1 : 255, uv = new Float32Array(n * 2), pos = new Float32Array(n * 3), idx: number[] = [];
+    tris.forEach((t, k) => {
+      for (let cc = 0; cc < 3; cc++) {
+        uv[(k * 3 + cc) * 2] = t.uv[cc * 2]! / uvs; uv[(k * 3 + cc) * 2 + 1] = t.uv[cc * 2 + 1]! / uvs;
+        const v = (base + Math.min(t.v[cc]!, m.frameVerts - 1)) * 3, o = (k * 3 + cc) * 3;
+        pos[o] = m.verts[v]! * S; pos[o + 1] = -m.verts[v + 1]! * S; pos[o + 2] = m.verts[v + 2]! * S;
+      }
+      idx.push(k * 3, k * 3 + 2, k * 3 + 1);
+    });
+    const flags = tris[0]!.flags;
+    meshes.push({
+      name: `${e.name} · ${mat.name ? mat.name.split('.').pop() : 'без текстуры'}`, texture: mat.name, vertexCount: n, pos, nor: computeNormals(pos, idx), uv,
+      bone: new Float32Array(0), weight: new Float32Array(0), indices: makeIndices(n, idx), skinned: false,
+      ...(mat.image ? { image: mat.image } : {}), ...(flags & (PF_MASKED | PF_TRANSLUCENT | PF_MODULATED) || mat.alpha !== 'none' ? { alphaTest: true } : {}),
+    });
+  }
+  return { meshes, missing };
+}
+
 export async function loadUe1Mesh(main: VFile): Promise<Model> {
   const { ue2PackageOf } = await import('./ue2archive');
   const { material } = await import('./ue2mesh');

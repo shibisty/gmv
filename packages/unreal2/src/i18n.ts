@@ -11,12 +11,12 @@ export const EN: EngineTexts = {
     },
     "unreal-gold": {
       "title": "Unreal Gold (Unreal Engine 1) — monsters, weapons, items, maps",
-      "hint": "Open “Game folder” (the Unreal / Unreal Gold folder with System, Textures, Maps): the packages are attached automatically. Monsters, weapons and items are LodMesh objects from System/*.u (UnrealShare, UnrealI, UPak) with vertex animation and the package textures; maps Maps/*.unr show the level BSP with textures from Textures/*.utx. Procedural textures (fire, water) are shown as stills.",
+      "hint": "Open “Game folder” (the Unreal / Unreal Gold folder with System, Textures, Maps): the packages are attached automatically. Monsters, weapons and items are LodMesh objects from System/*.u (UnrealShare, UnrealI, UPak) with vertex animation and the package textures; maps Maps/*.unr show the level BSP with textures from Textures/*.utx and mesh actors (decorations, items, monsters) in the first frame of their animation, with the mesh, skins and scale taken from the classes in System/*.u. Procedural textures (fire, water) are shown as stills.",
       "archiveLabel": "Open packages…"
     },
     "ut99": {
       "title": "Unreal Tournament (UT99, Unreal Engine 1) — characters, weapons, maps",
-      "hint": "Open “Game folder” (the Unreal Tournament folder with System, Textures, Maps): the packages are attached automatically. Characters, weapons and items are LodMesh objects from System/*.u (Botpack, UnrealShare, UnrealI) with vertex animation; maps Maps/*.unr show the level BSP with textures from Textures/*.utx. Procedural textures (fire, water) are shown as stills.",
+      "hint": "Open “Game folder” (the Unreal Tournament folder with System, Textures, Maps): the packages are attached automatically. Characters, weapons and items are LodMesh objects from System/*.u (Botpack, UnrealShare, UnrealI) with vertex animation; maps Maps/*.unr show the level BSP with textures from Textures/*.utx and mesh actors (decorations, items, monsters) in the first frame of their animation, with the mesh, skins and scale taken from the classes in System/*.u. Procedural textures (fire, water) are shown as stills.",
       "archiveLabel": "Open packages…"
     },
     "ut2004": {

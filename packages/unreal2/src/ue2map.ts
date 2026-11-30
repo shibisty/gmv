@@ -1,14 +1,16 @@
-// Unreal Engine 2 maps (Lineage II, MAPS/xx_yy.unr): TerrainInfo terrain and StaticMeshActor placement.
+// Unreal Engine 1–2 maps: Lineage II / UT2004 / Unreal II (.unr, .ut2, .un2) and UE1 (Unreal, UT99 .unr).
 // Terrain: a G16 height map (TerrainMap), step TerrainScale (X, Y per cell, Z per 1/256 of height from 32768),
 // centre = Location; layers are textures with AlphaMap masks (per-vertex blending, as in Far Cry 2), holes come from
-// QuadVisibilityBitmap. Actors: StaticMesh, Location, Rotation, DrawScale, DrawScale3D, Skins.
-// UE space is left-handed: Y is mirrored, ×0.01 = metres (as for meshes). The level BSP (the largest Model) is built
-// from its nodes and surfaces (bsp.ts).
+// QuadVisibilityBitmap. Actors: StaticMesh, Location, Rotation, DrawScale, DrawScale3D, Skins; UE1 actors drawn as meshes
+// (DT_Mesh) take Mesh / skins / DrawScale from the class defaults (ue1class.ts). UE space is left-handed: Y is mirrored,
+// ×0.01 = metres (as for meshes). The level BSP (the largest Model) is built from its nodes and surfaces (bsp.ts).
 import { boundsOf, computeNormals } from '@gmvjs/core/geometry';
 import { bspPolys, levelModel, PF, readBsp, readBspOld } from './bsp';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { resolveObj } from './ue2archive';
+import { classDefaults } from './ue1class';
+import { ue1FrameParts, UE1_MESH_CLASSES } from './ue1mesh';
 import { material, staticMeshParts } from './ue2mesh';
 import { decodeL2, propNum, propObj, readProps, skipStateFrame, UPackage, UReader, type UExport, type UProp } from './ue2pkg';
 import { decodeUeTexture, readUeTextureMip, TEXF } from './ue2tex';
@@ -127,6 +129,57 @@ async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[])
   return meshes;
 }
 
+const DT_MESH = 2;
+/** UE1 map exports that are not actors (old maps keep actors at the top level, without RF_HasStack). */
+const UE1_NOT_ACTORS = new Set(['Model', 'Vectors', 'BspNodes', 'BspSurfs', 'Verts', 'Polys', 'Level', 'LevelSummary', 'TextBuffer', 'Texture', 'Palette', 'Sound', 'Music', 'Brush', 'Mover', 'Light', 'PathNode', 'ReachSpec', 'FireTexture', 'WaterTexture', 'WaveTexture', 'WetTexture', 'IceTexture', 'ScriptedTexture', 'Font', 'Class', 'Package']);
+
+/**
+ * A UE1 map actor drawn as a mesh: its own properties over the class defaults (System/*.u). DrawType must be DT_Mesh;
+ * inventory shows PickupViewMesh (as BecomePickup does); textures: MultiSkins[i], else the mesh's own, else Skin.
+ * The mesh is placed at Location + PrePivot, turned by Rotation, scaled by DrawScale, in the frame of AnimSequence/AnimFrame.
+ */
+async function ue1Actor(pkg: UPackage, e: UExport, B: LevelBuilder, protos: Map<string, { pi: number; parts: Mesh[] } | null>, missing: Set<string>,
+  st: { placed: number; total: number; noClass: Set<string> }): Promise<void> {
+  if (e.className === 'LevelInfo' || e.className === 'Camera') return;
+  let own: Map<string, UProp>;
+  try { const r = await pkg.reader(e); skipStateFrame(e, r); own = readProps(pkg, r); } catch { return; }
+  if (!own.has('Location') && !own.has('Level')) return;
+  const def = await classDefaults(pkg, e.classIndex);
+  if (!def.props.size && e.classIndex < 0) { st.noClass.add(e.className); return; }
+  const get = (k: string) => own.get(k) ?? def.props.get(k);
+  const src = (k: string) => (own.has(k) ? pkg : def.pkgOf.get(k) ?? pkg);
+  const num = (k: string, d: number) => { const v = get(k)?.value; return typeof v === 'number' ? v : typeof v === 'boolean' ? +v : d; };
+  if ((own.has('DrawType') ? num('DrawType', 1) : num('DrawType', 1)) !== DT_MESH || get('bHidden')?.value === true) return;
+  const pv = typeof get('PickupViewMesh')?.value === 'number' && get('PickupViewMesh')!.value ? 'PickupViewMesh' : 'Mesh';
+  const meshRef = num(pv, 0);
+  if (!meshRef) return;
+  st.total++;
+  const mpkg = src(pv), hit = await resolveObj(mpkg, meshRef);
+  if (!hit || !UE1_MESH_CLASSES.has(hit.exp.className)) { missing.add(mpkg.objPath(meshRef)); return; }
+  // textures by index: MultiSkins[i] → the mesh's → Skin
+  const skins: Array<{ pkg: UPackage; ref: number } | null> = [];
+  for (let i = 0; i < 8; i++) { const k = i ? `MultiSkins[${i}]` : 'MultiSkins'; const v = get(k)?.value; skins.push(typeof v === 'number' && v ? { pkg: src(k), ref: v } : null); }
+  const skinV = get('Skin')?.value, skin = typeof skinV === 'number' && skinV ? { pkg: src('Skin'), ref: skinV } : null;
+  const seq = pv === 'Mesh' && typeof get('AnimSequence')?.value === 'string' ? (get('AnimSequence')!.value as string) : '', at = num('AnimFrame', 0);
+  const key = `${hit.pkg.objPath(hit.pkg.exports.indexOf(hit.exp) + 1)}|${seq}|${at.toFixed(3)}|${skins.map((k) => (k ? k.pkg.objPath(k.ref) : '')).join(',')}|${skin ? skin.pkg.objPath(skin.ref) : ''}`;
+  let pr = protos.get(key);
+  if (pr === undefined) {
+    pr = null;
+    try {
+      const fp = await ue1FrameParts(hit.pkg, hit.exp, { seq, at }, (ti, meshTex) => skins[ti] ?? (meshTex ? { pkg: hit.pkg, ref: meshTex } : skin ?? { pkg: hit.pkg, ref: 0 }));
+      for (const m of fp.missing) missing.add(m);
+      if (fp.meshes.length) pr = { pi: B.proto(key, fp.meshes, 'ue1', (p) => `актёры · ${(p.texture || p.name).split('.').pop()}`), parts: fp.meshes };
+    } catch { missing.add(hit.exp.name); }
+    protos.set(key, pr);
+  }
+  if (!pr) return;
+  const loc = propVec(own, 'Location', [0, 0, 0]), pp = own.has('PrePivot') ? propVec(own, 'PrePivot', [0, 0, 0]) : [0, 0, 0];
+  const ds = (pv === 'PickupViewMesh' ? num('PickupViewScale', 0) : 0) || num('DrawScale', 1) || 1;
+  const M = actorMatrix([loc[0]! + pp[0]!, loc[1]! + pp[1]!, loc[2]! + pp[2]!], propVec(own, 'Rotation', [0, 0, 0]), [ds, ds, ds]);
+  B.place(pr.pi, pr.parts, M, e.name, e.className);
+  st.placed++;
+}
+
 export async function loadUe2Map(main: VFile): Promise<Model> {
   const data = decodeL2(new Uint8Array(await main.arrayBuffer()), main.name);
   const pkg = UPackage.fromBytes(data, main.name);
@@ -134,8 +187,10 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   const ground: Mesh[] = [];
   const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>();
   let placed = 0, actors = 0, models = 0;
+  const ue1 = pkg.ver <= 69, meshActors = { placed: 0, total: 0, noClass: new Set<string>() };
   for (const e of pkg.exports) {
     const cls = e.className;
+    if (ue1 && !UE1_NOT_ACTORS.has(cls)) { await ue1Actor(pkg, e, B, protos, missing, meshActors); continue; }
     if (cls !== 'TerrainInfo' && !/StaticMeshActor$/.test(cls)) { if (cls === 'Model') models++; continue; }
     let props: Map<string, UProp>;
     try { const r = await pkg.reader(e); skipStateFrame(e, r); props = readProps(pkg, r); } catch { continue; }
@@ -164,7 +219,10 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     B.place(pr.pi, pr.parts, M, e.name, pkg.objPath(smRef).split('.')[0] ?? 'StaticMesh');
     placed++;
   }
-  info.push(`Объектов StaticMesh: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}`);
+  if (ue1) {
+    info.push(`Актёров с мешами: ${meshActors.placed} из ${meshActors.total} (декорации, предметы, монстры — первый кадр их анимации)`);
+    if (meshActors.noClass.size) info.push(`Классы не найдены: ${meshActors.noClass.size} (${[...meshActors.noClass].slice(0, 6).join(', ')}${meshActors.noClass.size > 6 ? '…' : ''}) — откройте «Папку игры» с System/*.u`);
+  } else info.push(`Объектов StaticMesh: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}`);
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры» с StaticMeshes`);
   // level BSP: the brush geometry (walls, floors of UE1 and UT2004 maps)
   const bsp: Mesh[] = [];
