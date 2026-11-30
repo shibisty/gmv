@@ -253,6 +253,26 @@ async function sharedMotions(sets: ReturnType<typeof animSets>, bones: GemBone[]
   return out;
 }
 
+/**
+ * Model files whose blueprints use one of the scripts defined in an animation file (ArmorAnims.gem → MarineLightBody.gem…),
+ * full characters (blueprints with attached heads) first.
+ */
+async function animUsers(archives: readonly Archive[], anims: GemFile): Promise<VFile[]> {
+  const defined = new Set(anims.objects.filter((o) => o.cls === 'GemScripts').map((o) => o.name.toLowerCase()));
+  const found: Array<{ file: VFile; score: number; path: string }> = [];
+  if (!defined.size) return [];
+  for (const a of archives) for (const e of a.entries) {
+    if (!/\.gem$/i.test(e.path) || /anims[^/]*\.gem$/i.test(e.path)) continue;
+    // not cached: every model file of the game is looked at once
+    const g = await a.read(e).then((b) => parseGem(b)).catch(() => null);
+    const bps = g?.objects.filter((o) => o.cls === 'GemBlueprint' && ref(g, o, 'Model')) ?? [];
+    if (!g || !bps.length || !blueprintScripts(g, bps).some((n) => defined.has(n))) continue;
+    const full = bps.some((bp) => gemAttachments(g, bp, new Map([...gemParams(bp)].map(([k, v]) => [k.toLowerCase(), v[0]!]))).length);
+    found.push({ file: a.fileOf(e), score: full ? 1 : 0, path: e.path.toLowerCase() });
+  }
+  return found.sort((x, y) => y.score - x.score || x.path.localeCompare(y.path)).map((x) => x.file);
+}
+
 /** Names of the GemScripts a blueprint uses (through CommonBlueprint too): "ArmorAnimsScripts", "MercFem", "SkaarjAnimScripts"… */
 export function blueprintScripts(g: GemFile, bps: readonly GemObject[]): string[] {
   const r = new Set<string>(), seen = new Set<GemObject>();
@@ -439,7 +459,19 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
     models = gemModels(g);
   }
   if (!models.length) {
-    if (g.objects.some((o) => o.cls === 'GemBoneFrames')) throw new MotionOnlyError(`${main.name}: только анимации — откройте сначала модель персонажа`);
+    if (g.objects.some((o) => o.cls === 'GemBoneFrames')) {
+      const archives = ctx?.archives;
+      throw new MotionOnlyError(`${main.name}: только анимации — откройте сначала модель персонажа`, archives && (async (options) => {
+        // the first user model whose skeleton takes these animations (EnergyRifleTest uses Izarian scripts but not their bones)
+        for (const file of (await animUsers(archives, g)).slice(0, 6)) {
+          const m = await loadGem(file, { archives, options: { anims: main.name, ...options } }).catch(() => null);
+          if (!m?.motions.length) continue;
+          m.info.unshift(`Анимации ${main.name} показаны на модели ${file.name}`);
+          return m;
+        }
+        return null;
+      }));
+    }
     throw new Error(`${main.name}: в файле нет моделей (только скрипты)`);
   }
   // characters: blueprints with a model and other blueprints (heads, helmets) from neighbouring .gem files attached to bones

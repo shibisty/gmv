@@ -276,7 +276,25 @@ export class ViewerSession {
     this.progress(tr('session.loadingName', { name: main.name }));
     await this.yieldUI();
     try {
-      const model = await format.load(main, this.loadContext(files, main, options));
+      let model: Model;
+      try { model = await format.load(main, this.loadContext(files, main, options)); }
+      catch (e) {
+        if (!(e instanceof MotionOnlyError)) throw e;
+        // an animation file: added to the current model when it fits, otherwise shown on the model the format suggests
+        if (this.model?.loadMotions && this.main !== main) {
+          if (!e.fallback) { await this.loadMotions(main); return this.model; }
+          try {
+            const list = await this.model.loadMotions(main);
+            this.motions.push(...list.map((m) => ({ ...m, source: main!.name })));
+            this.emit('motions', this.motions);
+            this.status(tr('session.motionsAdded', { n: list.length, name: main.name }));
+            return this.model;
+          } catch { /* does not fit: try the fallback model */ }
+        }
+        const alt = e.fallback ? await e.fallback(options) : null;
+        if (!alt) throw e;
+        model = alt;
+      }
       this.lastLoad = { files, options };
       model.normalY ??= this.registry.engine(format.engine)?.normalY ?? 'dx';
       this.model = model; this.format = format; this.main = main; this.lastFailure = null;
@@ -290,7 +308,6 @@ export class ViewerSession {
       this.status(tr('session.loaded', { name: main.name }));
       return model;
     } catch (e) {
-      if (e instanceof MotionOnlyError && this.model?.loadMotions) { await this.loadMotions(main); return this.model; }
       console.error(e);
       this.lastFailure = { file: main, format: format.id, error: errMsg(e) };
       this.status(tr('session.error', { error: errMsg(e) }), true);

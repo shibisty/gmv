@@ -365,4 +365,9 @@ export interface Model {
 /** "The file contains only an animation" error: the session will try to add it as an animation. */
 export class MotionOnlyError extends Error {
   readonly motionOnly = true;
+  /**
+   * A model to show these animations on when the current one cannot take them (Golem: the character whose blueprint
+   * uses this animation set). Gets the load options, so model options keep working while this file stays the main one.
+   */
+  constructor(message: string, readonly fallback?: (options: Readonly<Record<string, string>>) => Promise<Model | null>) { super(message); }
 }
