@@ -14,7 +14,7 @@ import { decodeUeTexture, resolveMaterial } from './ue2tex';
 const S = 0.01;
 
 /** An array of structs in an array property: each element has its own property list up to "None". */
-function structArray(pkg: UPackage, p: UProp | undefined): Array<Map<string, UProp>> {
+export function structArray(pkg: UPackage, p: UProp | undefined): Array<Map<string, UProp>> {
   const v = p?.value as { array?: Uint8Array } | undefined;
   if (!v?.array) return [];
   const r = new UReader(v.array, pkg.ver, pkg.lic), n = r.idx(), out: Array<Map<string, UProp>> = [];
@@ -72,7 +72,7 @@ export function makeMesh(name: string, mat: MatInfo, P: number[], N: number[], U
   } as Mesh;
 }
 
-async function exportOf(main: VFile): Promise<{ pkg: UPackage; exp: UExport; r: UReader }> {
+export async function exportOf(main: VFile): Promise<{ pkg: UPackage; exp: UExport; r: UReader }> {
   const pkg = ue2PackageOf(main.archive);
   if (!pkg) throw new Error('Меш Unreal Engine 2 открывается из пакета (.usx/.ukx): откройте пакет или «Папку игры»');
   const { exp: i } = JSON.parse(new TextDecoder().decode(new Uint8Array(await main.arrayBuffer()))) as { exp: number };
@@ -190,9 +190,15 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
 /**
  * Conviction SkeletalMesh: the object holds the material list (after the properties: a count and compact references to
  * SCX_* / SCC_* materials) and the skeleton (big-endian Bone records); the geometry is in `<name>_l3d` (40-byte skinned
- * vertices with per-section bone maps). Animations live in AnimationsBundle — not read yet.
+ * vertices with per-section bone maps). Animations come from AnimationsBundle (`leadanim.ts`).
  */
 async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadContext): Promise<Model> {
+  const p = await leadSkeletalParts(pkg, exp, r);
+  return leadModel(exp.name, p.meshes, p.nodes, p.info, ctx);
+}
+
+/** A Conviction SkeletalMesh as meshes (bone numbers of its own skeleton) and the skeleton's nodes in our space. */
+export async function leadSkeletalParts(pkg: UPackage, exp: UExport, r: UReader): Promise<{ meshes: Mesh[]; nodes: SkeletonNode[]; info: string[] }> {
   const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
   if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
   const secs = parseLeadMesh((await pkg.reader(le)).u8);
@@ -234,6 +240,11 @@ async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadC
   }
   const info = [`Splinter Cell: Conviction SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic})`, `Секций ${secs.length}, вершин ${verts}, треугольников ${tris}, костей ${nodes.length}`];
   if (missing.length) info.push(`Материалы без текстуры: ${[...new Set(missing)].join('; ')}`);
+  return { meshes, nodes, info };
+}
+
+/** A Conviction character: the skeleton in the bind pose and the body clips of the opened AnimationsBundle (by the name's kind). */
+export async function leadModel(name: string, meshes: Mesh[], nodes: SkeletonNode[], info: string[], ctx?: LoadContext): Promise<Model> {
   if (!nodes.length) return { meshes, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
   const skeleton = new NodeSkeleton(nodes);
   skeleton.pose(null, 0, false);
@@ -242,7 +253,7 @@ async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadC
   // body clips only for the biped skeleton (bones 0–52: root, hips, spine, arms, legs), not for weapons and cameras
   if (ctx && nodes.length > 52 && /hips/i.test(nodes[1]!.name)) {
     const { leadClips, leadClipFor, leadMotion, parseLeadClip } = await import('./leadanim');
-    const clips = (await leadClips(ctx.archives)).filter((c) => leadClipFor(exp.name, c.name));
+    const clips = (await leadClips(ctx.archives)).filter((c) => leadClipFor(name, c.name));
     for (const c of clips) motions.push({ kind: 'node', name: c.name, tps: 15, chan: new Map(), duration: 0, source: 'model',
       load: async () => ({ ...leadMotion(c.name, parseLeadClip(new Uint8Array(await c.blob.slice(c.off, c.off + c.size).arrayBuffer())), nodes, S), source: 'model' }) } as NodeMotion);
     info.push(motions.length ? `Анимаций ${motions.length} (data/AnimationsBundle)` : 'Анимации: откройте папку игры с data/AnimationsBundle');

@@ -64,12 +64,12 @@ function leadMesh(): Uint8Array {
 }
 
 /** LEAD package: v100/90, the extra i32 before the flags, u32 names in the tables, names without nulls and flags. */
-function leadPackage(): Uint8Array {
-  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'LeadMesh', 'Tri', 'Tri_l3d', 'All', 'CollisionShape', 'Group', 'Tag', 'DrawScale', 'Location', 'Vector'];
+function leadPackage(lic = 90): Uint8Array {
+  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'LeadMesh', 'Tri', 'Tri_l3d', 'All', 'CollisionShape', 'Group', 'Tag', 'DrawScale', 'Location', 'Vector', 'Matrix', 'Plane', 'XPlane', 'YPlane', 'ZPlane', 'WPlane', 'X', 'Y', 'Z', 'W'];
   const ni = (s: string) => names.indexOf(s);
   const mesh = leadMesh(), sm = new W().i32(0).u;
   const w = new W();
-  w.i32(0x9e2a83c1).u16(100).u16(90).i32(0).i32(1);
+  w.i32(0x9e2a83c1).u16(100).u16(lic).i32(0).i32(1);
   const hdr = w.b.length;
   w.i32(0).i32(0).i32(0).i32(0).i32(0).i32(0); // tables, patched below
   while (w.b.length < 64) w.u8(0);
@@ -134,6 +134,31 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     expect(pkg.names[8]).toBe('Tri_l3d');
     expect(pkg.imports.map((i) => i.name)).toEqual(['Engine', 'StaticMesh', 'LeadMesh', 'CollisionShape']);
     expect(pkg.exports.map((e) => `${e.className}:${e.name}`)).toEqual(['CollisionShape:All', 'StaticMesh:Tri', 'LeadMesh:Tri_l3d', 'CollisionShape:CollisionShape_26']);
+  });
+
+  it('NPC presets (legopresets/*.ulx) are licensee 81 with the same extra i32 before the flags', async () => {
+    const u = leadPackage(81);
+    const pkg = await UPackage.open(async (s, e) => u.subarray(s, e), u.length, 'test.ulx', { lead: true });
+    expect(pkg.exports.map((e) => e.name)).toEqual(['All', 'Tri', 'Tri_l3d', 'CollisionShape_26']);
+    expect(UPackage.fromBytes(u, 'test.ulx').lead).toBe(true);
+  });
+
+  it('a preset attachment matrix (BoneMat: rows XPlane…WPlane in the bone frame) into our space', async () => {
+    const { leadBoneMat } = await import('../src/leadlego');
+    const pkg = UPackage.fromBytes(leadPackage(), 'test.usx'), n = (s: string) => pkg.names.indexOf(s);
+    const plane = (x: number, y: number, z: number, w: number) => {
+      const t = new W();
+      ([['X', x], ['Y', y], ['Z', z], ['W', w]] as const).forEach(([k, v]) => t.i32(n(k)).u8(0x24).f32(v));
+      return t.i32(n('None')).u;
+    };
+    // a 90° turn about Z and a 17 cm offset along the bone
+    const m = new W();
+    ([['XPlane', plane(0, 1, 0, 0)], ['YPlane', plane(-1, 0, 0, 0)], ['ZPlane', plane(0, 0, 1, 0)], ['WPlane', plane(17, 2, 0, 1)]] as const)
+      .forEach(([k, v]) => m.i32(n(k)).u8(0x5a).i32(n('Plane')).u8(v.length).bytes(v));
+    m.i32(n('None'));
+    const M = leadBoneMat(pkg, { name: 'BoneMat', type: 10, index: 0, value: { struct: 'Matrix', data: m.u } })!;
+    // mirrored Y: the turn goes the other way, the offset is in metres with y negated
+    expect(Array.from(M).map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0.17, -0.02, 0, 1]);
   });
 
   it('detected by its name table; properties with u32 names, a stripped value is skipped', () => {

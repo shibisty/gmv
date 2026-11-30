@@ -419,12 +419,14 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
     if (/\.unr$/i.test(f.name)) { if (coveredVirtual(v, 0, Math.min(v.size, 64))) entries.push({ path: v.name.toLowerCase(), size: v.size, map: v }); continue; }
     // texture packages: only opened (materials are found through them), objects are not listed
     if (/\.utx$/i.test(f.name)) { try { packageArchive(await openLeadPackage(v), v.name, () => false); } catch { /* no header */ } continue; }
-    if (!/\.(usx|ukx)$/i.test(f.name)) continue;
+    // meshes, characters and NPC presets (animations/legopresets/*.ulx: LegoPreset)
+    if (!/\.(usx|ukx|ulx)$/i.test(f.name)) continue;
     let pkg: UPackage;
     try { pkg = await openLeadPackage(v); } catch { continue; }
     const byName = new Map<string, number>();
     pkg.exports.forEach((e, i) => { if (e.className === 'LeadMesh') byName.set(e.name.toLowerCase(), i); });
     const inner = packageArchive(pkg, v.name, (e, _i, kind) => {
+      if (kind === 'lego') return coveredVirtual(v, e.offset, e.offset + e.size);
       if (kind !== 'sm' && kind !== 'skm') return false;
       const l = byName.get(`${e.name.toLowerCase()}_l3d`);
       const le = l === undefined ? null : pkg.exports[l]!;

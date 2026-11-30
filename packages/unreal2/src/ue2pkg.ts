@@ -149,7 +149,7 @@ export async function unpackSdc(u8: Uint8Array, name = ''): Promise<Uint8Array> 
  * after the first name comes the length of the next one, not a zero.
  */
 export function isLeadPackage(ver: number, lic: number, names: Uint8Array): boolean {
-  if (ver !== 100 || lic < 85 || lic > 95 || names.length < 2) return false;
+  if (ver !== 100 || lic < 80 || lic > 95 || names.length < 2) return false;
   const n = names[0]!;
   return n > 0 && n < 64 && names.length > n + 1 && names[n + 1] !== 0;
 }
@@ -180,7 +180,8 @@ export class UPackage {
   /** The whole package in memory (decrypted). */
   static fromBytes(data: Uint8Array, fileName = ''): UPackage {
     const p = new UPackage(fileName, async (o, e) => data.subarray(o, e));
-    if (data.length >= 64) { const dv = new DataView(data.buffer, data.byteOffset, 64), x = scxHeader(pkgVersion(dv), dv.getUint16(6, true)) ? 4 : 0, no = dv.getInt32(16 + x, true); if (no > 0 && no < data.length) p.lead = isLeadPackage(pkgVersion(dv), dv.getUint16(6, true), data.subarray(no, no + 256)); }
+    // LEAD packages (licensee 80–95, Conviction presets 81) also carry the extra i32
+    if (data.length >= 64) { const dv = new DataView(data.buffer, data.byteOffset, 64), x = scxHeader(pkgVersion(dv), dv.getUint16(6, true)) || (pkgVersion(dv) === 100 && dv.getUint16(6, true) >= 80) ? 4 : 0, no = dv.getInt32(16 + x, true); if (no > 0 && no < data.length) p.lead = isLeadPackage(pkgVersion(dv), dv.getUint16(6, true), data.subarray(no, no + 256)); }
     p.parseTables(data, 0, data, 0, data.length);
     return p;
   }
@@ -192,7 +193,7 @@ export class UPackage {
     const h = await read(0, Math.min(size, 64));
     const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
     if (h.length < 36 || dv.getUint32(0, true) !== UE_PKG_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
-    const ver = pkgVersion(dv), lic = dv.getUint16(6, true), x = scxHeader(ver, lic) ? 4 : 0;
+    const ver = pkgVersion(dv), lic = dv.getUint16(6, true), x = scxHeader(ver, lic) || p.lead ? 4 : 0;
     const no = dv.getInt32(16 + x, true), eo = dv.getInt32(24 + x, true), io = dv.getInt32(32 + x, true), nn = dv.getInt32(12 + x, true);
     if (no < 0 || no > size || eo < 0 || eo > size || io < 0 || io > size) throw new Error(`${fileName}: повреждённый заголовок пакета`);
     // names: by an estimated length, reading more if needed
@@ -212,7 +213,7 @@ export class UPackage {
     const r = new UReader(head);
     r.u32();
     r.u16(); this.ver = pkgVersion(r.dv); this.lic = r.u16();
-    if (scxHeader(this.ver, this.lic)) r.u32();
+    if (scxHeader(this.ver, this.lic) || this.lead) r.u32();
     this.flags = r.u32();
     if (this.ver < 60 || (this.ver > 140 && !hashedNames(this.ver))) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
