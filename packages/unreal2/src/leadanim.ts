@@ -72,12 +72,15 @@ export function parseLeadClip(u8: Uint8Array): LeadClip {
   if (u8.length < 0xc4 || dv.getUint32(0, true) !== 0x1a446e41) throw new Error('не клип анимации Conviction (AnD)');
   const duration = dv.getFloat32(0xa0, true), T = (k: number) => dv.getUint32(0xa4 + k * 4, true) * 4;
   const m1 = bitsOf(u8, 0x14), m2 = bitsOf(u8, 0x30);
-  const at = T(5);
-  if (!at || at + 16 > u8.length || u8[at + 4] !== 8) throw new Error('в клипе нет блока поворотов');
-  const nc = dv.getUint16(at + 8, true), frames = dv.getUint16(at + 10, true), fps = dv.getUint32(at + 12, true) || 15;
+  // rotations every frame; a few clips have none (only the path): their frame count comes from the path's tracks
+  const at = T(5), hasRot = at > 0 && at + 16 <= u8.length && u8[at + 4] === 8;
+  const g = T(2) || T(1);
+  const nc = hasRot ? dv.getUint16(at + 8, true) : 0, fps = (hasRot ? dv.getUint32(at + 12, true) : 15) || 15;
+  const frames = hasRot ? dv.getUint16(at + 10, true) : g && g + 12 <= u8.length ? dv.getUint16(g + 8, true) : 0;
+  if (!frames) throw new Error('в клипе нет ни поворотов, ни пути');
   const nb = Math.min(nc >> 2, m1.length), nw = (nc >> 2) * frames;
   if (at + 16 + nw * 4 > u8.length) throw new Error('блок поворотов за пределами клипа');
-  const rotAll = new Uint32Array(u8.slice(at + 16, at + 16 + nw * 4).buffer);
+  const rotAll = hasRot ? new Uint32Array(u8.slice(at + 16, at + 16 + nw * 4).buffer) : new Uint32Array(0);
   const rot = nb === nc >> 2 ? rotAll : new Uint32Array(frames * nb).map((_, i) => rotAll[Math.floor(i / nb) * (nc >> 2) + (i % nb)]!);
   let keyBones: number[] = [], keyTimes: number[] = [], keyRot = new Uint32Array(0);
   const kt = T(6);
@@ -92,7 +95,6 @@ export function parseLeadClip(u8: Uint8Array): LeadClip {
   }
   // positions: the character's path, else the root's tracks (objects)
   let pos: Float32Array | null = null, yaw: Int16Array | null = null;
-  const g = T(2) || T(1);
   if (g) {
     const xyz: Array<Float32Array | null> = [null, null, null];
     for (let p = g; p + 12 <= u8.length;) {

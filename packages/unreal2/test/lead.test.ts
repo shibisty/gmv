@@ -258,6 +258,11 @@ describe('Splinter Cell: Conviction animations (AnimationsBundle)', () => {
     expect([c.frames, c.fps, c.rotBones, c.keyBones, c.keyTimes.length]).toEqual([2, 15, [0, 1], [2], 2]);
     expect(Array.from(c.pos!)).toEqual([10, 0, 90, 10, 0, 80]);
     expect(Array.from(c.yaw!)).toEqual([16384, 0]);
+    // without the rotation block (a few clips): only the path
+    const u = clip();
+    new DataView(u.buffer).setUint32(0xa4 + 5 * 4, 0, true);
+    const p = parseLeadClip(u);
+    expect([p.frames, p.rotBones.length, p.rot.length, p.pos!.length]).toEqual([2, 0, 0, 6]);
   });
 
   it('the bundle directory with names from the debug info; the clip on a skeleton: bind · rotation, the path turned by the heading', async () => {
