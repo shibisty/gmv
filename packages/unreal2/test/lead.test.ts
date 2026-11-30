@@ -2,7 +2,7 @@
 // containers, LEAD package tables and a LeadMesh read as a StaticMesh.
 import { describe, expect, it } from 'vitest';
 import { lzxDecompress, xmemDecompress } from '../src/lzx';
-import { isEpck, leadMaterialTextures, leadObjectRecords, leadTexture, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
+import { isEpck, parseLeadSkeleton, leadMaterialTextures, leadObjectRecords, leadTexture, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
 import { readProps, UPackage, UReader } from '../src/ue2pkg';
 import { loadUe2StaticMesh } from '../src/ue2mesh';
 import { W } from '@gmvjs/test-utils/ue2';
@@ -190,5 +190,22 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     const ref = (name: number, v: number) => new W().i32(8).i32(name).i32(1).i32(0xf855354d).i32(v).i32(0).u;
     const body = cat(ref(0xbd7d8f02, 0x222), ref(0x95e5753d, 0x111));
     expect(leadMaterialTextures(cat(u32(0), u32(body.length), body))).toEqual({ diffuse: 0x222, normal: 0x111, specular: 0 });
+  });
+
+  it('skeleton: big-endian Bone records with world rotation, world position, index and parent', () => {
+    const be = new W();
+    const f32 = (v: number) => { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v); be.bytes(new Uint8Array(d.buffer)); };
+    const u32b = (v: number) => be.bytes([v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255]);
+    const bone = (name: string, i: number, parent: number, z: number) => {
+      u32b(0xffffffff); be.bytes([0x42, 0x6f, 0x6e, 0x65]); u32b(0x3ade68b1); u32b(6);
+      for (let k = 0; k < 4; k++) { f32(0); f32(0); f32(0); f32(1); } // world, inverse, local, inverse
+      f32(0); f32(0); f32(z); f32(0); f32(0); f32(0); f32(0); // world position, distance, local position
+      be.bytes([0, i, (parent >> 8) & 255, parent & 255, 0, 0, 0xff, 0xff]);
+      u32b(0xfffffffe); u32b(0x12345678); u32b(name.length); be.bytes([...name].map((c) => c.charCodeAt(0)));
+    };
+    bone('Root', 0, -1, 90); bone('Spine', 1, 0, 100);
+    const b = parseLeadSkeleton(be.u);
+    expect(b.map((x) => [x.name, x.parent, x.t[2]])).toEqual([['Root', -1, 90], ['Spine', 0, 100]]);
+    expect(b[1]!.q).toEqual([0, 0, 0, 1]);
   });
 });

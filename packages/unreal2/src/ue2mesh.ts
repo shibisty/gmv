@@ -2,10 +2,10 @@
 // UE space is left-handed, Z up, centimetres: the viewer mirrors Y (x, −y, z), ×0.01 = metres. One mirroring
 // makes the original triangle vertex order correct (front faces are counter-clockwise).
 import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
-import { compose, mulCol } from '@gmvjs/core/math';
+import { compose, mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
-import { leadMaterialTextures, leadTexture, parseLeadMesh } from './lead';
+import { leadMaterialTextures, leadTexture, parseLeadMesh, parseLeadSkeleton } from './lead';
 import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';
@@ -166,7 +166,7 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
   let mats: number[] = [];
   try { const r = await pkg.reader(exp); mats = structArray(pkg, readProps(pkg, r).get('Materials')).map((m) => propObj(m, 'Material')); } catch { /* stripped */ }
   const missing: string[] = [], infos: MatInfo[] = [];
-  for (let s = 0; s < secs.length; s++) infos.push(await leadMaterial(pkg, mats[s] ?? 0, missing));
+  for (let s = 0; s < secs.length; s++) infos.push(await leadMaterial(pkg, mats[secs[s]!.material] ?? mats[s] ?? 0, missing));
   const meshes: Mesh[] = [];
   let verts = 0, tris = 0;
   secs.forEach((sec, s) => {
@@ -184,6 +184,58 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
     meshes.push(m); verts += n; tris += I.length / 3;
   });
   return { meshes, missing, sections: secs.length, verts, tris };
+}
+
+/**
+ * Conviction SkeletalMesh: the object holds the material list (after the properties: a count and compact references to
+ * SCX_* / SCC_* materials) and the skeleton (big-endian Bone records); the geometry is in `<name>_l3d` (40-byte skinned
+ * vertices with per-section bone maps). Animations live in AnimationsBundle — not read yet.
+ */
+async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader): Promise<Model> {
+  const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
+  if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
+  const secs = parseLeadMesh((await pkg.reader(le)).u8);
+  const u8 = r.u8;
+  try { readProps(pkg, r); } catch { r.pos = 0; }
+  // the material list: the first count n (1–255) within 512 bytes followed by n references to *_material imports
+  let mats: number[] = [];
+  const isMat = (ref: number) => ref < 0 && /material$/i.test(pkg.imports[-ref - 1]?.className ?? '');
+  for (let p = r.pos; p < Math.min(u8.length - 1, r.pos + 512) && !mats.length; p++) {
+    const n = u8[p]!;
+    if (!n || n > 255) continue;
+    const x = new UReader(u8.subarray(p + 1, Math.min(u8.length, p + 1 + n * 5)), pkg.ver, pkg.lic), list: number[] = [];
+    try { for (let i = 0; i < n; i++) list.push(x.idx()); } catch { continue; }
+    if (list.every(isMat)) mats = list;
+  }
+  const bonesRaw = parseLeadSkeleton(u8);
+  // bones: world matrices in our space (mirrored Y), local = parent⁻¹ · world, offset = world⁻¹
+  const F = (m: ArrayLike<number>) => { const o = Float64Array.from(m); o[1] = -o[1]!; o[4] = -o[4]!; o[6] = -o[6]!; o[9] = -o[9]!; o[13] = -o[13]!; return o; };
+  const world = bonesRaw.map((b) => { const m = F(quatMat([b.q[3]!, b.q[0]!, b.q[1]!, b.q[2]!], b.t)); for (const k of [12, 13, 14]) m[k] = m[k]! * S; return m; });
+  const nodes: SkeletonNode[] = bonesRaw.map((b, i) => ({ name: b.name, parent: b.parent, local: b.parent >= 0 ? mulCol(rigidInv(world[b.parent]!), world[i]!) : world[i]!, offset: rigidInv(world[i]!) }));
+  const missing: string[] = [], meshes: Mesh[] = [];
+  let verts = 0, tris = 0;
+  for (let s = 0; s < secs.length; s++) {
+    const sec = secs[s]!, n = sec.verts.length / 3;
+    const mi = await leadMaterial(pkg, mats[sec.material] ?? 0, missing);
+    const P: number[] = [], N: number[] = [], U: number[] = [], B: number[] = [], W: number[] = [];
+    for (let i = 0; i < n; i++) {
+      P.push(sec.verts[i * 3]! * S, -sec.verts[i * 3 + 1]! * S, sec.verts[i * 3 + 2]! * S);
+      if (sec.normals) N.push(sec.normals[i * 3]!, -sec.normals[i * 3 + 1]!, sec.normals[i * 3 + 2]!);
+      U.push(sec.uvs[i * 2]!, sec.uvs[i * 2 + 1]!);
+      for (let k = 0; k < 4; k++) { const b = sec.bones?.[i * 4 + k] ?? 0; B.push(b < nodes.length ? b : 0); W.push(sec.weights?.[i * 4 + k] ?? (k ? 0 : 1)); }
+    }
+    const I = Array.from(sec.indices).filter((_, k, a) => k < a.length - (a.length % 3));
+    if (I.some((v) => v >= n)) throw new Error(`${exp.name}: индекс вершины за пределами секции ${s}`);
+    const m = makeMesh(`${s} · ${mi.name ? mi.name.split('.').pop() : 'без материала'}`, mi, P, N.length ? N : [], U, I, nodes.length ? B : undefined, nodes.length ? W : undefined);
+    if (!sec.normals) m.nor = computeNormals(m.pos, m.indices);
+    meshes.push(m); verts += n; tris += I.length / 3;
+  }
+  const info = [`Splinter Cell: Conviction SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic})`, `Секций ${secs.length}, вершин ${verts}, треугольников ${tris}, костей ${nodes.length}`, 'Анимации (AnimationsBundle) пока не читаются'];
+  if (missing.length) info.push(`Материалы без текстуры: ${[...new Set(missing)].join('; ')}`);
+  if (!nodes.length) return { meshes, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
+  const skeleton = new NodeSkeleton(nodes);
+  skeleton.pose(null, 0, false);
+  return { meshes, skeleton, motions: [], bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
 }
 
 const leadMats = new WeakMap<UPackage, Map<number, Promise<MatInfo>>>();
@@ -204,7 +256,9 @@ function leadMaterial(pkg: UPackage, ref: number, missing: string[]): Promise<Ma
         const t = leadMaterialTextures((await hit.pkg.reader(lm)).u8);
         const img = t.diffuse ? await leadTexture(t.diffuse) : null;
         if (!img) return { name, alpha: 'none', twoSided: false, error: 'текстуры нет в открытых .ass' };
-        return { name, image: img, alpha: 'none', twoSided: false };
+        // hair cards cut by the colour map's alpha; glass and blend materials are translucent
+        const cls = hit.exp.className, alpha = /hair/i.test(cls) ? 'test' : /glass|blend/i.test(cls) ? 'blend' : 'none';
+        return { name, image: img, alpha, twoSided: alpha !== 'none' };
       } catch { return { name, alpha: 'none', twoSided: false, error: 'данных LeadMaterial нет в открытых .umd' }; }
     })();
     m.set(ref, p);
@@ -355,6 +409,7 @@ function ctSkeleton<B>(pkg: UPackage, r: UReader, nPoints: number, bone: (x: URe
 }
 
 async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean): Promise<Model> {
+  if (pkg.lead) return leadSkeletal(pkg, exp, r);
   const props = readProps(pkg, r);
   skip(r, 25 + 16);
   // ULodMesh

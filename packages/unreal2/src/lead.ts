@@ -217,12 +217,18 @@ export function leadObjectRecords(u8: Uint8Array): LeadRec[] {
 }
 
 // name hashes of LeadMesh fields
-const H_SECTIONS = 0xfd05cc84, H_VB = 0x41b23fd3, H_IB = 0xa3e27d55, H_COUNT = 0x5aeaa45a, H_ICOUNT = 0xc0f5878a, H_STRIDE = 0xd7fe4b2b, H_DATA = 0x8f90d70b;
+const H_MATERIAL = 0xf325ecdb, H_BONEMAP = 0xe1a5c2d9, H_SECTIONS = 0xfd05cc84, H_VB = 0x41b23fd3, H_IB = 0xa3e27d55, H_COUNT = 0x5aeaa45a, H_ICOUNT = 0xc0f5878a, H_STRIDE = 0xd7fe4b2b, H_DATA = 0x8f90d70b;
 
 /** Texture coordinates: int16 at bytes 12–15 of a vertex (bytes 16–19: the AO / lightmap UV, / 2048). */
 export const LEAD_UV = 2048;
 
-export interface LeadSection { verts: Float32Array; normals: Float32Array | null; uvs: Float32Array; indices: Uint32Array }
+export interface LeadSection {
+  verts: Float32Array; normals: Float32Array | null; uvs: Float32Array; indices: Uint32Array;
+  /** Material number (into the mesh's material list). */
+  material: number;
+  /** Skinned sections (40-byte vertices): 4 skeleton bone numbers (through the section's bone map) and weights per vertex. */
+  bones?: Uint16Array; weights?: Float32Array;
+}
 
 /** LeadMesh: sections, each with its vertex buffer (position, UV as int16 / 2048, biased-byte normal) and 16-bit triangle list. */
 export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
@@ -238,17 +244,57 @@ export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
     const n = u32(find(vb, H_COUNT)), stride = u32(find(vb, H_STRIDE)), vd = find(vb, H_DATA);
     const ni = u32(find(ib, H_ICOUNT)), is = u32(find(ib, H_STRIDE)) || 2, id = find(ib, H_DATA);
     if (!vd || !id || stride < 12 || vd.size < n * stride || id.size < ni * is) throw new Error('LeadMesh: неверный буфер вершин или индексов');
+    // 32 bytes: position, UV, AO UV, tangent, binormal, normal; 40 bytes (skinned): position, 4 bone slots, 4 weights, then the same
+    // the normal is the last 4 bytes, stored as B, G, R (z, y, x) biased bytes (checked against the triangles' facing)
+    const skinned = stride === 40, uvAt = skinned ? 20 : 12, nAt = stride - 4;
     const verts = new Float32Array(n * 3), uvs = new Float32Array(n * 2), normals = stride >= 32 ? new Float32Array(n * 3) : null;
     const nb = (b: number) => (b - 128) / 127;
+    let bones: Uint16Array | undefined, weights: Float32Array | undefined, map: number[] = [];
+    if (skinned) {
+      const bm = find(it, H_BONEMAP);
+      if (bm && bm.size >= 4) { const k = dv.getUint32(bm.off, true); for (let i = 0; i < k && 4 + i * 4 < bm.size; i++) map.push(dv.getUint32(bm.off + 4 + i * 4, true)); }
+      bones = new Uint16Array(n * 4); weights = new Float32Array(n * 4);
+    }
     for (let i = 0; i < n; i++) {
       const o = vd.off + i * stride;
       verts[i * 3] = dv.getFloat32(o, true); verts[i * 3 + 1] = dv.getFloat32(o + 4, true); verts[i * 3 + 2] = dv.getFloat32(o + 8, true);
-      if (stride >= 16) { uvs[i * 2] = dv.getInt16(o + 12, true) / LEAD_UV; uvs[i * 2 + 1] = dv.getInt16(o + 14, true) / LEAD_UV; }
-      if (normals) { normals[i * 3] = nb(u8[o + 20]!); normals[i * 3 + 1] = nb(u8[o + 21]!); normals[i * 3 + 2] = nb(u8[o + 22]!); }
+      if (stride >= uvAt + 4) { uvs[i * 2] = dv.getInt16(o + uvAt, true) / LEAD_UV; uvs[i * 2 + 1] = dv.getInt16(o + uvAt + 2, true) / LEAD_UV; }
+      if (normals) { normals[i * 3] = nb(u8[o + nAt + 2]!); normals[i * 3 + 1] = nb(u8[o + nAt + 1]!); normals[i * 3 + 2] = nb(u8[o + nAt]!); }
+      if (bones && weights) for (let k = 0; k < 4; k++) { const b = u8[o + 12 + k]!; bones[i * 4 + k] = map[b] ?? b; weights[i * 4 + k] = u8[o + 16 + k]! / 255; }
     }
     const indices = new Uint32Array(ni);
     for (let i = 0; i < ni; i++) indices[i] = is === 4 ? dv.getUint32(id.off + i * 4, true) : dv.getUint16(id.off + i * 2, true);
-    out.push({ verts, normals, uvs, indices });
+    out.push({ verts, normals, uvs, indices, material: u32(find(it, H_MATERIAL)), bones, weights });
+  }
+  return out;
+}
+
+// ---------- skeleton ----------
+export interface LeadBone { name: string; parent: number; /** world rotation x, y, z, w */ q: number[]; /** world position */ t: number[] }
+
+/**
+ * The skeleton inside a LEAD SkeletalMesh object: big-endian "Bone" records (Xbox 360 serialization). Record (from the
+ * FFFFFFFF marker): "Bone", hash, u32 6, world rotation, its inverse, local rotation (conjugated), its inverse (x, y, z, w),
+ * world position, f32 distance to the parent, local position, i16 index, parent, first child, next sibling; then tagged
+ * fields and the name (FFFFFFFE, hash, u32 length, characters).
+ */
+export function parseLeadSkeleton(u8: Uint8Array): LeadBone[] {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out: LeadBone[] = [];
+  const isTag = (p: number) => dv.getUint32(p) === 0xffffffff && dv.getUint32(p + 4) === 0x426f6e65; // "Bone"
+  for (let p = 0; p + 120 <= u8.length; p++) {
+    if (u8[p] !== 0xff || !isTag(p)) continue;
+    const f = (o: number) => dv.getFloat32(p + o);
+    const index = dv.getInt16(p + 108), parent = dv.getInt16(p + 110);
+    let name = '';
+    for (let k = p + 112; k + 12 <= u8.length && k < p + 400; k++) {
+      if (dv.getUint32(k) !== 0xfffffffe) continue;
+      const n = dv.getUint32(k + 8);
+      if (n > 0 && n < 128 && k + 12 + n <= u8.length) name = new TextDecoder('latin1').decode(u8.subarray(k + 12, k + 12 + n));
+      break;
+    }
+    if (index !== out.length || parent >= index) break;
+    out.push({ name: name || `bone${index}`, parent, q: [f(16), f(20), f(24), f(28)], t: [f(80), f(84), f(88)] });
+    p += 111;
   }
   return out;
 }
@@ -358,13 +404,13 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
     if (/\.unr$/i.test(f.name)) { if (coveredVirtual(v, 0, Math.min(v.size, 64))) entries.push({ path: v.name.toLowerCase(), size: v.size, map: v }); continue; }
     // texture packages: only opened (materials are found through them), objects are not listed
     if (/\.utx$/i.test(f.name)) { try { packageArchive(await openLeadPackage(v), v.name, () => false); } catch { /* no header */ } continue; }
-    if (!/\.usx$/i.test(f.name)) continue;
+    if (!/\.(usx|ukx)$/i.test(f.name)) continue;
     let pkg: UPackage;
     try { pkg = await openLeadPackage(v); } catch { continue; }
     const byName = new Map<string, number>();
     pkg.exports.forEach((e, i) => { if (e.className === 'LeadMesh') byName.set(e.name.toLowerCase(), i); });
     const inner = packageArchive(pkg, v.name, (e, _i, kind) => {
-      if (kind !== 'sm') return false;
+      if (kind !== 'sm' && kind !== 'skm') return false;
       const l = byName.get(`${e.name.toLowerCase()}_l3d`);
       const le = l === undefined ? null : pkg.exports[l]!;
       return !!le && le.size > 0 && coveredVirtual(v, le.offset, le.offset + le.size);
