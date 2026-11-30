@@ -10,7 +10,8 @@
 // "Lazy" arrays (version > 61) start with the absolute offset of their end.
 import { boundsOf, computeNormals, makeIndices } from '@gmvjs/core/geometry';
 import type { Mesh, Model, Motion, VertexMotion, VFile } from '@gmvjs/core/types';
-import { readProps, UReader, type UExport, type UPackage } from './ue2pkg';
+import type { LoadContext } from '@gmvjs/core/plugin';
+import { readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { rotatorAxes } from './ue2map';
 
 export interface Ue1AnimSeq { name: string; group: string; start: number; frames: number; rate: number }
@@ -219,7 +220,7 @@ export async function ue1FrameParts(pkg: UPackage, e: UExport, pose: { seq?: str
   return { meshes, missing };
 }
 
-export async function loadUe1Mesh(main: VFile): Promise<Model> {
+export async function loadUe1Mesh(main: VFile, ctx?: LoadContext): Promise<Model> {
   const { ue2PackageOf } = await import('./ue2archive');
   const { material } = await import('./ue2mesh');
   const pkg = ue2PackageOf(main.archive);
@@ -238,9 +239,32 @@ export async function loadUe1Mesh(main: VFile): Promise<Model> {
     if (!g) groups.set(t.tex, (g = []));
     g.push(t);
   }
+  // skins from the classes that draw this mesh (Skin, MultiSkins): needed when the mesh leaves textures to the class
+  const { meshUsers } = await import('./ue1class');
+  const { findMaterialByName, findMaterialMatching } = await import('./ue2archive');
+  const skinned = (u: { props: Map<string, UProp> }) => u.props.has('Skin') || u.props.has('DefaultSkinName') || [...u.props.keys()].some((k) => k.startsWith('MultiSkins'));
+  const users = (await meshUsers(pkg, e).catch(() => [])).filter(skinned);
+  const want = ctx?.options?.cls, user = users.find((u) => u.name === want) ?? (want === 'none' ? undefined : m.textures.some((t) => !t) || !m.textures.length ? users[0] : undefined);
+  const skinOf = (ti: number): { pkg: UPackage; ref: number } | null => {
+    if (!user) return null;
+    const k = ti ? `MultiSkins[${ti}]` : 'MultiSkins', v = user.props.get(k)?.value;
+    if (typeof v === 'number' && v) return { pkg: user.pkgOf.get(k) ?? user.pkg, ref: v };
+    // UT99 players (TournamentPlayer.SetMultiSkin): MultiSkins[i] = DefaultSkinName + (i + 1), the face element with a face name
+    // appended (CommandoSkins.cmdo → cmdo1, cmdo2Blake, cmdo3, cmdo4); team elements keep their neutral texture
+    const dsn = user.props.get('DefaultSkinName')?.value;
+    if (typeof dsn === 'string' && dsn) {
+      const item = dsn.split('.').pop()!.toLowerCase(), face = user.props.get('FaceSkin')?.value;
+      if (typeof face === 'number' && face === ti) { const f = findMaterialMatching(new RegExp(`^${item}${ti + 1}[a-z]+$`, 'i')); if (f) return f; }
+      const t = findMaterialByName(`${item}${ti + 1}`);
+      if (t) return t;
+    }
+    return null;
+  };
   const meshes: FrameMesh[] = [], missing: string[] = [];
   for (const [ti, tris] of [...groups].sort((a, b) => a[0] - b[0])) {
-    const ref = m.textures[ti] ?? 0, mat = await material(pkg, ref);
+    const own = m.textures[ti] ?? 0, sv = user?.props.get('Skin')?.value;
+    const pick = skinOf(ti) ?? (own ? { pkg, ref: own } : typeof sv === 'number' && sv && user ? { pkg: user.pkgOf.get('Skin') ?? user.pkg, ref: sv } : { pkg, ref: 0 });
+    const ref = pick.ref, mat = await material(pick.pkg, ref);
     if (mat.error || !ref) missing.push(ref ? `${mat.name}: ${mat.error}` : `текстура ${ti} (задаётся классом)`);
     const n = tris.length * 3, uvs = m.uvUnit ? 1 : 255;
     const uv = new Float32Array(n * 2), idx: number[] = [];
@@ -273,5 +297,7 @@ export async function loadUe1Mesh(main: VFile): Promise<Model> {
     .map((s) => ({ kind: 'vertex', name: s.group && s.group !== 'None' ? `${s.name} (${s.group})` : s.name, start: s.start, count: s.frames, fps: s.rate || 30, duration: s.frames / (s.rate || 30), frames: s.frames }));
   const info = [`Unreal Engine 1 ${e.className}: ${pkg.objPath(ei + 1)} (пакет v${pkg.ver})`, `Вершин в кадре ${m.frameVerts}, кадров ${m.frames}, треугольников ${m.tris.length}, анимаций ${motions.length}`];
   if (missing.length) info.push(`Без текстуры: ${[...new Set(missing)].join('; ')}`);
-  return { meshes, skeleton: null, motions, bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info, animate: animate(meshes) };
+  if (user) info.push(`Скины класса ${user.name}`);
+  const options = users.length ? [{ id: 'cls', label: 'Скины класса', value: user?.name ?? 'none', values: [{ id: 'none', label: 'текстуры меша' }, ...users.map((u) => ({ id: u.name, label: u.name }))] }] : undefined;
+  return { ...(options ? { options } : {}), meshes, skeleton: null, motions, bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info, animate: animate(meshes) };
 }

@@ -110,3 +110,73 @@ async function classDefaultsUncached(pkg: UPackage, classRef: number): Promise<P
   }
   return { props, pkgOf };
 }
+
+/** FCompactIndex bytes of a value. */
+function encIdx(v: number): number[] {
+  let a = Math.abs(v);
+  const out = [(v < 0 ? 0x80 : 0) | (a & 0x3f) | (a > 0x3f ? 0x40 : 0)];
+  a >>= 6;
+  while (a) { out.push((a & 0x7f) | (a > 0x7f ? 0x80 : 0)); a >>= 7; }
+  return out;
+}
+
+function indexOfBytesCI(hay: Uint8Array, needle: number[]): boolean {
+  const low = (b: number) => (b >= 65 && b <= 90 ? b + 32 : b);
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let k = 0; k < needle.length; k++) if (low(hay[i + k]!) !== needle[k]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+function indexOfBytes(hay: Uint8Array, needle: number[]): boolean {
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let k = 0; k < needle.length; k++) if (hay[i + k] !== needle[k]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+export interface MeshUser { name: string; pkg: UPackage; props: Map<string, UProp>; pkgOf: Map<string, UPackage> }
+const userCache = new WeakMap<UExport, Promise<MeshUser[]>>();
+
+/**
+ * Classes of the open packages whose defaults draw this mesh (Mesh, PickupViewMesh; SelectionMesh / SpecialMesh of UT99 players): their Skin / MultiSkins give the
+ * textures a vertex mesh leaves to the class (UT99 players, Unreal pickups). Class exports are prefiltered by the bytes
+ * of the mesh reference in their package.
+ */
+export function meshUsers(meshPkg: UPackage, mesh: UExport): Promise<MeshUser[]> {
+  let v = userCache.get(mesh);
+  if (!v) {
+    v = (async () => {
+      const out: MeshUser[] = [], meshName = mesh.name.toLowerCase(), meshTop = meshPkg.fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase();
+      for (const p of openedPackages().values()) {
+        // the mesh reference as seen from package p
+        let ref = 0;
+        if (p === meshPkg) ref = meshPkg.exports.indexOf(mesh) + 1;
+        else {
+          const i = p.imports.findIndex((im) => im.name.toLowerCase() === meshName && (im.className === mesh.className || /Mesh$/.test(im.className)) && p.objPath(-(p.imports.indexOf(im) + 1)).toLowerCase().startsWith(meshTop + '.'));
+          if (i >= 0) ref = -(i + 1);
+        }
+        const pat = ref ? encIdx(ref) : null, nameBytes = [...meshName].map((c) => c.charCodeAt(0));
+        for (let i = 0; i < p.exports.length; i++) {
+          const e = p.exports[i]!;
+          if (e.className !== 'Class') continue;
+          let u8: Uint8Array;
+          try { u8 = (await p.reader(e)).u8; } catch { continue; }
+          // the reference, or the mesh name in a string property ("Botpack.SelectionMale1")
+          if (!(pat && indexOfBytes(u8, pat)) && !indexOfBytesCI(u8, nameBytes)) continue;
+          const d = await classDefaults(p, i + 1);
+          const same = (pr: UProp | undefined, k: string) => {
+            if (typeof pr?.value === 'string') return pr.value.toLowerCase() === `${meshTop}.${meshName}`;
+            if (!pr || typeof pr.value !== 'number' || !pr.value) return false; const q = d.pkgOf.get(k) ?? p; return q === meshPkg ? pr.value === meshPkg.exports.indexOf(mesh) + 1 : q.objPath(pr.value).toLowerCase().endsWith('.' + meshName) || q.objPath(pr.value).toLowerCase() === meshName; };
+          // the drawn mesh, the pickup view, and UT99 player menu meshes (SelectionMesh, trophy SpecialMesh) skinned the same way
+          if (['Mesh', 'PickupViewMesh', 'SelectionMesh', 'SpecialMesh'].some((k) => same(d.props.get(k), k))) out.push({ name: `${p.fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '')}.${e.name}`, pkg: p, props: d.props, pkgOf: d.pkgOf });
+        }
+      }
+      return out;
+    })();
+    userCache.set(mesh, v);
+  }
+  return v;
+}
