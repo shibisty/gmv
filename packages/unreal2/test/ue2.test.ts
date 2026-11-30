@@ -119,3 +119,26 @@ describe('Unreal Engine 2: карта (.unr)', () => {
     expect(actorMatrix([0, 0, 0], [0, 0, 0], [1, 1, 1]).map((v) => v + 0)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   });
 });
+
+describe('Splinter Cell (v100/17)', () => {
+  it('StaticMesh: вершины с UV, потоки индексов с ревизиями, материал в секции', async () => {
+    const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'Texture', 'Crate', 'SCTex', 'Wood'];
+    const imports: Array<[string, string, number, string]> = [['Core', 'Package', 0, 'Engine'], ['Core', 'Class', -1, 'StaticMesh'], ['Core', 'Package', 0, 'SCTex'], ['Engine', 'Texture', -3, 'Wood']];
+    const pkg = makeUe2Package(names, imports, [{ cls: -2, name: 'Crate', body: (ni) => {
+      const w = new W().idx(ni('None'));
+      w.bytes(new Uint8Array(25 + 16));
+      w.idx(3); for (const [p, t] of [[[0, 0, 0], [0, 0]], [[100, 0, 0], [1, 0]], [[0, 100, 0], [0, 1]]] as const) { for (const c of p) w.f32(c); w.f32(0).f32(0).f32(1).f32(t[0]).f32(t[1]); } w.i32(2);
+      w.idx(3).u16(0).u16(1).u16(2).i32(4); // triangles
+      w.idx(6).u16(0).u16(1).u16(1).u16(2).u16(2).u16(0).i32(2); // wire edges
+      w.idx(1).i32(0).u16(0).u16(0).u16(2).u16(1).u16(1).i32(0).idx(-4); // section with its material
+      w.bytes(new Uint8Array(32));
+      return w.u;
+    } }], 100, 17);
+    const arc = await openUe2Package(blob(pkg, 'SCMeshes.usx'));
+    const m = await loadUe2StaticMesh(arc.fileOf(arc.entries[0]!));
+    const g = m.meshes[0]!;
+    expect(g.texture).toBe('SCTex.Wood');
+    expect(Array.from(g.uv)).toEqual([0, 0, 1, 0, 0, 1]);
+    expect(Array.from(g.pos).map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, 0, 0, 1, 0, 0, 0, -1, 0]);
+  });
+});

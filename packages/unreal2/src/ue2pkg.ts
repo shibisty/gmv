@@ -34,6 +34,7 @@ export class UReader {
   need(n: number): void { if (this.pos + n > this.u8.length || n < 0) throw new Error(`Unreal: чтение за концом данных (${this.pos}+${n} > ${this.u8.length})`); }
   u8v(): number { this.need(1); return this.u8[this.pos++]!; }
   u16(): number { this.need(2); const v = this.dv.getUint16(this.pos, true); this.pos += 2; return v; }
+  i16(): number { this.need(2); const v = this.dv.getInt16(this.pos, true); this.pos += 2; return v; }
   i32(): number { this.need(4); const v = this.dv.getInt32(this.pos, true); this.pos += 4; return v; }
   u32(): number { this.need(4); const v = this.dv.getUint32(this.pos, true); this.pos += 4; return v; }
   f32(): number { this.need(4); const v = this.dv.getFloat32(this.pos, true); this.pos += 4; return v; }
@@ -168,6 +169,8 @@ export class UPackage {
   /** Unreal II: The Awakening (ver 110, Legend licensee versions). */
   get u2(): boolean { return this.ver === 110 && this.lic >= 1000; }
   get l2(): boolean { return this.ver === 123 && this.lic >= 16 && this.lic < 37; }
+  /** Splinter Cell (ver 100, licensee 9–17): its own StaticMesh and SkeletalMesh layouts. */
+  get sc(): boolean { return this.ver === 100 && this.lic >= 9 && this.lic <= 17; }
 }
 
 export type UPropValue = number | boolean | string | number[] | { struct: string; data: Uint8Array } | { array: Uint8Array };

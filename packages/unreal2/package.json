@@ -63,6 +63,11 @@
       "gmv-source": "./src/games/ut99.ts",
       "types": "./dist/games/ut99.d.ts",
       "import": "./dist/games/ut99.js"
+    },
+    "./splinter-cell": {
+      "gmv-source": "./src/games/splinter-cell.ts",
+      "types": "./dist/games/splinter-cell.d.ts",
+      "import": "./dist/games/splinter-cell.js"
     }
   },
   "main": "./dist/index.js",

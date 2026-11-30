@@ -45,6 +45,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 | `@gmvjs/unreal2/lineage2` | `lineage2` | Lineage II (Unreal Engine 2) — static meshes, characters and monsters | 🟡 beta | — |
 | `@gmvjs/unreal2/ut2004` | `ut2004` | Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps | 🟡 beta | — |
 | `@gmvjs/unreal2/unreal2-awakening` | `unreal2-awakening` | Unreal II: The Awakening — characters, creatures, weapons, static meshes, maps | 🟡 beta | Golem `.gem` models; weapons, turrets and ships assembled from blueprints (StaticMesh parts on bones, first-person hands) |
+| `@gmvjs/unreal2/splinter-cell` | `splinter-cell` | Splinter Cell (Unreal Engine 2) — characters, animations, static meshes and maps | 🟡 beta | Package v100/17: own StaticMesh, SkeletalMesh, compressed animation and BSP layouts |
 | `@gmvjs/unreal2/unreal-gold` | `unreal-gold` | Unreal Gold (Unreal Engine 1) — monsters, weapons, items, maps | 🟡 beta | — |
 | `@gmvjs/unreal2/ut99` | `ut99` | Unreal Tournament (UT99, Unreal Engine 1) — characters, weapons, maps | 🟡 beta | — |
 | `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — PSK/PSA export | 🔌 bridge (via export) | — |
@@ -54,7 +55,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 | id | What | Files | Status |
 |---|---|---|---|
 | `ue2-staticmesh` | Unreal Engine 2: StaticMesh (from a .usx package) | `.ue2sm` | 🟡 beta |
-| `ue2-map` | Unreal Engine 2: map (level BSP, terrain and StaticMesh) | `.unr`, `.ut2`, `.un2` | 🟡 beta |
+| `ue2-map` | Unreal Engine 2: map (level BSP, terrain and StaticMesh) | `.unr`, `.ut2`, `.un2`, `.scl` | 🟡 beta |
 | `ue2-skeletalmesh` | Unreal Engine 2: SkeletalMesh with animations (from a .ukx package) | `.ue2skm` | 🟡 beta |
 | `ue1-lodmesh` | Unreal Engine 1 LodMesh / Mesh and UE2 VertMesh with vertex animation (from a .u package) | `.ue1lm` | 🟡 beta |
 | `golem-gem` | Unreal II: Golem models (characters, creatures; skeleton, animations, shared Biped animations) | `.gem` + `.dds`/`.tga` skins | 🟡 beta |

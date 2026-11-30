@@ -11,7 +11,8 @@
     "./unreal2-awakening": "./src/games/unreal2-awakening.ts",
     "./ue2": "./src/games/ue2.ts",
     "./unreal-gold": "./src/games/unreal-gold.ts",
-    "./ut99": "./src/games/ut99.ts"
+    "./ut99": "./src/games/ut99.ts",
+    "./splinter-cell": "./src/games/splinter-cell.ts"
   },
   "publish": {
     "include": [

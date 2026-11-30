@@ -97,6 +97,7 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
   const r = await pkg.reader(exp);
   const props = readProps(pkg, r);
   skip(r, 25 + 16); // BoundingBox, BoundingSphere
+  if (pkg.sc) return scStaticMesh(pkg, r, skins, skinPkg);
   const sections = r.arr((x) => { x.i32(); return { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; }, 4096);
   skip(r, 25); // BoundingBox again
   const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
@@ -122,6 +123,39 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
         const x = verts[v]!;
         P.push(x[0]! * S, -x[1]! * S, x[2]! * S); N.push(x[3]!, -x[4]!, x[5]!);
         const t = uv0[v] ?? [0, 0]; U.push(t[0]!, t[1]!);
+      }
+      I.push(o);
+    }
+    if (I.length) meshes.push(makeMesh(`${s} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, mat, P, N, U, I));
+  }
+  return { meshes, missing, sections: sections.length, verts: verts.length, tris: idx.length / 3 | 0 };
+}
+
+/**
+ * Splinter Cell StaticMesh (package version 100 — older than UModel's 112): after the bounds come the vertices
+ * (position, normal, UV: 32 bytes) + revision, the index stream + revision, a second (wire) index stream + revision,
+ * then the sections: i32, FirstIndex, MinVertex, MaxVertex, u16, NumFaces, i32, material (object index).
+ */
+async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg: UPackage): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
+  const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
+  const idx = r.arr((x) => x.u16()); r.i32();
+  r.arr((x) => x.u16()); r.i32();
+  const sections = r.arr((x) => { x.i32(); const s = { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; x.i32(); return { ...s, mat: x.idx() }; }, 4096);
+  const meshes: Mesh[] = [], missing: string[] = [];
+  for (let s = 0; s < sections.length; s++) {
+    const sec = sections[s]!;
+    if (!sec.faces) continue;
+    const mat = skins[s] ? await material(skinPkg, skins[s]!) : await material(pkg, sec.mat);
+    if (mat.error) missing.push(`${mat.name || '—'}: ${mat.error}`);
+    const remap = new Map<number, number>(), P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = [];
+    for (let k = 0; k < sec.faces * 3; k++) {
+      const v = idx[sec.first + k];
+      if (v === undefined || v >= verts.length) continue;
+      let o = remap.get(v);
+      if (o === undefined) {
+        o = P.length / 3; remap.set(v, o);
+        const x = verts[v]!;
+        P.push(x[0]! * S, -x[1]! * S, x[2]! * S); N.push(x[3]!, -x[4]!, x[5]!); U.push(x[6]!, x[7]!);
       }
       I.push(o);
     }
@@ -194,33 +228,46 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
   const version = r.i32();
   r.i32(); // VertexCount
   r.arr((x) => x.u32());
-  if (version <= 1) throw new Error(`${exp.name}: старая версия меша ${version}`);
+  const sc = pkg.sc;
+  if (version <= 1 && !sc) throw new Error(`${exp.name}: старая версия меша ${version}`);
+  if (sc) r.arr((x) => x.bytes(38)); // obsolete FMeshTri2
   const textures = r.arr((x) => x.idx(), 4096);
+  if (sc && version >= 3) r.arr((x) => x.idx());
   const meshScale = r.vec(), meshOrigin = r.vec(), rot = [r.i32(), r.i32(), r.i32()];
+  if (sc) r.arr((x) => x.u16()); // obsolete
   r.arr((x) => x.u16());
-  r.arr((x) => x.bytes(8));
+  const scFaces = sc ? r.arr((x) => ({ w: [x.u16(), x.u16(), x.u16()], m: x.u16() })) : (r.arr((x) => x.bytes(8)), []);
   r.arr((x) => x.u16());
-  r.arr((x) => x.bytes(10));
+  const scWedges = sc ? r.arr((x) => ({ v: x.u16(), u: x.f32(), w: x.f32() })) : (r.arr((x) => x.bytes(10)), []);
   const lodMats = r.arr((x) => ({ flags: x.u32(), tex: x.i32() }), 4096);
   skip(r, 4 * 6);
-  if (version >= 3) { r.i32(); r.idx(); skip(r, 12 + 12 + 12 + 4 + 12); }
-  if (version >= 4) r.f32();
-  if (version >= 5) r.i32();
-  if (version >= 6) r.u8v();
+  if (!sc) {
+    if (version >= 3) { r.i32(); r.idx(); skip(r, 12 + 12 + 12 + 4 + 12); }
+    if (version >= 4) r.f32();
+    if (version >= 5) r.i32();
+    if (version >= 6) r.u8v();
+  } else if (version >= 2) r.i32(); // Splinter Cell writes the version once more
   // USkeletalMesh
-  r.arr((x) => x.vec());
+  const scPoints = r.arr((x) => x.vec());
   const bonesRaw = r.arr((x) => { const name = pkg.name(x.idx()); x.u32(); const q = [x.f32(), x.f32(), x.f32(), x.f32()], t = x.vec(); x.f32(); x.vec(); x.i32(); const parent = x.i32(); return { name, q, t, parent }; }, 1024);
   const animRef = r.idx();
   r.i32();
-  r.arr((x) => { x.arr((y) => y.u16()); x.i32(); });
-  r.arr((x) => x.bytes(4));
-  r.arr((x) => x.idx()); r.arr((x) => x.idx()); r.arr((x) => x.bytes(48));
-  const lods = r.arr((x) => readLod(x), 16);
-  r.idx();
-  const points = lazy(r, (x) => x.vec());
-  const wedges = lazy(r, (x) => ({ v: x.u16(), u: x.f32(), w: x.f32() }));
-  const tris = lazy(r, (x) => { const w = [x.u16(), x.u16(), x.u16()]; const m = x.u8v(); x.u8v(); x.u32(); return { w, m }; });
-  const infl = lazy(r, (x) => ({ wt: x.f32(), p: x.u16(), b: x.u16() }));
+  const weightIdx = r.arr((x) => ({ verts: x.arr((y) => y.u16()), start: x.i32() }));
+  const boneInf = r.arr((x) => ({ w: x.u16(), b: x.u16() }));
+  let lods: Lod[] = [], points: number[][] = [], wedges: Array<{ v: number; u: number; w: number }> = [], tris: Array<{ w: number[]; m: number }> = [], infl: Array<{ wt: number; p: number; b: number }> = [];
+  if (sc) {
+    // Splinter Cell: the LOD mesh faces and wedges with UE1.5-style influences (VWeightIndex k: vertices with k + 1 bones)
+    points = scPoints; wedges = scWedges; tris = scFaces;
+    weightIdx.forEach((wi, k) => { let at = wi.start; for (const v of wi.verts) for (let j = 0; j <= k; j++) { const bi = boneInf[at++]; if (bi) infl.push({ wt: bi.w / 65535, p: v, b: bi.b }); } });
+  } else {
+    r.arr((x) => x.idx()); r.arr((x) => x.idx()); r.arr((x) => x.bytes(48));
+    lods = r.arr((x) => readLod(x), 16);
+    r.idx();
+    points = lazy(r, (x) => x.vec());
+    wedges = lazy(r, (x) => ({ v: x.u16(), u: x.f32(), w: x.f32() }));
+    tris = lazy(r, (x) => { const w = [x.u16(), x.u16(), x.u16()]; const m = x.u8v(); x.u8v(); x.u32(); return { w, m }; });
+    infl = lazy(r, (x) => ({ wt: x.f32(), p: x.u16(), b: x.u16() }));
+  }
 
   // geometry: the base mesh; if empty, LOD 0 (rigid sections and/or smooth faces)
   let geo: { points: number[][]; wedges: Array<{ v: number; u: number; w: number }>; infl: Array<{ wt: number; p: number; b: number }>; faces: Array<{ w: number[]; m: number }> };
@@ -413,26 +460,63 @@ interface Track { quat: number[][]; pos: number[][]; time: number[] }
 interface Seq { name: string; frames: number; rate: number; trackTime: number; tracks: Track[] }
 const animCache = new WeakMap<UExport, Promise<{ bones: string[]; seqs: Seq[] }>>();
 
+/**
+ * Splinter Cell compressed motion (UMeshAnimation version ≥ 1000/2000, after the sequences): an old fixed-point set,
+ * then CompressType and four sets of chunks with 3-component quaternions (W restored), positions as floats or
+ * int16 / 64, times as uint16 or uint8. The set named by CompressType replaces the plain moves.
+ */
+function scMoves(r: UReader, version: number, plain: Array<{ trackTime: number; tracks: Track[] }>): Array<{ trackTime: number; tracks: Track[] }> {
+  const q3 = (y: UReader) => { const x = y.i16() / 32767, yy = y.i16() / 32767, z = y.i16() / 32767, w2 = 1 - (x * x + yy * yy + z * z); return [x, yy, z, w2 > 0 ? Math.sqrt(w2) : 0]; };
+  const v16 = (y: UReader) => [y.i16() / 64, y.i16() / 64, y.i16() / 64];
+  const q4 = (y: UReader) => [y.i16() / 32767, y.i16() / 32767, y.i16() / 32767, y.i16() / 32767];
+  const analog = (x: UReader): Track => ({ quat: x.arr(q4), pos: x.arr((y) => y.vec()), time: x.arr((y) => y.u16()) });
+  const old = version >= 1000 ? (() => {
+    const oldCompression = r.i32();
+    const t0 = r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32();
+      const tracks = x.arr((y) => ({ quat: y.arr(q4), pos: y.arr((z) => { const v = v16(z); z.i16(); return v; }), time: y.arr((z) => z.u16()) }), 1024);
+      return { trackTime, tracks }; }, 100000);
+    return oldCompression && t0.length ? t0 : null;
+  })() : null;
+  if (version < 2000) return old ?? plain;
+  const type = r.i32();
+  const set = (q: (y: UReader) => number[], p: (y: UReader) => number[], t: (y: UReader) => number) => r.arr((x) => {
+    x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32());
+    const tracks = x.arr((y) => ({ quat: y.arr(q), pos: y.arr(p), time: y.arr(t) }), 1024);
+    analog(x);
+    return { trackTime, tracks };
+  }, 100000);
+  const sets = [set(q3, (y) => y.vec(), (y) => y.u16()), set(q3, v16, (y) => y.u16()), set(q3, (y) => y.vec(), (y) => y.u8v()), set(q3, v16, (y) => y.u8v())];
+  return (type >= 1 && type <= 4 && sets[type - 1]!.length ? sets[type - 1]! : null) ?? old ?? plain;
+}
+
 function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; seqs: Seq[] }> {
   let p = animCache.get(exp);
   if (!p) animCache.set(exp, (p = (async () => {
     const r = await pkg.reader(exp);
     readProps(pkg, r);
-    r.i32(); // Version
+    const version = r.i32();
     const bones = r.arr((x) => { const n = pkg.name(x.idx()); x.u32(); x.i32(); return n; }, 1024);
-    const track = (x: UReader): Track => { x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time }; };
-    const moves = r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
+    const sc = pkg.sc;
+    const q16 = (y: UReader) => [y.i16() / 32767, y.i16() / 32767, y.i16() / 32767, y.i16() / 32767];
+    const track = (x: UReader): Track => {
+      // Splinter Cell (licensee ≥ 13): no flags, quaternions as 4 × int16, times as uint16
+      if (sc) { const quat = x.arr(q16), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
+      x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time };
+    };
+    let moves = r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
     const seqs = r.arr((x) => {
       if (pkg.ver >= 115) x.f32();
       const name = pkg.name(x.idx());
       x.arr((y) => y.idx());
       x.i32();
       const frames = x.i32();
-      x.arr((y) => { y.f32(); y.idx(); if (pkg.ver >= 112) y.idx(); });
+      x.arr((y) => { y.f32(); y.idx(); if (sc) y.idx(); if (pkg.ver >= 112) y.idx(); });
       const rate = x.f32();
+      if (sc) x.u8v();
       if (pkg.l2) { x.i32(); x.i32(); x.i32(); x.idx(); } // Lineage II
       return { name, frames, rate };
     }, 100000);
+    if (sc && version >= 1000) moves = scMoves(r, version, moves);
     return { bones, seqs: seqs.map((s, i) => ({ ...s, trackTime: moves[i]?.trackTime ?? s.frames, tracks: moves[i]?.tracks ?? [] })) };
   })()));
   return p;
