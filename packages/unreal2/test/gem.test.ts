@@ -1,6 +1,6 @@
 // Unreal II Golem (.gem): object store, a model with two bones, weights, UV and a material, packed rotation keys.
 import { describe, expect, it } from 'vitest';
-import { gemAttachments, gemLinkExternals, gemParams, gemQuat, loadGem, parseGem } from '../src/gem';
+import { blueprintScripts, gemAttachments, gemLinkExternals, gemParams, gemQuat, loadGem, parseGem } from '../src/gem';
 
 /** Packs an axis/angle rotation as Golem does: 3 sign bits, x 10 bits, y 11 bits (z = 2046 − x − y), angle 16 bits. */
 function packRot(axis: [number, number, number], angle: number): number[] {
@@ -127,5 +127,14 @@ describe('Golem external geometry', () => {
     expect(bp.name).toBe('HeadCBonePoints');
     expect(objs[bp.props.get('BoneHierarchy')![0] as number]!.name).toBe('HeadCHierarchy');
     expect(g.objects[0]).toBe(model); // the original file is untouched
+  });
+});
+
+describe('Golem animation sets', () => {
+  it('collects the scripts of a blueprint through its common blueprints', () => {
+    const obj = (name: string, props: Record<string, unknown[]>) => ({ cls: 'GemBlueprint', name, props: new Map(Object.entries(props)) });
+    const g = { externals: [{ name: 'ArmorAnimsScripts', cls: 'GemScripts' }, { name: 'MercJapMediumRagdoll', cls: 'GemRagdoll' }],
+      objects: [obj('Common_Base', { Scripts: [-2, 3] }), obj('Merc', { Model: [5], CommonBlueprint: [0] })] };
+    expect(blueprintScripts(g as never, [g.objects[1] as never])).toEqual(['armoranimsscripts']);
   });
 });

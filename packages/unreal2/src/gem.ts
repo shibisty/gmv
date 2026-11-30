@@ -227,20 +227,47 @@ export function gemMotions(g: GemFile, bones: GemBone[], hierarchy?: GemObject):
  * Shared animations of modular characters (marines, mercenaries, Skaarj): Meshes/Characters/Biped/*Anims.gem and
  * *Anims.gem next to the model, taken when their bones match the skeleton by name.
  */
-async function sharedMotions(archives: readonly Archive[], main: VFile, bones: GemBone[]): Promise<NodeMotion[]> {
+/**
+ * Shared animation sets: `*Anims*.gem` (not ragdolls) in Meshes/Characters/Biped or the model's own folder. The set the
+ * blueprint's Scripts point to (ArmorAnimsScripts → ArmorAnims.gem) is the default; option `anims` picks another or all.
+ */
+function animSets(archives: readonly Archive[], main: VFile): Array<{ a: Archive; e: Archive['entries'][number]; name: string }> {
   const parent = (p: string) => p.split('/').slice(-2, -1)[0] ?? '';
-  const own = parent((main.webkitRelativePath || main.name).toLowerCase());
-  const out: NodeMotion[] = [], seen = new Set<string>();
+  const own = parent((main.webkitRelativePath || main.path || main.name).toLowerCase());
+  const out: Array<{ a: Archive; e: Archive['entries'][number]; name: string }> = [], seen = new Set<string>();
   for (const a of archives) for (const e of a.entries) {
-    const p = e.path.toLowerCase(), dir = parent(p);
-    if (!p.endsWith('anims.gem') || seen.has(p) || (dir !== 'biped' && (!own || dir !== own))) continue;
-    seen.add(p);
-    try {
-      const g = parseGem(await a.read(e)), name = e.path.slice(e.path.lastIndexOf('/') + 1);
-      for (const m of gemMotions(g, bones)) out.push({ ...m, source: name });
-    } catch { /* not a Golem file */ }
+    const p = e.path.toLowerCase(), dir = parent(p), name = e.path.slice(e.path.lastIndexOf('/') + 1);
+    if (!/anims[^/]*\.gem$/.test(p) || /ragdoll/.test(p) || seen.has(name.toLowerCase()) || (dir !== 'biped' && (!own || dir !== own))) continue;
+    seen.add(name.toLowerCase());
+    out.push({ a, e, name });
   }
   return out;
+}
+
+async function sharedMotions(sets: ReturnType<typeof animSets>, bones: GemBone[]): Promise<NodeMotion[]> {
+  const out: NodeMotion[] = [];
+  for (const { a, e, name } of sets) {
+    const pg = await cachedGem(a, e);
+    if (pg) for (const m of gemMotions(pg, bones)) out.push({ ...m, source: name });
+  }
+  return out;
+}
+
+/** Names of the GemScripts a blueprint uses (through CommonBlueprint too): "ArmorAnimsScripts", "MercFem", "SkaarjAnimScripts"… */
+export function blueprintScripts(g: GemFile, bps: readonly GemObject[]): string[] {
+  const r = new Set<string>(), seen = new Set<GemObject>();
+  const walk = (bp: GemObject | undefined): void => {
+    if (!bp || seen.has(bp)) return;
+    seen.add(bp);
+    for (const v of bp.props.get('Scripts') ?? []) {
+      const e = typeof v === 'number' && v <= -2 ? g.externals[-2 - v] : undefined;
+      if (e && e.cls === 'GemScripts') r.add(e.name.toLowerCase());
+    }
+    // MercJapMedium and others take their Scripts from zMercJapMedium_Common_Base
+    for (const c of bp.props.get('CommonBlueprint') ?? []) if (typeof c === 'number' && c >= 0) walk(g.objects[c]);
+  };
+  bps.forEach(walk);
+  return [...r];
 }
 
 /**
@@ -292,17 +319,20 @@ export function gemParams(bp: GemObject): Map<string, string[]> {
 }
 
 const gemCache = new WeakMap<Archive, Map<string, Promise<GemFile | null>>>();
+function cachedGem(a: Archive, e: Archive['entries'][number]): Promise<GemFile | null> {
+  let c = gemCache.get(a);
+  if (!c) gemCache.set(a, (c = new Map()));
+  let v = c.get(e.path);
+  if (!v) { v = a.read(e).then((b) => parseGem(b)).catch(() => null); c.set(e.path, v); }
+  return v;
+}
 /** An object by class and name among the .gem files of the main file's folder (then of all open archives). */
 async function findObject(archives: readonly Archive[], main: VFile, name: string, cls: string): Promise<{ g: GemFile; o: GemObject } | null> {
   const want = name.toLowerCase(), dir = (main.path ?? '').toLowerCase().replace(/[^/]*$/, '');
   const cands = archives.flatMap((a) => a.entries.filter((e) => /\.gem$/i.test(e.path)).map((e) => ({ a, e })))
     .sort((x, y) => Number(!x.e.path.toLowerCase().startsWith(dir)) - Number(!y.e.path.toLowerCase().startsWith(dir)));
   for (const { a, e } of cands.slice(0, 300)) {
-    let c = gemCache.get(a);
-    if (!c) gemCache.set(a, (c = new Map()));
-    let v = c.get(e.path);
-    if (!v) { v = a.read(e).then((b) => parseGem(b)).catch(() => null); c.set(e.path, v); }
-    const g = await v;
+    const g = await cachedGem(a, e);
     const o = g?.objects.find((x) => x.cls === cls && x.name.toLowerCase() === want);
     if (g && o) return { g, o };
   }
@@ -451,7 +481,23 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
   }
   if (!meshes.length) throw new Error(`${pick.name}: нет граней`);
   const motions = skeleton ? gemMotions(g, bones, gm.hierarchy) : [];
-  if (skeleton && !motions.length && ctx?.archives) motions.push(...await sharedMotions(ctx.archives, main, bones));
+  let animOpt: { id: string; label: string; values: Array<{ id: string; label: string }>; value: string } | undefined;
+  if (skeleton && !motions.length && ctx?.archives) {
+    const sets = animSets(ctx.archives, main);
+    const users = charBp ? [charBp] : g.objects.filter((o) => o.cls === 'GemBlueprint' && ref(g, o, 'Model') === pick);
+    const scripts = new Set(blueprintScripts(g, users.length ? users : g.objects.filter((o) => o.cls === 'GemBlueprint')));
+    // the set whose file defines one of those scripts (ArmorAnims.gem: ArmorAnimsScripts; MercFemAnims.gem: MercFem)
+    const named: typeof sets = [];
+    if (scripts.size) for (const x of sets) {
+      const pg = await cachedGem(x.a, x.e);
+      if (pg?.objects.some((o) => o.cls === 'GemScripts' && scripts.has(o.name.toLowerCase()))) named.push(x);
+    }
+    const want = ctx.options?.anims, byName = (n: string) => sets.filter((x) => x.name.toLowerCase() === n.toLowerCase());
+    const chosen = want === 'all' ? sets : want && byName(want).length ? byName(want) : named;
+    motions.push(...await sharedMotions(chosen.length ? chosen : sets, bones));
+    if (sets.length > 1 && motions.length) animOpt = { id: 'anims', label: 'Анимации', values: [...sets.map((x) => ({ id: x.name, label: x.name })), { id: 'all', label: 'все наборы' }],
+      value: chosen.length === 1 ? chosen[0]!.name : 'all' };
+  }
   const info = [`Golem: ${pick.name} — вершин ${nv}, точек ${gm.points.length / 3}, треугольников ${sumTris(meshes)}, материалов ${meshes.length}`];
   if (bones.length) {
     const shared = [...new Set(motions.map((m) => m.source).filter(Boolean))];
@@ -459,6 +505,13 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
   }
   if (models.length > 1) info.push(`Моделей в файле: ${models.length}`);
   if (charBp) info.push(`Персонаж ${charBp.name}${attachInfo.length ? `: ${attachInfo.join('; ')}` : ''}`);
+  const modelOpt = { id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name };
+  const options = [
+    ...(chars.length ? [{ id: 'character', label: 'Персонаж', values: [{ id: 'none', label: 'только модели файла' }, ...chars.map((b) => ({ id: b.name, label: b.name }))], value: charBp?.name ?? 'none' },
+      ...[...params].filter(([, v]) => v.length > 1).map(([k, v]) => ({ id: `param.${k}`, label: k, values: v.map((x) => ({ id: x, label: x })), value: chosen.get(k.toLowerCase())! }))] : []),
+    ...(models.length > 1 && !charBp ? [modelOpt] : []),
+    ...(animOpt ? [animOpt] : []),
+  ];
   return {
     meshes, skeleton, motions, bounds: skeleton ? skinnedBounds(skeleton, meshes) : boundsOf([{ pos }]), flipZ: false, info,
     ...(skeleton ? { loadMotions: async (file: VFile) => {
@@ -467,9 +520,6 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
       if (!list.length) throw new Error(`${file.name}: нет анимаций для этого скелета`);
       return list.map((m) => ({ ...m, source: file.name }));
     } } : {}),
-    ...(chars.length ? { options: [{ id: 'character', label: 'Персонаж', values: [{ id: 'none', label: 'только модели файла' }, ...chars.map((b) => ({ id: b.name, label: b.name }))], value: charBp?.name ?? 'none' },
-      ...[...params].filter(([, v]) => v.length > 1).map(([k, v]) => ({ id: `param.${k}`, label: k, values: v.map((x) => ({ id: x, label: x })), value: chosen.get(k.toLowerCase())! })),
-      ...(models.length > 1 && !charBp ? [{ id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name }] : [])] }
-      : models.length > 1 ? { options: [{ id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name }] } : {}),
+    ...(options.length ? { options } : {}),
   };
 }
