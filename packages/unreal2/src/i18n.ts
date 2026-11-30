@@ -29,6 +29,11 @@ export const EN: EngineTexts = {
       "hint": "Open “Game folder” (the Splinter Cell folder with animations, staticmeshes, textures, maps, system): the packages are attached automatically. Characters and vehicles are SkeletalMesh objects from animations/*.ukx with animations (Splinter Cell compressed tracks), static meshes are StaticMesh objects from staticmeshes/*.usx, textures and materials come from textures/*.utx. Maps maps/*.scl show the level BSP, every StaticMeshActor and the actors whose class in system/*.u gives a mesh.",
       "archiveLabel": "Open packages…"
     },
+    "splinter-cell-ct": {
+      "title": "Splinter Cell: Chaos Theory (Unreal Engine 2.5) — static meshes and maps",
+      "hint": "Open “Game folder” (the Chaos Theory folder with Data and System): the single-player packages live in the System/dynamic-pc.umd container and are attached automatically. Static meshes are StaticMesh objects (packed vertices, triangle strips), SCX_* materials with their base texture; maps are Data/Maps/*.scl.",
+      "archiveLabel": "Open packages…"
+    },
     "unreal2-awakening": {
       "title": "Unreal II: The Awakening — characters, creatures, weapons, static meshes, maps",
       "hint": "Open “Game folder” (the Unreal II folder with StaticMeshes, textures, Maps): the packages are attached automatically. Characters and creatures are Golem models Meshes/*/*.gem with the .dds textures next to them, a skeleton and animations (marines, mercenaries and Skaarj share animations from Meshes/Characters/Biped/*Anims.gem, attached automatically: the set the blueprint's scripts refer to, another one in the “Animations” choice). Character blueprints assemble the body with heads, helmets and armour from the neighbouring .gem files (choose the “Character” and parameters such as Head). Weapons, turrets and ships are assembled from Golem blueprints: StaticMesh parts from StaticMeshes/*.usx on the skeleton bones; the first-person view comes with the PlayerHand.gem hands and the shared hand and weapon animations (choose the assembly: FP / TP). Static meshes are StaticMesh objects from .usx; maps Maps/*.un2 show the BSP, the terrain and StaticMeshActor objects.",

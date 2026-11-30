@@ -34,10 +34,16 @@ export const unreal2Engine: EnginePlugin = defineEngine({
   archives: [
     {
       id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u'],
-      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) <= 200) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
+      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && ((h[4]! | (h[5]! << 8)) <= 200 || u32le(h, 40) === 0x0ff0adde)) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the header and tables are read, objects on selection
       openFromFolder: (_h, name) => /\.(usx|utx|ukx|u)$/i.test(name),
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),
+    },
+    {
+      id: 'umd', title: 'Splinter Cell: Chaos Theory — контейнер пакетов (System/dynamic-pc.umd)', engine: 'unreal2', extensions: ['umd'],
+      // the directory is read from the end of the file; objects on selection
+      openFromFolder: true,
+      open: async (file) => (await import('./umd')).openUmd(file),
     },
   ],
   codecs: [{ id: 'ue2-texture', extensions: ['utex'], decode: async (buf) => (await import('./ue2archive')).unpackRgba(buf) }],
@@ -79,6 +85,9 @@ export const unreal2Engine: EnginePlugin = defineEngine({
     { id: 'splinter-cell', group: 'Игры', title: 'Splinter Cell (Unreal Engine 2) — персонажи, анимации, статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['system/splintercell.exe', 'staticmeshes', 'animations'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Splinter Cell с animations, staticmeshes, textures, maps, system): пакеты подключатся сами. Персонажи и техника — SkeletalMesh из animations/*.ukx с анимациями (сжатые треки Splinter Cell), статика — StaticMesh из staticmeshes/*.usx, текстуры и материалы — из textures/*.utx. Карты maps/*.scl — BSP уровня, все StaticMeshActor и актёры с мешами своего класса из system/*.u.' },
+    { id: 'splinter-cell-ct', group: 'Игры', title: 'Splinter Cell: Chaos Theory (Unreal Engine 2.5) — статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/dynamic-pc.umd', 'Data/Maps'],
+      ui: { archives: true, archiveExts: ['umd', 'usx', 'utx', 'ukx'], archiveLabel: 'Открыть пакеты…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку Chaos Theory с Data и System): пакеты одиночной игры лежат в контейнере System/dynamic-pc.umd и подключаются сами. Статика — StaticMesh (упакованные вершины, полосы треугольников), материалы SCX_* с базовой текстурой; карты Data/Maps/*.scl.' },
     { id: 'unreal-gold', group: 'Игры', title: 'Unreal Gold (Unreal Engine 1) — монстры, оружие, предметы, карты', engine: 'unreal2', formats: ['ue1-lodmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal.exe', 'System/UnrealShare.u'],
       ui: { archives: true, archiveExts: ['u', 'utx', 'unr'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Unreal / Unreal Gold с System, Textures, Maps): пакеты подключатся сами. Монстры, оружие и предметы — LodMesh из System/*.u (UnrealShare, UnrealI, UPak) с вершинной анимацией (скины, которые задаёт класс, подбираются по классам с этим мешем) и текстурами пакета; карты Maps/*.unr — BSP-геометрия уровня с текстурами из Textures/*.utx двери, лифты и платформы (Mover) в начальном положении и актёры с мешами (декорации, предметы, монстры) в первом кадре своей анимации: меш, скины и масштаб берутся из классов System/*.u. Процедурные текстуры (огонь, вода) показываются неподвижными.' },

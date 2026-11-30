@@ -142,3 +142,15 @@ describe('Splinter Cell (v100/17)', () => {
     expect(Array.from(g.pos).map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, 0, 0, 1, 0, 0, 0, -1, 0]);
   });
 });
+
+describe('Splinter Cell: Chaos Theory', () => {
+  it('UMD: каталог в конце файла (компактная длина имени, смещение, размер, флаги)', async () => {
+    const { readUmdDirectory, UMD_MAGIC } = await import('../src/umd');
+    const body = new TextEncoder().encode('AAAABBBBBB');
+    const dir = new W().idx(2);
+    for (const [name, off, size] of [['Data\\A.utx', 0, 4], ['Data\\Maps\\B.ini', 4, 6]] as const) { dir.idx(name.length + 1).bytes(new TextEncoder().encode(name + '\0')).i32(off).i32(size).i32(0); }
+    const foot = new W().i32(UMD_MAGIC | 0).i32(body.length).i32(body.length + dir.u.length + 20).i32(1).i32(0);
+    const all = new Uint8Array([...body, ...dir.u, ...foot.u]);
+    expect(await readUmdDirectory(new Blob([all]))).toEqual([{ name: 'Data\\A.utx', offset: 0, size: 4 }, { name: 'Data\\Maps\\B.ini', offset: 4, size: 6 }]);
+  });
+});

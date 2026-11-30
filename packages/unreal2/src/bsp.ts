@@ -39,8 +39,8 @@ export const nodeUe1: NodeReader = (r) => {
 };
 
 /** UE2 node; Unreal II (v110) has 16 more bytes after the sphere; Splinter Cell (v100) too, and no iLightMap at the end. */
-const nodeUe2 = (extra: number, tail = 20): NodeReader => (r) => {
-  r.bytes(16 + 8 + 1);
+const nodeUe2 = (extra: number, tail = 20, head = 16 + 8 + 1): NodeReader => (r) => {
+  r.bytes(head);
   const iVertPool = r.idx(), iSurf = r.idx();
   r.idx(); r.idx(); r.idx(); r.idx(); r.idx();
   r.bytes(16 + extra);
@@ -49,6 +49,9 @@ const nodeUe2 = (extra: number, tail = 20): NodeReader => (r) => {
   r.bytes(tail);
   return { iVertPool, iSurf, numVerts };
 };
+
+/** Chaos Theory surface: as Splinter Cell, then 52 more bytes (lighting: an i32, scales, a run of 0xFF). */
+const surfCt = (r: UReader): BspSurf => { const s = surfSc(r); r.bytes(52); return s; };
 
 /** Splinter Cell surface: one more index before iBrushPoly, the plane, no LightMapScale. */
 const surfSc = (r: UReader): BspSurf => {
@@ -113,7 +116,7 @@ export function readBsp(pkg: UPackage, r: UReader): Bsp {
   const ue2 = pkg.ver > 69, start = r.pos;
   // UE2 node layouts differ between games: the first one whose data adds up
   let err: unknown = null;
-  const layouts: Array<[NodeReader, (r: UReader) => BspSurf]> = pkg.sc ? [[nodeUe2(16, 16), surfSc]] : ue2 ? [[nodeUe2(0), surfUe2], [nodeUe2(16), surfUe2]] : [[nodeUe1, surfUe1]];
+  const layouts: Array<[NodeReader, (r: UReader) => BspSurf]> = pkg.sct ? [[nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfCt]] : pkg.sc ? [[nodeUe2(16, 16), surfSc]] : ue2 ? [[nodeUe2(0), surfUe2], [nodeUe2(16), surfUe2]] : [[nodeUe1, surfUe1]];
   for (const [layout, surf] of layouts) {
     r.pos = start;
     try { return bspTail(pkg, r, vectors, points, layout, surf); } catch (e) { err = e; }

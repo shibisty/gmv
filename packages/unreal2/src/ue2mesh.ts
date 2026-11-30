@@ -97,7 +97,7 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
   const r = await pkg.reader(exp);
   const props = readProps(pkg, r);
   skip(r, 25 + 16); // BoundingBox, BoundingSphere
-  if (pkg.sc) return scStaticMesh(pkg, r, skins, skinPkg);
+  if (pkg.sc || pkg.sct) return scStaticMesh(pkg, r, skins, skinPkg);
   const sections = r.arr((x) => { x.i32(); return { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; }, 4096);
   skip(r, 25); // BoundingBox again
   const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
@@ -136,11 +136,19 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
  * (position, normal, UV: 32 bytes) + revision, the index stream + revision, a second (wire) index stream + revision,
  * then the sections: i32, FirstIndex, MinVertex, MaxVertex, u16, NumFaces, i32, material (object index).
  */
+/** Chaos Theory UV scale (int16 → texture repeats), see the vertex layout below. */
+const CT_UV = 1024;
 async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg: UPackage): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
-  const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
+  const ct = pkg.sct, nb = (b: number) => (b - 128) / 127;
+  // Chaos Theory: position, UV as int16 / UV_SCALE, normal / tangent / binormal as biased bytes (28 bytes)
+  const verts = ct
+    ? r.arr((x) => { const p = [x.f32(), x.f32(), x.f32()], u = x.i16() / CT_UV, v = x.i16() / CT_UV, n = [nb(x.u8v()), nb(x.u8v()), nb(x.u8v())]; x.u8v(); x.bytes(8); return [...p, ...n, u, v]; })
+    : r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]);
+  r.i32();
   const idx = r.arr((x) => x.u16()); r.i32();
   r.arr((x) => x.u16()); r.i32();
-  const sections = r.arr((x) => { x.i32(); const s = { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; x.i32(); return { ...s, mat: x.idx() }; }, 4096);
+  if (ct) { r.i32(); if (r.i32()) { r.arr((x) => x.bytes(4)); r.i32(); } } // a flag, then vertex colours with their revision
+  const sections = r.arr((x) => { x.i32(); const strip = ct ? x.i32() : 0; const s = { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; x.i32(); return { ...s, strip, mat: x.idx() }; }, 4096);
   const meshes: Mesh[] = [], missing: string[] = [];
   for (let s = 0; s < sections.length; s++) {
     const sec = sections[s]!;
@@ -148,9 +156,16 @@ async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg:
     const mat = skins[s] ? await material(skinPkg, skins[s]!) : await material(pkg, sec.mat);
     if (mat.error) missing.push(`${mat.name || '—'}: ${mat.error}`);
     const remap = new Map<number, number>(), P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = [];
-    for (let k = 0; k < sec.faces * 3; k++) {
-      const v = idx[sec.first + k];
-      if (v === undefined || v >= verts.length) continue;
+    // strips (Chaos Theory): faces + 2 indices, every other triangle flipped, degenerate ones dropped
+    const list: number[] = [];
+    if (sec.strip) for (let k = 0; k < sec.faces; k++) {
+      const a = idx[sec.first + k], b = idx[sec.first + k + 1], c = idx[sec.first + k + 2];
+      if (a === undefined || b === undefined || c === undefined || a === b || b === c || a === c) continue;
+      if (k & 1) list.push(b, a, c); else list.push(a, b, c);
+    }
+    else for (let k = 0; k < sec.faces * 3; k++) list.push(idx[sec.first + k] ?? -1);
+    for (const v of list) {
+      if (v < 0 || v >= verts.length) continue;
       let o = remap.get(v);
       if (o === undefined) {
         o = P.length / 3; remap.set(v, o);

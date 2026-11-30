@@ -12,7 +12,8 @@
     "./ue2": "./src/games/ue2.ts",
     "./unreal-gold": "./src/games/unreal-gold.ts",
     "./ut99": "./src/games/ut99.ts",
-    "./splinter-cell": "./src/games/splinter-cell.ts"
+    "./splinter-cell": "./src/games/splinter-cell.ts",
+    "./splinter-cell-ct": "./src/games/splinter-cell-ct.ts"
   },
   "publish": {
     "include": [

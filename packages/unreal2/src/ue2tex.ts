@@ -22,6 +22,9 @@ const CHAIN: Record<string, string[]> = {
   ColorModifier: ['Material'],
   OpacityModifier: ['Material'],
   ParticleMaterial: ['BitmapMaterial'],
+  // Splinter Cell: Chaos Theory materials
+  SCX_basic_material: ['Base'], SCX_glow_material: ['Base'], SCX_glass_material: ['Base', 'Environment'], SCX_unlit_material: ['Base'],
+  SCX_combine_material: ['Materials', 'Materials[1]'], SCX_state_material: ['Default', 'Off', 'Damaged'],
 };
 const MODIFIER = ['Material'];
 

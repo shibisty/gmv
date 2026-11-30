@@ -316,7 +316,8 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     // the actor's values over its class defaults (System/*.u of UT2004: pickups, chargers, weapon bases take their mesh from the class)
     const def = await classDefaults(pkg, e.classIndex);
     const view = propView(pkg, own, def);
-    if (view.get('bHidden')?.value === true) {
+    // a StaticMeshActor is drawn unless it hides itself (Chaos Theory class defaults scan to a spurious bHidden)
+    if ((/StaticMeshActor$/.test(cls) ? own.get('bHidden') : view.get('bHidden'))?.value === true) {
       // a vehicle factory (Onslaught) is hidden in the game; its Mesh is the vehicle it spawns there
       if (/Factory$/.test(cls) && view.num('Mesh', 0) && (await placeMesh(view, propVec(own, 'Location', [0, 0, 0]), propVec(own, 'Rotation', [0, 0, 0]), e.name, 'техника'))) spawned++;
       continue;

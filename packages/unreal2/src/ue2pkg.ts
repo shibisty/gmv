@@ -53,7 +53,11 @@ export class UReader {
   /** Null-terminated string (names of packages before version 64). */
   cstr(): string { let e = this.pos; while (e < this.u8.length && this.u8[e]) e++; if (e >= this.u8.length) this.need(e - this.pos + 1); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, e)); this.pos = e + 1; return s; }
   /** Name table entry: before version 64 a null-terminated string, then a compact-length FString; flags follow. */
-  name(ver: number): string { const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s; }
+  name(ver: number, lic = 0): string {
+    // Splinter Cell: Chaos Theory (v100, licensee ≥ 85): a byte length, the characters and a null
+    if (ver === 100 && lic >= 85) { const n = this.u8v(); this.need(n + 1); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n)); this.pos += n + 1; this.u32(); return s; }
+    const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s;
+  }
   /** FString: compact length (negative = UTF-16), null-terminated. */
   str(): string {
     const n = this.idx();
@@ -95,6 +99,18 @@ export function packageRanges(read: (off: number, end: number) => Promise<Uint8A
   };
 }
 
+/** Splinter Cell: Chaos Theory packages (v100, licensee ≥ 83) have one more i32 before the package flags. */
+const scxHeader = (ver: number, lic: number): boolean => ver === 100 && lic >= 83;
+/**
+ * Package version: some Chaos Theory packages carry another number in the version field (442, 382, 483…) while their
+ * header is the v100 one, recognised by the 0x0FF0ADDE tag after the table offsets.
+ */
+export function pkgVersion(dv: DataView): number {
+  const ver = dv.getUint16(4, true);
+  if (ver > 140 && dv.byteLength >= 44 && dv.getUint32(40, true) === 0x0ff0adde) return 100;
+  return ver;
+}
+
 export class UPackage {
   ver = 0; lic = 0; flags = 0;
   names: string[] = [];
@@ -115,13 +131,14 @@ export class UPackage {
     const h = await read(0, Math.min(size, 64));
     const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
     if (h.length < 36 || dv.getUint32(0, true) !== UE_PKG_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
-    const no = dv.getInt32(16, true), eo = dv.getInt32(24, true), io = dv.getInt32(32, true), nn = dv.getInt32(12, true), ver = dv.getUint16(4, true);
+    const ver = pkgVersion(dv), lic = dv.getUint16(6, true), x = scxHeader(ver, lic) ? 4 : 0;
+    const no = dv.getInt32(16 + x, true), eo = dv.getInt32(24 + x, true), io = dv.getInt32(32 + x, true), nn = dv.getInt32(12 + x, true);
     if (no < 0 || no > size || eo < 0 || eo > size || io < 0 || io > size) throw new Error(`${fileName}: повреждённый заголовок пакета`);
     // names: by an estimated length, reading more if needed
     let nEnd = Math.min(size, no + Math.max(4096, nn * 48));
     let names = await read(no, nEnd);
     for (let k = 0; k < 6; k++) {
-      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(r.name(ver)); break; }
+      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(r.name(ver, lic)); break; }
       catch (e) { if (nEnd >= size) throw e; nEnd = Math.min(size, no + (nEnd - no) * 4); names = await read(no, nEnd); }
     }
     const t0 = Math.min(io, eo), tail = await read(t0, size);
@@ -132,11 +149,13 @@ export class UPackage {
   private parseTables(head: Uint8Array, namesOff: number, tail: Uint8Array, tailOff: number, size: number): void {
     const r = new UReader(head);
     r.u32();
-    this.ver = r.u16(); this.lic = r.u16(); this.flags = r.u32();
+    r.u16(); this.ver = pkgVersion(r.dv); this.lic = r.u16();
+    if (scxHeader(this.ver, this.lic)) r.u32();
+    this.flags = r.u32();
     if (this.ver < 60 || this.ver > 140) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if ([nn, en, inn].some((n) => n < 0 || n > 4_000_000) || [no, eo, io].some((o) => o < 0 || o > size)) throw new Error(`${this.fileName}: повреждённый заголовок пакета`);
-    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(r.name(this.ver)); }
+    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(r.name(this.ver, this.lic)); }
     const t = new UReader(tail);
     t.pos = io - tailOff;
     for (let i = 0; i < inn; i++) this.imports.push({ classPackage: this.names[t.idx()] ?? '', className: this.names[t.idx()] ?? '', outer: t.i32(), name: this.names[t.idx()] ?? '' });
@@ -171,6 +190,8 @@ export class UPackage {
   get l2(): boolean { return this.ver === 123 && this.lic >= 16 && this.lic < 37; }
   /** Splinter Cell (ver 100, licensee 9–17): its own StaticMesh and SkeletalMesh layouts. */
   get sc(): boolean { return this.ver === 100 && this.lic >= 9 && this.lic <= 17; }
+  /** Splinter Cell: Chaos Theory (ver 100, licensee ≥ 83): packed StaticMesh vertices, strip sections. */
+  get sct(): boolean { return this.ver === 100 && this.lic >= 83; }
 }
 
 export type UPropValue = number | boolean | string | number[] | { struct: string; data: Uint8Array } | { array: Uint8Array };
