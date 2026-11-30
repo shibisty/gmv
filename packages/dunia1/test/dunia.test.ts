@@ -555,6 +555,26 @@ describe('Dunia: уровни Avatar', () => {
     return out;
   };
 
+  it('слои Avatar с ProjAxis 0/1 развёртываются сбоку (Y–Z, X–Z), с 2 и без оси — сверху', () => {
+    const u = makeRml({ name: 'WorldDescriptor', kids: [{ name: 'Layers', kids: [
+      { name: 'Layer', attrs: { Name: 'Rock_X', ProjAxis: '0', Texture: 'r.xbt', Tiling: '64' } },
+      { name: 'Layer', attrs: { Name: 'Rock_Y', ProjAxis: '1', Texture: 'r.xbt', Tiling: '64' } },
+      { name: 'Layer', attrs: { Name: 'Ground', ProjAxis: '2', Texture: 'g.xbt', Tiling: '64' } },
+    ] }] });
+    const L = worldDescriptor(u).layers;
+    expect(L.map((l) => l.axis)).toEqual([0, 1, undefined]);
+    const s = parseTerrainSector(makeTerrain(0, (x, y) => x + 2 * y, [0, 255, 255, 255], () => 1));
+    const uvAt = (axis: number, x: number, y: number) => {
+      const m = terrainMeshes({ x0: 0, y0: 0, w: 1, h: 1 }, new Map([[0, s]]), 1, [L[axis]!], 1)[0]!;
+      const i = Array.from({ length: m.vertexCount }, (_, k) => k).find((k) => m.pos[k * 3] === x && m.pos[k * 3 + 1] === y)!;
+      return [m.uv[i * 2]!, m.uv[i * 2 + 1]!].map((v) => Math.round(v * 1000) / 1000);
+    };
+    // tiling 64 per 64 m sector: one repeat per metre; height at (3, 5) = 13
+    expect(uvAt(0, 3, 5)).toEqual([5, -13]);
+    expect(uvAt(1, 3, 5)).toEqual([3, -13]);
+    expect(uvAt(2, 3, 5)).toEqual([3, 5]);
+  });
+
   it('ландшафт версии 9: высоты с 0x2C4, вода с 0xB0', () => {
     const t = parseTerrainSector(avTerrain(5, 7));
     expect([t.id, t.height[0], t.height[64 * 65 + 64], t.water]).toEqual([5, 7, 7, 2]);

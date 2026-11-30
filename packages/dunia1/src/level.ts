@@ -39,7 +39,8 @@ const H = {
   hidMeshName: fcbHash('hidMeshName'), X: fcbHash('X'), Y: fcbHash('Y'), model: 0xbf9b3a5c, archetype: 0x346aab33, layer: 0x494c09f2, layerName: 0xc56f9204,
 };
 
-export interface TerrainLayer { name: string; texture: string; normal: string; tiling: number }
+/** axis (Avatar ProjAxis): the texture is projected along X (0, cliffs facing X), Y (1) or from above (2, the default). */
+export interface TerrainLayer { name: string; texture: string; normal: string; tiling: number; axis?: number }
 
 /** Terrain layers and the world grid from game.xml. */
 export function worldDescriptor(u: Uint8Array): { layers: TerrainLayer[]; countX: number; countY: number } {
@@ -52,7 +53,7 @@ export function worldDescriptor(u: Uint8Array): { layers: TerrainLayer[]; countX
     if (el.name === 'Layers') { inLayers = el.depth; continue; }
     if (inLayers >= 0 && el.depth <= inLayers) inLayers = -1;
     if (inLayers >= 0 && el.depth === inLayers + 1 && el.name === 'Layer') {
-      layers.push({ name: (el.attrs.Name ?? '').trim(), texture: el.attrs.Texture ?? '', normal: el.attrs.NormalMap ?? '', tiling: +el.attrs.Tiling! || 20 });
+      layers.push({ name: (el.attrs.Name ?? '').trim(), texture: el.attrs.Texture ?? '', normal: el.attrs.NormalMap ?? '', tiling: +el.attrs.Tiling! || 20, ...(el.attrs.ProjAxis !== undefined && +el.attrs.ProjAxis !== 2 ? { axis: +el.attrs.ProjAxis } : {}) });
     }
   }
   return { layers, countX: sx * mx, countY: sy * my };
@@ -203,7 +204,7 @@ export const terrainStep = (w: number, h: number, budget = 520_000) => {
   return s;
 };
 
-/** Terrain meshes of an area: one mesh per layer (a triangle goes by the layer of its corner), UVs tile the layer (Tiling repeats per sector). */
+/** Terrain meshes of an area: one mesh per layer (a triangle goes by the layer of its corner), UVs tile the layer (Tiling repeats per sector; side-projected layers use the height). */
 export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: number }, sectors: Map<number, TerrainSector>, widthInSectors: number, layers: TerrainLayer[], step: number): Mesh[] {
   const NX = (spec.w * SECTOR) / step + 1, NY = (spec.h * SECTOR) / step + 1, n = NX * NY;
   // per vertex: height, base layer and the sector's slot 1..3 layers with a mask bit (-1 = no layer)
@@ -245,8 +246,10 @@ export function terrainMeshes(spec: { x0: number; y0: number; w: number; h: numb
       let v = local[g]!;
       if (v < 0) {
         v = local[g] = P.length / 3;
-        const wx = ox + x * step, wy = oy + y * step;
-        P.push(wx, wy, hgt[g]!); N.push(nor[g * 3]!, nor[g * 3 + 1]!, nor[g * 3 + 2]!); U.push(wx * rep, wy * rep);
+        const wx = ox + x * step, wy = oy + y * step, z = hgt[g]!;
+        // side projections (Avatar cliff layers): along X the texture lies on the Y–Z plane, along Y on X–Z
+        P.push(wx, wy, z); N.push(nor[g * 3]!, nor[g * 3 + 1]!, nor[g * 3 + 2]!);
+        if (layer?.axis === 0) U.push(wy * rep, -z * rep); else if (layer?.axis === 1) U.push(wx * rep, -z * rep); else U.push(wx * rep, wy * rep);
         if (alpha) A.push(alpha(g));
       }
       return v;
@@ -470,7 +473,7 @@ export async function loadDuniaLevel(text: string, main: VFile, ctx: LoadContext
   const info = [`${avatar ? 'Avatar: The Game' : 'Far Cry 2'} (Dunia): ${spec.world} · ${spec.name} — сектора ${spec.x0}…${spec.x0 + spec.w - 1} × ${spec.y0}…${spec.y0 + spec.h - 1} (${spec.w * 64}×${spec.h * 64} м)`,
     `Ландшафт: секторов ${sectors.size} из ${spec.w * spec.h}, сетка ${step} м, слоёв ${terrain.length}`];
   let shown = 0;
-  if (avatar) {
+  if (avatar && !spec.terrainOnly) {
     // objects of the map: the mission layers, near landmarks (large rocks, nests) and far ones (floating mountains)
     const refs: FatRef[] = [];
     for (let y = spec.y0; y < spec.y0 + spec.h; y++) for (let x = spec.x0; x < spec.x0 + spec.w; x++)
