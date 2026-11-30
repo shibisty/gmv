@@ -52,6 +52,8 @@ const nodeUe2 = (extra: number, tail = 20, head = 16 + 8 + 1): NodeReader => (r)
 
 /** Chaos Theory surface: as Splinter Cell, then 2 × i32, 4 indices, 4 floats (0.9, 1000, 1, 1), 20 bytes, i32. */
 const surfCt = (r: UReader): BspSurf => { const s = surfSc(r); r.bytes(8); for (let k = 0; k < 4; k++) r.idx(); r.bytes(16 + 20 + 4); return s; };
+/** Double Agent single player: the Chaos Theory surface with 3 more bytes at the end (… colour, two bytes, i32, f32, u8). */
+const surfDa = (r: UReader): BspSurf => { const s = surfSc(r); r.bytes(8); for (let k = 0; k < 4; k++) r.idx(); r.bytes(16 + 27); return s; };
 
 /** Splinter Cell surface: one more index before iBrushPoly, the plane, no LightMapScale. */
 const surfSc = (r: UReader): BspSurf => {
@@ -135,7 +137,7 @@ export function readBsp(pkg: UPackage, r: UReader): Bsp {
   const ue2 = pkg.ver > 69, start = r.pos;
   // UE2 node layouts differ between games: the first one whose data adds up
   let err: unknown = null;
-  const layouts: Array<[NodeReader, (r: UReader) => BspSurf]> = pkg.sct ? [[nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfCt]] : pkg.vs ? [[nodeUe2(16), surfVs(8)], [nodeUe2(16, 20, 33), surfVs(4)], [nodeUe2(16, 20, 33), surfVs(8)], [nodeUe2(16), surfVs(4)]] : pkg.sc ? [[nodeUe2(16, 16), surfSc]] : ue2 ? [[nodeUe2(0), surfUe2], [nodeUe2(16), surfUe2]] : [[nodeUe1, surfUe1]];
+  const layouts: Array<[NodeReader, (r: UReader) => BspSurf]> = pkg.scda ? [[nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfDa], [nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfCt]] : pkg.sct ? [[nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfCt]] : pkg.vs ? [[nodeUe2(16), surfVs(8)], [nodeUe2(16, 20, 33), surfVs(4)], [nodeUe2(16, 20, 33), surfVs(8)], [nodeUe2(16), surfVs(4)]] : pkg.sc ? [[nodeUe2(16, 16), surfSc]] : ue2 ? [[nodeUe2(0), surfUe2], [nodeUe2(16), surfUe2]] : [[nodeUe1, surfUe1]];
   for (const [layout, surf] of layouts) {
     r.pos = start;
     try { return bspTail(pkg, r, vectors, points, layout, surf); } catch (e) { err = e; }

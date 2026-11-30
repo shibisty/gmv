@@ -35,9 +35,9 @@ export const EN: EngineTexts = {
       "archiveLabel": "Open packages…"
     },
     "splinter-cell-da": {
-      "title": "Splinter Cell: Double Agent (multiplayer, Unreal Engine 2.5) — spies and mercenaries with animations, static meshes and maps",
-      "hint": "Open “Game folder” (the Double Agent folder with SCDA-Online): the SCDA-Online/Packages/* packages (versions 174–275: name references with a hash, actor properties in MS_* structs) are attached automatically. Spies, mercenaries and weapons are SkeletalMesh objects from _Common/Animations (SC4_PERSO.ukx, SC4_Weapon.ukx) with animations; static meshes are StaticMesh objects from */StaticMeshes; *ModernMaterial materials lead to the colour texture; maps */MapsPC/*_VS.sds show the BSP and objects. The single-player campaign (SCDA-Offline, streamed .lin/.ulnc) is not read yet.",
-      "archiveLabel": "Open packages…"
+      "title": "Splinter Cell: Double Agent (Unreal Engine 2.5) — the single-player campaign (levels, characters with animations) and multiplayer",
+      "hint": "Open “Game folder” (the Double Agent folder). The single-player campaign (SCDA-Offline) is stored not as packages but as linear load streams: System/*.ulnc (a level), System/HighResTex/*.tlnc (the level's textures), System/Common.lin and HighResTex/CommonTex.lin (shared packages) — each with its .hlnc / .hln log next to it. Following the log, the pieces of the original packages are taken from the stream (the .unr map, .usx static meshes, .utx textures, .ukx characters); a package is gathered from all opened streams, and the objects whose data the streams hold are listed. Maps are Maps/*.unr in their level's stream: BSP, static meshes, NPCs in the bind pose; Unreal3Material materials lead to the colour map (…_d). Characters are SkeletalMesh objects from Animations/*.ukx (ESam, npc, Female, Moss…) with body animations (sets matched by skeleton; facial sets are not read yet). Multiplayer (SCDA-Online): the Packages/* packages (versions 174–275: name references with a hash, actor properties in MS_* structs); spies, mercenaries and weapons from _Common/Animations (SC4_PERSO.ukx, SC4_Weapon.ukx); maps */MapsPC/*_VS.sds.",
+      "archiveLabel": "Open streams or packages…"
     },
     "splinter-cell-conviction": {
       "title": "Splinter Cell: Conviction (Ubisoft LEAD, Unreal Engine 2.5) — characters, animations, static meshes and maps",

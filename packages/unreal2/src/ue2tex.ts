@@ -69,6 +69,13 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
   if (e.className === 'Shader' && propObj(props, 'Opacity')) acc.alpha = acc.alpha === 'none' ? 'test' : acc.alpha;
   if (/ModernMaterial$/.test(e.className)) { if (props.get('AlphaTest')?.value === true) acc.alpha = 'test'; else if (/^Transp/.test(e.className)) acc.alpha = acc.alpha === 'none' ? 'blend' : acc.alpha; }
   let chain = CHAIN[e.className] ?? MODIFIER;
+  // Double Agent single player Unreal3Material: Texture0…TextureN in no fixed order (normal, diffuse, specular, SSS):
+  // the colour map is the one named …_d, then any that is not a normal / specular / scattering map
+  if (e.className === 'Unreal3Material') {
+    const named = Array.from({ length: 8 }, (_, k) => `Texture${k}`).filter((k) => props.has(k)).map((k) => ({ k, n: p.objName(matRef(props, k)) }));
+    const rank = (n: string) => (/_d(iff(use)?)?$/i.test(n) ? 0 : /_(n|nm|norm(al)?|s|spec|sss|h|m|mask)$/i.test(n) ? 2 : 1);
+    chain = named.sort((a, b) => rank(a.n) - rank(b.n)).map((x) => x.k);
+  }
   if (e.className === 'Combiner') {
     const op = propNum(props, 'CombineOperation');
     chain = op === 0 ? ['Material1', 'Material2'] : op === 7 ? ['Mask', 'Material2', 'Material1'] : ['Material2', 'Material1'];

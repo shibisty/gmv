@@ -47,7 +47,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 | `@gmvjs/unreal2/unreal2-awakening` | `unreal2-awakening` | Unreal II: The Awakening — characters, creatures, weapons, static meshes, maps | 🟡 beta | Golem `.gem` models; weapons, turrets and ships assembled from blueprints (StaticMesh parts on bones, first-person hands) |
 | `@gmvjs/unreal2/splinter-cell` | `splinter-cell` | Splinter Cell (Unreal Engine 2) — characters, animations, static meshes and maps | 🟡 beta | Package v100/17: own StaticMesh, SkeletalMesh, compressed animation and BSP layouts |
 | `@gmvjs/unreal2/splinter-cell-ct` | `splinter-cell-ct` | Splinter Cell: Chaos Theory (Unreal Engine 2.5) — characters, animations, static meshes and maps (single player and Versus) | 🟡 beta | Packages from `System/dynamic-pc.umd`; Versus packages v175 (encrypted names, zlib `.sdc` / `.utc`) |
-| `@gmvjs/unreal2/splinter-cell-da` | `splinter-cell-da` | Splinter Cell: Double Agent (multiplayer, Unreal Engine 2.5) — spies and mercenaries with animations, static meshes and maps | 🟡 beta | `SCDA-Online/Packages` v174–275; the single-player `.lin` / `.ulnc` streams are not read |
+| `@gmvjs/unreal2/splinter-cell-da` | `splinter-cell-da` | Splinter Cell: Double Agent (Unreal Engine 2.5) — the single-player campaign (levels, characters with animations) and multiplayer | 🟡 beta | Single player: linear load streams `.ulnc` / `.tlnc` / `Common.lin` / `CommonTex.lin` with their `.hlnc` / `.hln` logs — the read pieces of the original packages are put back at their offsets and pooled by file over all opened streams (v100, licensee 131–167); multiplayer: `SCDA-Online/Packages` v174–275 |
 | `@gmvjs/unreal2/splinter-cell-conviction` | `splinter-cell-conviction` | Splinter Cell: Conviction (Ubisoft LEAD, Unreal Engine 2.5) — characters, animations, static meshes and maps | 🟡 beta | EPCK `.umd` containers (Xbox 360 LZX pages, sparse packages assembled from all opened containers); LeadMesh geometry; textures from the levels' `.ass` through LeadMaterial; maps of static-mesh actors; characters with animations from `data/AnimationsBundle` (`Animations.bundle` + `.bundleDebugInfo`, packed 32-bit bone rotations); NPCs assembled from parts by the LegoPreset objects of `animations/legopresets/*.ulx`, also placed on the maps |
 | `@gmvjs/unreal2/splinter-cell-blacklist` | `splinter-cell-blacklist` | Splinter Cell: Blacklist (Ubisoft LEAD, Unreal Engine 2.5) — static meshes, characters with animations and maps | 🟡 beta | EPCK `.umd` containers as in Conviction, without the XOR; packages v102 (licensee 100–116: one more u32 in the export table, a u32 before every name from 115); LeadMesh geometry and textures in the level's `.ass` (version 7: absolute offsets), the resource id being the CRC-32 (MSB first) of the object path `package.group.name`; maps of static-mesh actors; characters, gear parts and weapons (SkeletalMesh, bone records version 7–9, uncompressed `PEC-*.umd` containers) with animations (`AnimationsBundle` clips packed with LZX, head version 0x108 with five bone masks, named by folder and hash) |
 | `@gmvjs/unreal2/unreal-gold` | `unreal-gold` | Unreal Gold (Unreal Engine 1) — monsters, weapons, items, maps | 🟡 beta | — |
@@ -68,6 +68,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 ## Archives
 
 - `ue2` — Unreal Engine 1–2 packages (.usx, .utx, .ukx, .u; Lineage II with decryption) (`.usx`, `.utx`, `.ukx`, `.u`)
+- `scda-lnc` — Splinter Cell: Double Agent single-player streams (`.ulnc`, `.tlnc`, `.lin` + `.hlnc` / `.hln`). The game recorded its file reads per level; the stream replays them: every primitive read is a value followed by a check byte (`X` in levels, `K` in textures), a file record carries the file size and the path (a 512-byte UTF-16 buffer), and a bulk read is `[u32 start][u32 end]` followed by `end − start` bytes of the file (memory images between `0xDEADF00F` markers are skipped). The log is the same stream with every bulk read replaced by its position in the stream, which is how the bulk data is found without knowing its sizes. Rebuilt packages: maps (`Maps/*.unr`, listed as entries), static meshes, textures and characters; a package with the same name and size in several streams is read through all of them, and of several builds under one name the most complete one is referenced.
 
 ## Textures
 
@@ -85,6 +86,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 ## Not done yet
 
 - Lineage II map BSP (the sky zone), lights and emitters
+- Splinter Cell: Double Agent single player: facial animation sets, sounds, lip-sync; the memory images in the streams
 - RSA of late chronicles (`Ver41x`)
 - Player character body assembly
 - Other UE2 games natively (Splinter Cell, Postal 2…)

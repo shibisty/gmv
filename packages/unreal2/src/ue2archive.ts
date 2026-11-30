@@ -14,6 +14,8 @@ export type Ue2Archive = Archive & { ue2: UPackage };
 const opened = new Map<string, UPackage>();
 /** The open packages (by lower-case name). */
 export const openedPackages = (): ReadonlyMap<string, UPackage> => opened;
+/** Makes pkg the open package of that file name (Double Agent: the most complete of several copies). */
+export const registerPackage = (fileName: string, pkg: UPackage): void => { opened.set(packageName(fileName), pkg); };
 const pathIndex = new WeakMap<UPackage, Map<string, UExport>>();
 
 export const packageName = (file: string): string => file.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase();

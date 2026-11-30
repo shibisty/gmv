@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/unreal2",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "gmv: Unreal Engine 2",
   "license": "MIT",
   "exports": {

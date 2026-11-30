@@ -267,6 +267,8 @@ export class UPackage {
   get sc(): boolean { return this.ver === 100 && this.lic >= 9 && this.lic <= 17; }
   /** Splinter Cell: Chaos Theory (ver 100, licensee ≥ 83): packed StaticMesh vertices, strip sections. */
   get sct(): boolean { return !this.lead && this.ver === 100 && this.lic >= 83; }
+  /** Splinter Cell: Double Agent single player (ver 100, licensee 125–200; packages rebuilt from the .ulnc/.tlnc/.lin streams). */
+  get scda(): boolean { return !this.lead && this.ver === 100 && this.lic >= 125 && this.lic <= 200; }
   /** Chaos Theory Versus / Double Agent multiplayer (v174–275): names with hashes, tagged structs, UT2004-like meshes. */
   get vs(): boolean { return hashedNames(this.ver); }
 }

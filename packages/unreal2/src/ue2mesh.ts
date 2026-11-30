@@ -25,7 +25,7 @@ export function structArray(pkg: UPackage, p: UProp | undefined): Array<Map<stri
  * Material references of StaticMesh.Materials: tagged structs (UT2004, Lineage II), or written natively as
  * (u8 EnableCollision, object) pairs (Unreal II).
  */
-function materialRefs(pkg: UPackage, p: UProp | undefined): number[] {
+export function materialRefs(pkg: UPackage, p: UProp | undefined): number[] {
   try { return structArray(pkg, p).map((m) => propObj(m, 'Material')); } catch { /* native */ }
   const v = p?.value as { array?: Uint8Array } | undefined;
   if (!v?.array) return [];
@@ -324,8 +324,11 @@ async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg:
   r.i32();
   const idx = r.arr((x) => x.u16()); r.i32();
   r.arr((x) => x.u16()); r.i32();
-  if (ct) { r.i32(); if (r.i32()) { r.arr((x) => x.bytes(4)); r.i32(); } } // a flag, then vertex colours with their revision
-  const sections = r.arr((x) => { x.i32(); const strip = ct ? x.i32() : 0; const s = { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; x.i32(); return { ...s, strip, mat: x.idx() }; }, 4096);
+  // Double Agent (single player): optional vertex colours, then sections [i32, first, min / max vertex, u16, faces, u32 flags, material]
+  const da = pkg.scda;
+  if (da) { if (r.i32()) { r.arr((x) => x.bytes(4)); r.i32(); } } // vertex colours (flag, colours, revision)
+  else if (ct) { r.i32(); if (r.i32()) { r.arr((x) => x.bytes(4)); r.i32(); } } // a flag, then vertex colours with their revision
+  const sections = da ? daSections(r, verts.length, idx.length) : r.arr((x) => { x.i32(); const strip = ct ? x.i32() : 0; const s = { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; x.i32(); return { ...s, strip, mat: x.idx() }; }, 4096);
   const meshes: Mesh[] = [], missing: string[] = [];
   for (let s = 0; s < sections.length; s++) {
     const sec = sections[s]!;
@@ -354,6 +357,32 @@ async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg:
     if (I.length) meshes.push(makeMesh(`${s} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, mat, P, N, U, I));
   }
   return { meshes, missing, sections: sections.length, verts: verts.length, tris: idx.length / 3 | 0 };
+}
+
+/**
+ * Double Agent (single player) sections: [i32, first index, min / max vertex, u16, faces, u32 flags, material] with a few
+ * more bytes between them in later builds (4 after the material from licensee ~150, sometimes one more): each section is
+ * found by its first index (the running sum of the faces before it) and a vertex range that fits.
+ */
+function daSections(r: UReader, nv: number, ni: number): Array<{ first: number; minV: number; maxV: number; unk: number; faces: number; strip: number; mat: number }> {
+  const n = r.idx();
+  if (n < 0 || n > 4096) throw new Error(`StaticMesh: число секций ${n}`);
+  const dv = r.dv, out: Array<{ first: number; minV: number; maxV: number; unk: number; faces: number; strip: number; mat: number }> = [];
+  let pos = r.pos, first = 0;
+  for (let k = 0; k < n; k++) {
+    let p = -1;
+    for (let q = pos + 4; q <= pos + 24 && q + 14 <= dv.byteLength; q++) {
+      const f = dv.getUint16(q, true), lo = dv.getUint16(q + 2, true), hi = dv.getUint16(q + 4, true), faces = dv.getUint16(q + 8, true);
+      if (f === first && lo <= hi && hi < nv && first + faces * 3 <= ni) { p = q; break; }
+    }
+    if (p < 0) throw new Error(`StaticMesh: секция ${k} не найдена`);
+    r.pos = p;
+    const s = { first: r.u16(), minV: r.u16(), maxV: r.u16(), unk: r.u16(), faces: r.u16() };
+    r.u32();
+    out.push({ ...s, strip: 0, mat: r.idx() });
+    pos = r.pos; first += s.faces * 3;
+  }
+  return out;
 }
 
 // ---------- SkeletalMesh ----------
@@ -457,7 +486,7 @@ function ctSkeleton<B>(pkg: UPackage, r: UReader, nPoints: number, bone: (x: URe
   return { bonesRaw: bones.list, animRef, weightIdx, boneInf };
 }
 
-async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean, ctx?: LoadContext): Promise<Model> {
+export async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean, ctx?: LoadContext): Promise<Model> {
   if (pkg.lead) return leadSkeletal(pkg, exp, r, withAnims ? ctx : undefined);
   const props = readProps(pkg, r);
   skip(r, 25 + 16);
@@ -691,6 +720,16 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
     const near = Math.min(...more.map((m) => Math.abs(m.len - bones.length)));
     const best = ownBones || more.some((m) => m.exact) ? more.filter((m) => m.exact) : more.filter((m) => Math.abs(m.len - bones.length) === near);
     best.sort((a, b) => b.exp.size - a.exp.size);
+    // Double Agent single player: every level package carries sets for the shared 64-bone rig, hundreds in all —
+    // the mesh's own package first, then the shared npc.ukx, then the rest, up to ~8 MB of animation data (~0.5 GB of JS heap)
+    if (pkg.scda) {
+      const rank = (x: { pkg: UPackage }) => (x.pkg === pkg ? 0 : /^npc\b/i.test(x.pkg.fileName.replace(/^.*[\\/]/, '')) ? 1 : 2);
+      best.sort((a, b) => rank(a) - rank(b) || b.exp.size - a.exp.size);
+      let budget = 8 << 20;
+      const keep = best.filter((x) => { if (budget <= 0) return false; budget -= x.exp.size; return true; });
+      if (keep.length < best.length) animInfo.push(`наборов для этого скелета ${best.length}, загружены ${keep.length} (свой пакет и npc.ukx первыми)`);
+      best.splice(0, best.length, ...keep);
+    }
     await addSets(best, true);
   }
   const info = [
@@ -781,9 +820,11 @@ export function ctQuat(r: UReader, packed: boolean): number[] {
  * of int16 / 100) and the bone tracks — key times as bytes, quaternion and position byte counts — then the root
  * track and the root motion tracks (6-byte quaternions, float positions) that are skipped.
  */
-function ctMoves(r: UReader): Array<{ trackTime: number; tracks: Track[] }> {
+export function ctMoves(r: UReader, da = false): Array<{ trackTime: number; tracks: Track[] }> {
   const track = (x: UReader, packed: boolean, floats: boolean): Track => {
-    const n = x.u16(), qb = x.u16(), pb = x.u16(), end = x.pos + n + qb + pb, qs = packed ? 4 : 6, ps = floats ? 12 : 6;
+    // Double Agent (single player): a fourth u16 in the track head — bytes of scale keys (3 floats) after the positions
+    const n = x.u16(), qb = x.u16(), pb = x.u16(), sb = da ? x.u16() : 0;
+    const end = x.pos + n + qb + pb + sb, qs = packed ? 4 : 6, ps = floats ? 12 : 6;
     if (qb % qs || pb % ps) throw new Error(`Chaos Theory: неверная дорожка анимации (${n}/${qb}/${pb})`);
     const time = Array.from(x.bytes(n));
     const quat = Array.from({ length: qb / qs }, () => ctQuat(x, packed));
@@ -797,11 +838,24 @@ function ctMoves(r: UReader): Array<{ trackTime: number; tracks: Track[] }> {
     tracks.push(...x.arr((y) => track(y, (flags & 1) !== 0, (flags & 2) !== 0), 1024));
     track(x, false, true);
     for (let k = x.u8v(); k > 0; k--) track(x, false, true);
+    // Double Agent: a second list of such tracks
+    if (da) for (let k = x.u8v(); k > 0; k--) track(x, false, true);
     return { trackTime, tracks };
   }, 100000);
 }
 
-const animCache = new WeakMap<UExport, Promise<{ bones: string[]; seqs: Seq[] }>>();
+/**
+ * Parsed animation sets, least recently used dropped beyond ~16 MB of source data (decoded keys take tens of times
+ * more: Double Agent / Chaos Theory characters pull hundreds of sets).
+ */
+const animCache = new Map<UExport, Promise<{ bones: string[]; seqs: Seq[] }>>();
+let animCacheBytes = 0;
+const ANIM_CACHE = 16 << 20;
+function animCacheTouch(exp: UExport, p: Promise<{ bones: string[]; seqs: Seq[] }>): void {
+  if (animCache.delete(exp)) animCacheBytes -= exp.size;
+  animCache.set(exp, p); animCacheBytes += exp.size;
+  for (const k of animCache.keys()) { if (animCacheBytes <= ANIM_CACHE || k === exp) break; animCache.delete(k); animCacheBytes -= k.size; }
+}
 
 /**
  * Splinter Cell compressed motion (UMeshAnimation version ≥ 1000/2000, after the sequences): an old fixed-point set,
@@ -832,9 +886,10 @@ function scMoves(r: UReader, version: number, plain: Array<{ trackTime: number; 
   return (type >= 1 && type <= 4 && sets[type - 1]!.length ? sets[type - 1]! : null) ?? old ?? plain;
 }
 
-function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; seqs: Seq[] }> {
+export function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; seqs: Seq[] }> {
   let p = animCache.get(exp);
-  if (!p) animCache.set(exp, (p = (async () => {
+  if (p) animCacheTouch(exp, p);
+  if (!p) animCacheTouch(exp, (p = (async () => {
     const r = await pkg.reader(exp);
     readProps(pkg, r);
     const version = r.i32();
@@ -848,7 +903,7 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
       if (pkg.vs) { x.u32(); const quat = x.arr(q16), pos = x.arr((y) => [y.i16() / 32, y.i16() / 32, y.i16() / 32]), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
       x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time };
     };
-    let moves = pkg.sct ? ctMoves(r) : r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
+    let moves = pkg.sct ? ctMoves(r, pkg.scda) : r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
     const seqs = r.arr((x) => {
       if (pkg.ver >= 115) x.f32();
       const name = pkg.name(x.nidx());
@@ -859,6 +914,7 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
       const rate = x.f32();
       if (sc || pkg.sct) x.u8v();
       if (pkg.sct) { x.i32(); x.u8v(); for (let k = 0; k < 2; k++) x.arr((y) => { y.idx(); y.f32(); y.f32(); y.i32(); }); }
+      if (pkg.scda) x.i32(); // Double Agent single player: one more i32
       if (pkg.l2) { x.i32(); x.i32(); x.i32(); x.idx(); } // Lineage II
       return { name, frames, rate };
     }, 100000);
