@@ -1,8 +1,8 @@
-# @gmvjs/dunia1 — Dunia Engine 1 (Far Cry 2)
+# @gmvjs/dunia1 — Dunia Engine 1 (Far Cry 2, Avatar: The Game)
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Dunia Engine 1 (Far Cry 2; Dunia 2, Far Cry 3 and later, is not supported yet): `.fat/.dat` archives (FAT2 v5, LZO), `.xbg` models, `.xbt` textures, `.mab` animations with root motion, character outfits, `.fc2level` levels.
+Dunia Engine 1 (Far Cry 2; James Cameron's Avatar: The Game; Dunia 2, Far Cry 3 and later, is not supported yet): `.fat/.dat` archives (FAT2 v5, LZO), Avatar `.pak` archives ("PAK!" v4: zlib table with file names, 64 KB LZO chunks), `.xbg` models, `.xbt` textures, `.mab` animations with root motion, character outfits, `.fc2level` levels (Far Cry 2).
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -43,17 +43,19 @@ const session = new ViewerSession(createRegistry([farcry2.engine]), farcry2.pres
 | Import | Preset | Game | Status | Only for this game |
 |---|---|---|---|---|
 | `@gmvjs/dunia1/farcry2` | `farcry2` | Far Cry 2 (2008) | 🟡 beta | — |
+| `@gmvjs/dunia1/avatar` | `avatar` | James Cameron's Avatar: The Game (2009) | 🟡 beta | `.pak` archives |
 
 ## Formats
 
 | id | What | Files | Status |
 |---|---|---|---|
-| `dunia-xbg` | Far Cry 2: .xbg model | `.xbg` + `.mab` animations | 🟡 beta |
+| `dunia-xbg` | .xbg model (Far Cry 2, Avatar): skeleton from `.skeleton`, `.mab` animations (Avatar: from `animations/avatar`, `animations/corporation`, `animations/creatures/<creature>`) | `.xbg` + `.mab` animations | 🟡 beta |
 | `dunia-level` | Far Cry 2: level (worlds/<world>/maps/*.fc2level is a 1×1 km map with objects; <world>.fc2level is the whole world) | `.fc2level` | 🟡 beta |
 
 ## Archives
 
 - `dunia-fat` — Far Cry 2: .fat + .dat archives (`.fat`)
+- `avatar-pak` — Avatar: The Game: `Data_Win32/*.pak` (data, patch on top, localization; sound and shaders are skipped)
 
 ## Textures
 
@@ -66,6 +68,7 @@ const session = new ViewerSession(createRegistry([farcry2.engine]), farcry2.pres
 
 ## Not done yet
 
+- Avatar: levels (`worlds/`, `levels/…/worldsectors`), scripted-event animations (`animations/scripted_event`)
 - Facial animation
 - Havok
 - Exact RealTree trees, sky, terrain layer blending

@@ -273,7 +273,8 @@ export function xbgSkeletonNodes(nodes: XbgNode[], frame?: ArrayLike<number>): S
 
 /**
  * The model's animation skeleton: "<model name>_ref.skeleton" next to it, then up the folders "hips_ref.skeleton",
- * "pelvis_ref.skeleton", "_common\\pelvis_ref.skeleton"; for humans outside graphics\\characters (actors), the shared human skeleton.
+ * "pelvis_ref.skeleton", "_common\\pelvis_ref.skeleton" (Avatar: "<faction>\\original_template\\pelvis_ref.skeleton");
+ * for humans outside graphics\\characters (actors), the shared human skeleton.
  */
 export function skeletonCandidates(modelPath: string, human = false): string[] {
   const parts = modelPath.replace(/\//g, '\\').toLowerCase().split('\\'), stem = parts[parts.length - 1]!.replace(/\.xbg$/, '');
@@ -281,6 +282,10 @@ export function skeletonCandidates(modelPath: string, human = false): string[] {
   for (let n = dirs.length; n >= 2; n--) {
     const dir = dirs.slice(0, n).join('\\');
     out.push(`${dir}\\hips_ref.skeleton`, `${dir}\\pelvis_ref.skeleton`, `${dir}\\_common\\pelvis_ref.skeleton`);
+    // Avatar: graphics\av_characters\<faction>\original_template\pelvis_ref.skeleton next to the _kit parts
+    if (dirs[n - 2] === 'av_characters') out.push(`${dir}\\original_template\\pelvis_ref.skeleton`);
+    // Na'vi NPCs share the avatar rig
+    if (dirs[n - 2] === 'av_characters' && dirs[n - 1] === 'navi') out.push('graphics\\av_characters\\avatar\\original_template\\pelvis_ref.skeleton');
   }
   if (human) out.push('graphics\\characters\\_common\\pelvis_ref.skeleton');
   return out;
@@ -350,7 +355,12 @@ export async function xbgMeshes(u: Uint8Array, arc: Archive | null, matCache?: M
     if (/STATE0*[2-9]$/i.test(partName) || /_N_/i.test(partName) || /LIGHT(HALO|CONE|BEAM)/i.test(mat?.name ?? '')) mesh.defaultHidden = true;
     meshes.push(mesh);
   });
-  if (!meshes.length) throw new Error('XBG: нет примитивов в ближнем LOD');
+  if (!meshes.length) {
+    // some Avatar models keep the near LOD empty (geometry starts at the next one)
+    const next = x.lods.indexOf(lod) + 1;
+    if (next > 0 && next < x.lods.length) return xbgMeshes(u, arc, matCache, next, x);
+    throw new Error('XBG: нет примитивов ни в одном LOD');
+  }
   return { x, lod, meshes, skinned, missing: x.materials.filter((_, i) => !mats[i]) };
 }
 
@@ -385,7 +395,7 @@ export function bakeBindPose(x: Xbg, meshes: Mesh[]): Mesh[] {
 }
 
 export async function loadXbg(main: VFile, ctx: LoadContext): Promise<Model> {
-  const arc = main.archive ?? ctx.archives.find((a) => a.kind === 'dunia-fat') ?? null;
+  const arc = main.archive ?? ctx.archives.find((a) => a.kind === 'dunia-fat' || a.kind === 'avatar-pak') ?? null;
   const { x, lod, meshes, skinned, missing } = await xbgMeshes(new Uint8Array(await main.arrayBuffer()), arc);
   const kitHidden = kitHiddenParts(meshes.map((m) => m.name.split(' · ')[0]!));
   for (const m of meshes) if (kitHidden.has(m.name.split(' · ')[0]!)) m.defaultHidden = true;
@@ -408,8 +418,8 @@ export async function loadXbg(main: VFile, ctx: LoadContext): Promise<Model> {
     skeleton = new NodeSkeleton(sn);
   }
   const info = [
-    `Far Cry 2 (Dunia): ${main.name}`,
-    `LOD: ${x.lods.length} (показан ближний, до ${lod.dist} м), примитивов ${lod.prims.length}, вершин ${lod.buffers.reduce((s2, b) => s2 + b.vcount, 0)}${skinned ? ', скин' : ''}`,
+    `${arc?.kind === 'avatar-pak' ? 'Avatar: The Game' : 'Far Cry 2'} (Dunia): ${main.name}`,
+    `LOD: ${x.lods.length} (показан ${x.lods.indexOf(lod) ? `${x.lods.indexOf(lod) + 1}-й` : "ближний"}, до ${lod.dist} м), примитивов ${lod.prims.length}, вершин ${lod.buffers.reduce((s2, b) => s2 + b.vcount, 0)}${skinned ? ', скин' : ''}`,
     `Узлов: ${x.nodes.length}, частей: ${new Set(lod.prims.map((p) => p.part)).size}, материалов: ${x.materials.length}`,
   ];
   if (kitHidden.size) info.push(`Кит персонажа: показан один вариант на слот, скрыто частей ${kitHidden.size} (включаются в списке мешей)`);
@@ -445,15 +455,38 @@ function attachMabMotions(model: Model, sk: NodeSkeleton, x: Xbg, skel: { path: 
 }
 
 /** Animations for the model (data on selection): every .mab in the skeleton folder and below. */
+/**
+ * Animations of a skeleton: path → name in the list, or null. Far Cry 2: the skeleton's own folder
+ * (graphics\\characters\\_common\\animations\\…). Avatar keeps them apart: graphics\\av_characters\\avatar (and navi) →
+ * animations\\avatar plus the riders' clips animations\\creatures\\<creature>\\navi_*; …\\corp → animations\\corporation;
+ * graphics\\av_creatures\\<creature> → animations\\creatures\\<creature> without the riders' navi_* clips.
+ */
+export function mabNamer(skeletonPath: string): (path: string) => string | null {
+  const parts = skeletonPath.replace(/\\/g, '/').toLowerCase().split('/');
+  const own = parts.slice(0, -1).join('/') + '/';
+  const rider = (p: string) => /^animations\/creatures\/[^/]+\/(.+\/)?navi_[^/]*\.mab$/.test(p);
+  let extra: (p: string) => string | null = () => null;
+  if (parts[0] === 'graphics' && parts[1] === 'av_characters' && parts[2]) {
+    const dir = `animations/${parts[2] === 'corp' ? 'corporation' : 'avatar'}/`;
+    const navi = parts[2] !== 'corp';
+    extra = (p) => (p.startsWith(dir) ? p.slice(dir.length) : navi && rider(p) ? p.slice('animations/'.length) : null);
+  } else if (parts[0] === 'graphics' && parts[1] === 'av_creatures' && parts[2]) {
+    const dir = `animations/creatures/${parts[2]}/`;
+    extra = (p) => (p.startsWith(dir) && !rider(p) ? p.slice(dir.length) : null);
+  }
+  return (p) => (p.startsWith(own) ? p.slice(own.length) : extra(p));
+}
+
 export function listMabMotions(model: Model, archive: Archive): NodeMotion[] {
   const sp = model.meta?.duniaSkeleton as string | undefined;
   if (!sp || !model.loadMotions) return [];
-  const dir = sp.replace(/\\/g, '/').toLowerCase().split('/').slice(0, -1).join('/') + '/';
+  const namer = mabNamer(sp);
   const out: NodeMotion[] = [];
   for (const e of archive.entries) {
-    if (!e.path.endsWith('.mab') || !e.path.startsWith(dir)) continue;
-    const rel = e.path.slice(dir.length).replace(/\.mab$/, '');
-    out.push({ kind: 'node', name: rel, tps: 30, chan: new Map(), duration: 0, load: async () => (await model.loadMotions!(archive.fileOf(e)))[0]! } as NodeMotion);
+    if (!e.path.endsWith('.mab')) continue;
+    const rel = namer(e.path);
+    if (rel === null) continue;
+    out.push({ kind: 'node', name: rel.replace(/\.mab$/, ''), tps: 30, chan: new Map(), duration: 0, load: async () => (await model.loadMotions!(archive.fileOf(e)))[0]! } as NodeMotion);
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }

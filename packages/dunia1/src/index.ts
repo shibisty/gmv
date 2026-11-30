@@ -7,13 +7,13 @@ const ui: GamePreset['ui'] = { archives: true, archiveExts: ['fat', 'dat'], arch
 
 export const dunia1Engine: EnginePlugin = defineEngine({
   id: 'dunia1',
-  title: 'Dunia Engine 1 (Far Cry 2)',
+  title: 'Dunia Engine 1 (Far Cry 2, Avatar: The Game)',
   i18n: { en: EN },
   codecs: [{ id: 'xbt', extensions: ['xbt'], decode: async (buf) => (await import('./xbt')).decodeXbt(buf) }],
   formats: [
     {
       id: 'dunia-xbg',
-      title: 'Far Cry 2: модель .xbg',
+      title: 'Dunia: модель .xbg (Far Cry 2, Avatar)',
       engine: 'dunia1',
       extensions: ['xbg'],
       motionExtensions: ['mab'],
@@ -42,6 +42,15 @@ export const dunia1Engine: EnginePlugin = defineEngine({
   ],
   archives: [
     {
+      id: 'avatar-pak',
+      title: 'Avatar: The Game: архивы .pak',
+      engine: 'dunia1',
+      extensions: ['pak'],
+      openFromFolder: true,
+      sniff: (h) => (String.fromCharCode(...h.subarray(0, 4)) === 'PAK!' && h[4] === 4 ? 1 : 0),
+      open: async (file, siblings) => (await import('./pak')).openAvatarArchive(file, siblings),
+    },
+    {
       id: 'dunia-fat',
       title: 'Far Cry 2: архивы .fat + .dat',
       engine: 'dunia1',
@@ -63,6 +72,17 @@ export const dunia1Engine: EnginePlugin = defineEngine({
       ui,
       status: 'beta',
       markers: ['common.fat', 'worlds.fat'],
+    },
+    {
+      id: 'avatar',
+      group: 'Игры',
+      title: 'James Cameron\'s Avatar: The Game (2009)',
+      engine: 'dunia1',
+      formats: ['dunia-xbg'],
+      hint: 'Откройте папку игры (или Data_Win32): архивы data.pak и patch.pak подключатся сами, имена файлов хранятся в самих архивах. Модели — graphics/…/*.xbg.',
+      ui: { archives: true, archiveExts: ['pak'], archiveLabel: 'Открыть *.pak…' },
+      status: 'beta',
+      markers: ['bin/Avatar.exe', 'Data_Win32/data.pak'],
     },
   ],
 });

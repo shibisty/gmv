@@ -1,11 +1,12 @@
 {
   "name": "@gmvjs/dunia1",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: Dunia Engine 1 (Far Cry 2)",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./farcry2": "./src/games/farcry2.ts"
+    "./farcry2": "./src/games/farcry2.ts",
+    "./avatar": "./src/games/avatar.ts"
   },
   "publish": {
     "include": [

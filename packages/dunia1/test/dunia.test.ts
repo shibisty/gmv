@@ -454,3 +454,93 @@ describe('Dunia: уровни Far Cry 2', () => {
     expect(waterMesh({ x0: 0, y0: 0, w: 1, h: 1 }, new Map([[0, parseTerrainSector(makeTerrain(0, () => 1, [0, 255, 255, 255], () => 1))]]), 1, 1)).toBeNull();
   });
 });
+
+import { deflateSync } from 'node:zlib';
+import { parsePakToc, readPakEntry, readPakToc, PAK_CHUNK } from '../src/pak';
+import { mabNamer } from '../src/xbg';
+
+interface PakFile { path: string; data: Uint8Array; packed?: Uint8Array }
+/** Avatar .pak: stored chunks (negative sizes) or ready LZO for a one-chunk file; the table split into zlib streams of tocPiece bytes. */
+function makePak(files: PakFile[], tocPiece = 64): Uint8Array {
+  const data = new BinT().ascii('PAK!').u32(4).u32(0).u32(0);
+  const toc = new BinT().u8(1).u32(files.length);
+  for (const f of files) {
+    const off = data.toU8().length, sizes: number[] = [];
+    if (f.packed) { data.bytes(f.packed); sizes.push(f.packed.length); }
+    else for (let p = 0; p < Math.max(1, f.data.length); p += PAK_CHUNK) { const c = f.data.subarray(p, p + PAK_CHUNK); data.bytes(c); sizes.push(-c.length); }
+    toc.u32(off).u32(f.data.length).u32(fc2Hash(f.path)).i32(sizes[0]!);
+    for (const s of sizes.slice(1)) toc.i32(s);
+  }
+  for (const f of files) { toc.u32(0).u32(0x01cac09b).u8(f.path.length).ascii(f.path); }
+  const plain = toc.toU8(), at = data.toU8().length;
+  const streams: Uint8Array[] = [];
+  for (let p = 0; p < plain.length; p += tocPiece) streams.push(new Uint8Array(deflateSync(plain.subarray(p, p + tocPiece))));
+  const t = new BinT(), offs: number[] = [];
+  let o = 4;
+  for (const s of streams) { offs.push(o); o += s.length; }
+  t.u32(o);
+  for (const s of streams) t.bytes(s);
+  t.u32(streams.length + 1).u32(0);
+  offs.push(o);
+  offs.forEach((x, i) => { t.u32((x | 0x80000000) >>> 0); if (i < streams.length) t.u32(Math.min((i + 1) * tocPiece, plain.length)); });
+  data.bytes(t.toU8());
+  const u = data.toU8();
+  new DataView(u.buffer).setUint32(8, at, true);
+  return u;
+}
+
+describe('Dunia: Avatar: The Game (.pak)', () => {
+  it('.pak: оглавление из нескольких zlib-потоков, имена, куски по 64 КБ (сжатые LZO и хранимые), чтение начала', async () => {
+    const big = new Uint8Array(PAK_CHUNK * 2 + 100).map((_, i) => (i * 7) & 255);
+    const xml = lzoRepeat('<root>\n', '<a/>\n', 3000);
+    const pak = makePak([{ path: 'graphics\\Big.bin', data: big }, { path: 'config\\x.xml', data: xml.plain, packed: xml.packed }]);
+    const f = file(pak, 'data.pak');
+    const at = new DataView(pak.buffer).getUint32(8, true);
+    const list = await readPakToc(f);
+    expect(list.map((e) => [e.name, e.size, e.chunks.length])).toEqual([['graphics\\Big.bin', big.length, 3], ['config\\x.xml', 3000, 1]]);
+    expect(list[0]!.hash).toBe(duniaHash('graphics/big.bin'));
+    expect(await readPakEntry(f, list[0]!)).toEqual(big);
+    expect(await readPakEntry(f, list[1]!)).toEqual(xml.plain);
+    expect(await readPakEntry(f, list[0]!, PAK_CHUNK + 10)).toEqual(big.subarray(0, PAK_CHUNK + 10));
+    expect(await readPakEntry(f, list[1]!, 7)).toEqual(xml.plain.subarray(0, 7));
+    expect(at).toBeGreaterThan(16);
+    expect(() => parsePakToc(new Uint8Array([2, 0, 0, 0, 0]))).toThrow(/оглавление/);
+  });
+
+  it('сессия: data.pak + patch.pak (патч поверх), модель с материалом и текстурой _mip0', async () => {
+    const TEX0 = TEX.replace(/\.xbt$/, '_mip0.xbt');
+    const data = makePak([
+      { path: MODEL, data: makeXbg(MAT) },
+      { path: MAT, data: makeXbm('OLD', 'Generic', { DiffuseTexture1: TEX }) },
+      { path: TEX, data: makeXbt(makeDdsDxt1(4, 4)) },
+      { path: TEX0, data: makeXbt(makeDdsDxt1(8, 8)) },
+    ]);
+    const patch = makePak([{ path: MAT, data: makeXbm('BOXMAT', 'Generic', { DiffuseTexture1: TEX }) }]);
+    const s = new ViewerSession(createRegistry([dunia1Engine]), 'avatar');
+    await s.addArchives([file(patch, 'patch.pak'), file(data, 'data.pak')]);
+    expect(s.archives.length).toBe(1);
+    const a = s.archives[0]!;
+    expect(a.kind).toBe('avatar-pak');
+    expect(a.entries.map((e) => e.path)).toContain('graphics/objects/box.xbg');
+    const m = (await s.loadModel([a.fileOf(a.lookup(MODEL)!)]))!;
+    expect(m.meshes.map((x) => x.name)).toEqual(['BOX · BOXMAT']);
+    expect(m.info[0]).toMatch(/^Avatar: The Game/);
+    expect((await s.resolveTexture(0)).image?.width).toBe(8);
+  });
+
+  it('скелет и анимации Avatar: original_template фракции, Na’vi — скелет аватара; клипы из animations/…, наездники отдельно', () => {
+    expect(skeletonCandidates('graphics\\av_characters\\corp\\_kit\\corp_m\\x.xbg')).toContain('graphics\\av_characters\\corp\\original_template\\pelvis_ref.skeleton');
+    expect(skeletonCandidates('graphics\\av_characters\\navi\\npc_a\\npc_a\\body.xbg')).toContain('graphics\\av_characters\\avatar\\original_template\\pelvis_ref.skeleton');
+    const av = mabNamer('graphics\\av_characters\\avatar\\original_template\\pelvis_ref.skeleton');
+    expect(av('animations/avatar/locomotion/walk.mab')).toBe('locomotion/walk.mab');
+    expect(av('animations/creatures/thanator/navi_mount_thanator_idle.mab')).toBe('creatures/thanator/navi_mount_thanator_idle.mab');
+    expect(av('animations/corporation/idle.mab')).toBeNull();
+    const corp = mabNamer('graphics\\av_characters\\corp\\original_template\\pelvis_ref.skeleton');
+    expect(corp('animations/corporation/idle.mab')).toBe('idle.mab');
+    const th = mabNamer('graphics\\av_creatures\\thanator\\pelvis_ref.skeleton');
+    expect(th('animations/creatures/thanator/thanator_walk.mab')).toBe('thanator_walk.mab');
+    expect(th('animations/creatures/thanator/navi_mount_thanator_idle.mab')).toBeNull();
+    // Far Cry 2: the skeleton's own folder
+    expect(mabNamer('graphics\\characters\\_common\\pelvis_ref.skeleton')('graphics/characters/_common/animations/run.mab')).toBe('animations/run.mab');
+  });
+});

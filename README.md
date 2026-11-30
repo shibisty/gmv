@@ -73,7 +73,7 @@ viewer.start();
 | [`@gmvjs/unreal5`](packages/unreal5/README.md) | `ue5` — via PSK export | core, unreal2 |
 | [`@gmvjs/cryengine1`](packages/cryengine1/README.md) | `farcry` | core |
 | [`@gmvjs/cryengine3`](packages/cryengine3/README.md) | `cgf` — Crysis 2/3, Hunt, KCD…; `dae` — via Cryengine Converter | core, cryengine1; assimp (opt.) |
-| [`@gmvjs/dunia1`](packages/dunia1/README.md) | `farcry2` | core, codecs |
+| [`@gmvjs/dunia1`](packages/dunia1/README.md) | `farcry2` — Far Cry 2; `avatar` — James Cameron's Avatar: The Game | core, codecs |
 | [`@gmvjs/real-virtuality3`](packages/real-virtuality3/README.md) | `arma2` | core, codecs |
 | [`@gmvjs/real-virtuality4`](packages/real-virtuality4/README.md) | `arma3` | core, real-virtuality3 |
 | [`@gmvjs/enfusion`](packages/enfusion/README.md) | `reforger` | core, codecs |
