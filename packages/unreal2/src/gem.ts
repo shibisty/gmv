@@ -292,8 +292,8 @@ export function gemParams(bp: GemObject): Map<string, string[]> {
 }
 
 const gemCache = new WeakMap<Archive, Map<string, Promise<GemFile | null>>>();
-/** A blueprint by name among the .gem files of the main file's folder (then of all open archives). */
-async function findBlueprint(archives: readonly Archive[], main: VFile, name: string): Promise<{ g: GemFile; bp: GemObject } | null> {
+/** An object by class and name among the .gem files of the main file's folder (then of all open archives). */
+async function findObject(archives: readonly Archive[], main: VFile, name: string, cls: string): Promise<{ g: GemFile; o: GemObject } | null> {
   const want = name.toLowerCase(), dir = (main.path ?? '').toLowerCase().replace(/[^/]*$/, '');
   const cands = archives.flatMap((a) => a.entries.filter((e) => /\.gem$/i.test(e.path)).map((e) => ({ a, e })))
     .sort((x, y) => Number(!x.e.path.toLowerCase().startsWith(dir)) - Number(!y.e.path.toLowerCase().startsWith(dir)));
@@ -303,10 +303,46 @@ async function findBlueprint(archives: readonly Archive[], main: VFile, name: st
     let v = c.get(e.path);
     if (!v) { v = a.read(e).then((b) => parseGem(b)).catch(() => null); c.set(e.path, v); }
     const g = await v;
-    const bp = g?.objects.find((o) => o.cls === 'GemBlueprint' && o.name.toLowerCase() === want);
-    if (g && bp) return { g, bp };
+    const o = g?.objects.find((x) => x.cls === cls && x.name.toLowerCase() === want);
+    if (g && o) return { g, o };
   }
   return null;
+}
+const findBlueprint = async (archives: readonly Archive[], main: VFile, name: string) => {
+  const r = await findObject(archives, main, name, 'GemBlueprint');
+  return r && { g: r.g, bp: r.o };
+};
+
+/**
+ * A model whose Vertices / Triangles / BonePoints / TexUVFrames / Materials live in another .gem (ColonistMaleHeadRaff
+ * takes the geometry of ColonistMaleHeadC and only has its own materials): those objects are brought into a copy of
+ * the file, with the bone hierarchy the foreign BonePoints refer to.
+ */
+export async function gemWithExternals(g: GemFile, model: GemObject, archives: readonly Archive[] | undefined, main: VFile): Promise<{ g: GemFile; model: GemObject }> {
+  return archives ? gemLinkExternals(g, model, (name, cls) => findObject(archives, main, name, cls)) : { g, model };
+}
+export async function gemLinkExternals(g: GemFile, model: GemObject, find: (name: string, cls: string) => Promise<{ g: GemFile; o: GemObject } | null>): Promise<{ g: GemFile; model: GemObject }> {
+  const keys = ['Vertices', 'Triangles', 'BonePoints', 'TexUVFrames', 'Materials'].filter((k) => { const v = model.props.get(k)?.[0]; return typeof v === 'number' && v <= -2; });
+  if (!keys.length) return { g, model };
+  const objects = [...g.objects], externals = [...g.externals], props = new Map(model.props);
+  const add = (o: GemObject) => { objects.push({ ...o, index: objects.length }); return objects.length - 1; };
+  for (const k of keys) {
+    const e = g.externals[-2 - (model.props.get(k)![0] as number)];
+    const hit = e && await find(e.name, e.cls);
+    if (!hit) continue;
+    let o = hit.o;
+    const h = o.props.get('BoneHierarchy')?.[0];
+    if (typeof h === 'number' && h !== -1) {
+      const op = new Map(o.props);
+      if (h >= 0 && hit.g.objects[h]) op.set('BoneHierarchy', [add(hit.g.objects[h]!)]);
+      else if (h <= -2 && hit.g.externals[-2 - h]) { externals.push(hit.g.externals[-2 - h]!); op.set('BoneHierarchy', [-2 - (externals.length - 1)]); }
+      o = { ...o, props: op };
+    }
+    props.set(k, [add(o)]);
+  }
+  const m2: GemObject = { ...model, props }, at = g.objects.indexOf(model);
+  if (at >= 0) objects[at] = m2;
+  return { g: { ...g, objects, externals }, model: m2 };
 }
 
 /**
@@ -324,7 +360,9 @@ async function attachParts(g: GemFile, list: readonly Attach[], main: VFile, arc
     if (!ext) continue;
     const hit = await findBlueprint(archives, main, ext.name);
     if (!hit) { info.push(`${ext.name}: не найден`); continue; }
-    const model = ref(hit.g, hit.bp, 'Model'), points = ref(hit.g, model, 'BonePoints'), hierarchy = ref(hit.g, points, 'BoneHierarchy');
+    const own0 = ref(hit.g, hit.bp, 'Model'), res = own0 ? await gemWithExternals(hit.g, own0, archives, main) : undefined;
+    if (res) hit.g = res.g;
+    const model = res?.model, points = ref(hit.g, model, 'BonePoints'), hierarchy = ref(hit.g, points, 'BoneHierarchy');
     // AttachScriptMimic parts (Izarian armour, hair, heads) are skinned straight to the character's own hierarchy
     const mimic = !hierarchy && !!points && num(points, 'BoneCount') === bones.length;
     const at = bones.findIndex((b) => b.name.toLowerCase() === String(nodes[i] ?? '').toLowerCase());
@@ -358,13 +396,18 @@ async function attachParts(g: GemFile, list: readonly Attach[], main: VFile, arc
 }
 
 export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<string, string>>; archives?: readonly Archive[] }): Promise<Model> {
-  const g = parseGem(new Uint8Array(await main.arrayBuffer()));
+  let g = parseGem(new Uint8Array(await main.arrayBuffer()));
   // weapons, turrets, ships: blueprints with StaticMesh parts on the skeleton take precedence over the bare model
   if (g.objects.some((o) => o.cls === 'GemBlueprint' && o.props.get('AttachStaticMesh')?.length)) {
     const { gemBlueprints, loadGemBlueprint } = await import('./gemrig');
     return loadGemBlueprint(main, g, gemBlueprints(g), ctx);
   }
-  const models = gemModels(g);
+  let models = gemModels(g);
+  if (!models.length && ctx?.archives) {
+    // heads that reuse another file's geometry with their own materials
+    for (const m of g.objects.filter((o) => o.cls === 'GemModel')) g = (await gemWithExternals(g, m, ctx.archives, main)).g;
+    models = gemModels(g);
+  }
   if (!models.length) {
     if (g.objects.some((o) => o.cls === 'GemBoneFrames')) throw new MotionOnlyError(`${main.name}: только анимации — откройте сначала модель персонажа`);
     throw new Error(`${main.name}: в файле нет моделей (только скрипты)`);

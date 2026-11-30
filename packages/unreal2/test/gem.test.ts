@@ -1,6 +1,6 @@
 // Unreal II Golem (.gem): object store, a model with two bones, weights, UV and a material, packed rotation keys.
 import { describe, expect, it } from 'vitest';
-import { gemAttachments, gemParams, gemQuat, loadGem, parseGem } from '../src/gem';
+import { gemAttachments, gemLinkExternals, gemParams, gemQuat, loadGem, parseGem } from '../src/gem';
 
 /** Packs an axis/angle rotation as Golem does: 3 sign bits, x 10 bits, y 11 bits (z = 2046 − x − y), angle 16 bits. */
 function packRot(axis: [number, number, number], angle: number): number[] {
@@ -111,5 +111,21 @@ describe('Golem character blueprints', () => {
     expect(gemParams(bp).get('Head')).toEqual(['Black', 'Scar']);
     expect(gemAttachments(g, bp, new Map([['head', 'Black']]))).toEqual([{ bp: -3, node: 'Merc Head', axes: 'zxy', cond: 'Head = Black' }]);
     expect(gemAttachments(g, bp, new Map([['head', 'Scar'], ['holdhelmet', 'True']])).map((a) => [a.bp, a.node])).toEqual([[-4, 'Merc Head'], [-9, 'Merc L Finger2Nub']]);
+  });
+});
+
+describe('Golem external geometry', () => {
+  it('links a model\'s external objects and the hierarchy they use into a copy of the file', async () => {
+    const o = (index: number, cls: string, name: string, props: Record<string, unknown[]> = {}) => ({ index, cls, name, data: new DataView(new ArrayBuffer(4)), props: new Map(Object.entries(props)) });
+    const other = { strings: [], externals: [], objects: [o(0, 'GemBoneHierarchy', 'HeadCHierarchy'), o(1, 'GemBonePoints', 'HeadCBonePoints', { BoneHierarchy: [0] })] };
+    const model = o(0, 'GemModel', 'RaffModel', { BonePoints: [-2], Materials: [1] });
+    const g = { strings: [], externals: [{ name: 'HeadCBonePoints', cls: 'GemBonePoints' }], objects: [model, o(1, 'GemMaterials', 'RaffMaterials')] };
+    const r = await gemLinkExternals(g as never, model as never, async (name) => name === 'HeadCBonePoints' ? { g: other as never, o: other.objects[1] as never } : null);
+    const objs = r.g.objects;
+    expect(r.model.props.get('Materials')).toEqual([1]);
+    const bp = objs[r.model.props.get('BonePoints')![0] as number]!;
+    expect(bp.name).toBe('HeadCBonePoints');
+    expect(objs[bp.props.get('BoneHierarchy')![0] as number]!.name).toBe('HeadCHierarchy');
+    expect(g.objects[0]).toBe(model); // the original file is untouched
   });
 });
