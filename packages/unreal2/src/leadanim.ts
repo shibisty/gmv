@@ -207,7 +207,8 @@ function lastBone(c: LeadClipEntry): Promise<number> {
       const u = new Uint8Array(b);
       if (u.length < 0x84 || u[0] !== 0x41 || u[1] !== 0x6e || u[2] !== 0x44) return -1;
       const m1 = bitsOf(u, 0x14);
-      if ((m1.length === 23 || m1.length === 24) && m1[0] === 0 && m1[1] === 1 && m1[2] === 2) return -1;
+      // the body: bones 0–10, 26–29 (right arm), 45–52 (legs) [+ 53]
+      if ((m1.length === 23 || m1.length === 24) && m1.includes(26) && m1.includes(45) && m1.includes(52)) return -1;
       return Math.max(-1, ...m1, ...bitsOf(u, 0x30), ...bitsOf(u, 0x4c), ...bitsOf(u, 0x68));
     }).catch(() => -1);
     lastBones.set(key, p);
@@ -226,21 +227,24 @@ const GENERIC = /^(spec|main|all|body|door|wall|walls|explosion|ceiling|celling|
 
 /**
  * Clips of a prop's skeleton (vehicles, turrets, breaking walls, the surveillance camera): scene and object clips that
- * fit the skeleton and name the object — by its family (cars, helicopters, turrets: the root bone's prefix) or a word of
- * the mesh's name; a clip whose last bone is not the skeleton's last needs the family or a long word (forklift).
+ * fit the skeleton and name the object — by its family (cars, helicopters, turrets: the root bone's prefix or a family word
+ * in the mesh's name) or a word of the mesh's name (forklift, sandbintower, breachwall).
  */
 export async function leadPropClips(clips: readonly LeadClipEntry[], mesh: string, bones: number, root = ''): Promise<LeadClipEntry[]> {
-  const words = mesh.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !GENERIC.test(w));
-  const family = FAMILY.find(([re]) => re.test(root))?.[1] ?? [];
-  const has = (n: string, list: readonly string[]) => list.some((w) => n.includes(w));
-  const cand = clips.filter((c) => !BODY.test(c.name) && (has(c.name.toLowerCase(), family) || has(c.name.toLowerCase(), words)));
+  const m = mesh.toLowerCase(), words = m.split(/[^a-z]+/).filter((w) => w.length >= 4 && !GENERIC.test(w));
+  const family = FAMILY.find(([re, list]) => re.test(root) || list.some((w) => w.length >= 5 && m.includes(w)))?.[1] ?? [];
+  // a family word as a word of the clip's name (policecar2cops_car, heli_arrival — not weaponcart)
+  const famHit = (n: string) => n.split('_').some((t) => family.some((w) => t === w || t.endsWith(w) || new RegExp(`^${w}\\d`).test(t)));
+  const wordHit = (n: string) => words.some((w) => w.length >= 6 && n.includes(w));
+  const cand = clips.filter((c) => !BODY.test(c.name) && (famHit(c.name.toLowerCase()) || wordHit(c.name.toLowerCase())));
   const out: LeadClipEntry[] = [];
   for (let i = 0; i < cand.length; i += 256) {
     const part = cand.slice(i, i + 256), last = await Promise.all(part.map(lastBone));
     part.forEach((c, k) => {
       const b = last[k]!, n = c.name.toLowerCase();
       if (b < 0 || b >= bones) return;
-      if (b === bones - 1 || has(n, family) || has(n, words.filter((w) => w.length >= 6))) out.push(c);
+      // the family: a clip of the whole skeleton (cars: up to bone 22, hummer doors 16); the mesh's own word: any that fits
+      if (wordHit(n) || (famHit(n) && b * 2 >= bones - 1)) out.push(c);
     });
   }
   return out;

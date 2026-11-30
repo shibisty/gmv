@@ -330,4 +330,17 @@ describe('Splinter Cell: Conviction animations (AnimationsBundle)', () => {
     expect(h1[0]).toBeCloseTo(Math.SQRT1_2, 2); expect(h1[3]).toBeCloseTo(-Math.SQRT1_2, 2);
     expect(m.chan.get(2)!.rot!.map(([t]) => Math.round(t * 1000) / 1000)).toEqual([0, 1]);
   });
+
+  it('props: scene clips by the skeleton family or the mesh name, fitting the skeleton', async () => {
+    const { leadPropClips } = await import('../src/leadanim');
+    // a clip head: AnD and the rotation mask with bones 0…last
+    const head = (last: number) => { const u = new Uint8Array(0x90); u.set([0x41, 0x6e, 0x44, 0x1a]); for (let b = 0; b <= last; b++) u[0x14 + (b >> 3)] |= 1 << (b & 7); return u; };
+    const data = [head(22), head(0), head(6), head(16)], all = new Uint8Array(0x90 * data.length);
+    data.forEach((u, i) => all.set(u, i * 0x90));
+    const b = blob(all, 'Animations.bundle');
+    const clips = ['m07_lincm_se231_spec_carcrash_car_1', 'obj_weaponcart', 'c04_modzo_se195_spec_forklift', 'm00_sexx_hummerexit_dooropenings_1'].map((name, i) => ({ name, blob: b, off: i * 0x90, size: 0x90 }));
+    expect((await leadPropClips(clips, 'sk_policecar_01', 23, 'CAR_0_Root')).map((c) => c.name)).toEqual(['m07_lincm_se231_spec_carcrash_car_1']);
+    expect((await leadPropClips(clips, 'sk_hummer_01', 23, 'CAR_0_Root')).map((c) => c.name)).toEqual(['m07_lincm_se231_spec_carcrash_car_1', 'm00_sexx_hummerexit_dooropenings_1']);
+    expect((await leadPropClips(clips, 'sk_c00_forklift_01', 9, 'Cust100_0_Root')).map((c) => c.name)).toEqual(['c04_modzo_se195_spec_forklift']);
+  });
 });
