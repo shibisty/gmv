@@ -17,6 +17,18 @@ import { UPackage, UReader, type UExport } from './ue2pkg';
 
 export const EPCK_MAGIC = 0x4b435045;
 export const isEpck = (h: Uint8Array): boolean => h.length >= 4 && h[0] === 0x45 && h[1] === 0x50 && h[2] === 0x43 && h[3] === 0x4b;
+/**
+ * An uncompressed container (Blacklist PEC-Main.umd / PEC-ADV.umd): the stream itself, starting with the build tag
+ * FString (compact length, "SC6_pcbranch…", null).
+ */
+export const isPlainLeadUmd = (h: Uint8Array): boolean => {
+  const n = h[0] ?? 0;
+  if (n < 5 || n > 63 || h.length <= n || h[n] !== 0) return false;
+  for (let i = 1; i < n; i++) if (h[i]! < 0x20 || h[i]! > 0x7e) return false;
+  return true;
+};
+/** EPCK or an uncompressed LEAD container. */
+export const isLeadContainer = (h: Uint8Array): boolean => isEpck(h) || isPlainLeadUmd(h);
 
 interface Page { pos: number; size: number; flag: number }
 
@@ -32,7 +44,13 @@ export class Epck {
   private constructor(readonly file: Blob, readonly pageSize: number, readonly size: number, private readonly pages: Page[]) {}
 
   static async open(file: Blob): Promise<Epck> {
-    const h = await readRange(file, 0, Math.min(file.size, 29));
+    const h = await readRange(file, 0, Math.min(file.size, 64));
+    if (isPlainLeadUmd(h)) {
+      // stored as is: pages are plain slices of the file
+      const pageSize = 1 << 20, pages: Page[] = [];
+      for (let pos = 0; pos < file.size; pos += pageSize) pages.push({ pos, size: Math.min(pageSize, file.size - pos), flag: 0 });
+      return new Epck(file, pageSize, file.size, pages);
+    }
     if (!isEpck(h) || h.length < 29) throw new Error('Не контейнер EPCK Splinter Cell: Conviction');
     const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
     const pageSize = dv.getUint32(4, true), size = dv.getUint32(8, true), flags = h[16]!;
@@ -289,28 +307,32 @@ export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
 export interface LeadBone { name: string; parent: number; /** world rotation x, y, z, w */ q: number[]; /** world position */ t: number[] }
 
 /**
- * The skeleton inside a LEAD SkeletalMesh object: big-endian "Bone" records (Xbox 360 serialization). Record (from the
- * FFFFFFFF marker): "Bone", hash, u32 6, world rotation, its inverse, local rotation (conjugated), its inverse (x, y, z, w),
- * world position, f32 distance to the parent, local position, i16 index, parent, first child, next sibling; then tagged
- * fields and the name (FFFFFFFE, hash, u32 length, characters).
+ * The skeleton inside a LEAD SkeletalMesh object: big-endian bone records (Xbox 360 serialization). Conviction: FFFFFFFF,
+ * "Bone", hash 3ADE68B1, u32 6; Blacklist: (FFFFFFFF,) hash 3ADE68B1, u32 8 (the first bone follows the "Sklt" head without
+ * a marker; versions 7–9 too). From the hash on all are the same: version, world rotation, its inverse, local rotation (conjugated), its
+ * inverse (x, y, z, w), world position, local position, f32 distance to the parent, i16 index, parent, first child, next
+ * sibling; then tagged fields and the name (FFFFFFFE, hash, u32 length, characters).
  */
 export function parseLeadSkeleton(u8: Uint8Array): LeadBone[] {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out: LeadBone[] = [];
-  const isTag = (p: number) => dv.getUint32(p) === 0xffffffff && dv.getUint32(p + 4) === 0x426f6e65; // "Bone"
-  for (let p = 0; p + 120 <= u8.length; p++) {
-    if (u8[p] !== 0xff || !isTag(p)) continue;
-    const f = (o: number) => dv.getFloat32(p + o);
-    const index = dv.getInt16(p + 108), parent = dv.getInt16(p + 110);
+  for (let h = 0; h + 112 <= u8.length; h++) {
+    if (u8[h] !== 0x3a || dv.getUint32(h) !== 0x3ade68b1) continue;
+    const ver = dv.getUint32(h + 4);
+    if (ver < 6 || ver > 9) continue;
+    const f = (o: number) => dv.getFloat32(h + o);
+    const index = dv.getInt16(h + 100), parent = dv.getInt16(h + 102);
+    if (index !== out.length || parent >= index || (index === 0) !== (parent === -1)) continue;
+    const q = [f(8), f(12), f(16), f(20)], len = Math.hypot(...q);
+    if (!(Math.abs(len - 1) < 0.01)) continue;
     let name = '';
-    for (let k = p + 112; k + 12 <= u8.length && k < p + 400; k++) {
+    for (let k = h + 104; k + 12 <= u8.length && k < h + 400; k++) {
       if (dv.getUint32(k) !== 0xfffffffe) continue;
       const n = dv.getUint32(k + 8);
       if (n > 0 && n < 128 && k + 12 + n <= u8.length) name = new TextDecoder('latin1').decode(u8.subarray(k + 12, k + 12 + n));
       break;
     }
-    if (index !== out.length || parent >= index) break;
-    out.push({ name: name || `bone${index}`, parent, q: [f(16), f(20), f(24), f(28)], t: [f(80), f(84), f(88)] });
-    p += 111;
+    out.push({ name: name || `bone${index}`, parent, q, t: [f(72), f(76), f(80)] });
+    h += 103;
   }
   return out;
 }
@@ -450,7 +472,7 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
   // the shared container first: it holds the headers of most packages
   others.sort((a, b) => +!/^(conviction|blacklist)\.umd$/i.test(a.name) - +!/^(conviction|blacklist)\.umd$/i.test(b.name));
   for (const f of others) {
-    try { const h = await readRange(f, 0, 4); if (isEpck(h)) await leadUmd(f); } catch { /* not ours */ }
+    try { const h = await readRange(f, 0, 64); if (isLeadContainer(h)) await leadUmd(f); } catch { /* not ours */ }
   }
   // the levels' texture data
   for (const f of siblings) {

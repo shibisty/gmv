@@ -97,8 +97,8 @@ function leadPackage(lic = 90, ver = 100, stub?: Uint8Array): Uint8Array {
 }
 
 /** EPCK container with stored pages; files: [path, size, chunks [offset in the file, bytes]]. */
-function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>, xor = 0xb7): Uint8Array {
-  const s = new W().str('PC_TEST').idx(files.length);
+function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>, xor = 0xb7, plain = false): Uint8Array {
+  const s = new W().str('SC6_pcbranch_TEST').idx(files.length);
   files.forEach(([p, size], i) => s.i32(0x1000 + i).str(p.slice(p.lastIndexOf('\\') + 1)).str(p).idx(size));
   let packed = 0;
   const data: number[] = [];
@@ -110,7 +110,7 @@ function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>, xor =
   const start = Math.ceil(s.b.length / 0x20000) * 0x20000;
   while (s.b.length < start) s.u8(0);
   s.bytes(data);
-  return epckStream(s.u);
+  return plain ? s.u : epckStream(s.u);
 }
 
 /** EPCK container of an unpacked stream (stored pages). */
@@ -232,8 +232,10 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     const be = new W();
     const f32 = (v: number) => { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v); be.bytes(new Uint8Array(d.buffer)); };
     const u32b = (v: number) => be.bytes([v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255]);
-    const bone = (name: string, i: number, parent: number, z: number) => {
-      u32b(0xffffffff); be.bytes([0x42, 0x6f, 0x6e, 0x65]); u32b(0x3ade68b1); u32b(6);
+    const bone = (name: string, i: number, parent: number, z: number, blacklist = false) => {
+      // Conviction: FFFFFFFF "Bone" hash 6; Blacklist: hash 8 (the first bone right after the "Sklt" head, the others after FFFFFFFF)
+      if (!blacklist) { u32b(0xffffffff); be.bytes([0x42, 0x6f, 0x6e, 0x65]); } else if (i) u32b(0xffffffff);
+      u32b(0x3ade68b1); u32b(blacklist ? 8 : 6);
       for (let k = 0; k < 4; k++) { f32(0); f32(0); f32(0); f32(1); } // world, inverse, local, inverse
       f32(0); f32(0); f32(z); f32(0); f32(0); f32(0); f32(0); // world position, distance, local position
       be.bytes([0, i, (parent >> 8) & 255, parent & 255, 0, 0, 0xff, 0xff]);
@@ -243,6 +245,11 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     const b = parseLeadSkeleton(be.u);
     expect(b.map((x) => [x.name, x.parent, x.t[2]])).toEqual([['Root', -1, 90], ['Spine', 0, 100]]);
     expect(b[1]!.q).toEqual([0, 0, 0, 1]);
+    // Blacklist
+    be.b.length = 0;
+    u32b(0xffffffff); be.bytes([0x53, 0x6b, 0x6c, 0x74]); u32b(0x3ade68b1); u32b(10); f32(1); be.bytes([0x64, 2, 0x15, 0x1f, 0, 0x15]);
+    bone('Root', 0, -1, 93, true); bone('Hips', 1, 0, 94, true); bone('Spine', 2, 1, 103, true);
+    expect(parseLeadSkeleton(be.u).map((x) => [x.name, x.parent, x.t[2]])).toEqual([['Root', -1, 93], ['Hips', 0, 94], ['Spine', 1, 103]]);
   });
 });
 
@@ -379,6 +386,10 @@ describe('Splinter Cell: Blacklist (LEAD, packages v102)', () => {
     const a = await openLeadUmd(umd, [umd]);
     expect(a.entries.map((e) => e.path)).toEqual(['maps/_single/s_x/m.unr']);
     expect([...(await a.read(a.entries[0]!))]).toEqual([...u]);
+    // PEC-Main.umd / PEC-ADV.umd are stored without EPCK: the stream itself, starting with the build tag
+    const plain = blob(epck([['maps\\_single\\s_y\\m.unr', u.length, [[0, u]]]], 0, true), 'PEC-Main.umd');
+    const b = await openLeadUmd(plain, [plain]);
+    expect([...(await b.read(b.entries[0]!))]).toEqual([...u]);
   });
 
   it('a plain (not XORed) container; the LeadMesh is a stub and its geometry comes from the .ass by the object path', async () => {

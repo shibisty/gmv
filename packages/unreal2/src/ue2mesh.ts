@@ -194,6 +194,8 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
  */
 async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadContext): Promise<Model> {
   const p = await leadSkeletalParts(pkg, exp, r);
+  // Blacklist (v102): its AnimationsBundle has another layout, not read yet
+  if (pkg.ver === 102) { p.info.push('Анимации Blacklist (data/AnimationsBundle) пока не читаются — поза привязки'); return leadModel(exp.name, p.meshes, p.nodes, p.info); }
   return leadModel(exp.name, p.meshes, p.nodes, p.info, ctx);
 }
 
@@ -241,7 +243,7 @@ export async function leadSkeletalParts(pkg: UPackage, exp: UExport, r: UReader,
     if (!sec.normals) m.nor = computeNormals(m.pos, m.indices);
     meshes.push(m); verts += n; tris += I.length / 3;
   }
-  const info = [`Splinter Cell: Conviction SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic})`, `Секций ${secs.length}, вершин ${verts}, треугольников ${tris}, костей ${nodes.length}`];
+  const info = [`Splinter Cell: ${pkg.ver === 102 ? 'Blacklist' : 'Conviction'} SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic})`, `Секций ${secs.length}, вершин ${verts}, треугольников ${tris}, костей ${nodes.length}`];
   if (missing.length) info.push(`Материалы без текстуры: ${[...new Set(missing)].join('; ')}`);
   return { meshes, nodes, info };
 }

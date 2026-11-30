@@ -38,8 +38,8 @@ interface UmdEntry extends ArchiveEntry { inner: Archive; e: ArchiveEntry }
 /** The packages of a .umd (.u, .usx, .utx, .ukx) as one archive of their objects. */
 export async function openUmd(file: BlobFile, siblings: readonly BlobFile[] = []): Promise<Archive> {
   // Splinter Cell: Conviction: EPCK containers
-  const { isEpck, openLeadUmd } = await import('./lead');
-  if (isEpck(await readRange(file, 0, Math.min(file.size, 4)))) return openLeadUmd(file, siblings);
+  const { isLeadContainer, openLeadUmd } = await import('./lead');
+  if (isLeadContainer(await readRange(file, 0, Math.min(file.size, 64)))) return openLeadUmd(file, siblings);
   const dir = await readUmdDirectory(file);
   const entries: UmdEntry[] = [];
   for (const f of dir) {
