@@ -290,6 +290,13 @@ describe('Splinter Cell: Conviction animations (AnimationsBundle)', () => {
     expect([c.frames, c.fps, c.rotBones, c.keyBones, c.keyTimes.length]).toEqual([2, 15, [0, 1], [2], 2]);
     expect(Array.from(c.pos!)).toEqual([10, 0, 90, 10, 0, 80]);
     expect(Array.from(c.yaw!)).toEqual([16384, 0]);
+    // a bone of the third mask carries x, y, z after its rotation in every frame (debris of breaking walls)
+    const w = clip(), wd = new DataView(w.buffer), at = 0x180;
+    w[0x4c] = 0b10; wd.setUint32(0xa4 + 5 * 4, at / 4, true);
+    wd.setUint32(at, 16 + 2 * 20, true); w[at + 4] = 8; wd.setUint16(at + 8, 20, true); wd.setUint16(at + 10, 2, true); wd.setUint32(at + 12, 15, true);
+    [0, 1].forEach((f) => { const q = at + 16 + f * 20; wd.setUint32(q, 0x1ff7fdff, true); wd.setUint32(q + 4, 0x1ff7fdff, true); wd.setFloat32(q + 8, 10 + f, true); wd.setFloat32(q + 12, 20, true); wd.setFloat32(q + 16, 30, true); });
+    const d = parseLeadClip(w);
+    expect([d.rotBones, d.posBones, Array.from(d.bonePos)]).toEqual([[0, 1], [1], [10, 20, 30, 11, 20, 30]]);
     // without the rotation block (a few clips): only the path
     const u = clip();
     new DataView(u.buffer).setUint32(0xa4 + 5 * 4, 0, true);

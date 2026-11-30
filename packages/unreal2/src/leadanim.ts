@@ -47,6 +47,9 @@ export interface LeadClip {
   /** Bones with a rotation every frame and the packed rotations frame by frame (frames × bones). */
   rotBones: number[];
   rot: Uint32Array;
+  /** Bones with a position every frame (local, centimetres: x, y, z per frame and bone) — debris, CameraNode. */
+  posBones: number[];
+  bonePos: Float32Array;
   /** Bones with key rotations (the fingers), the key times (seconds) and the rotations key by key. */
   keyBones: number[];
   keyTimes: number[];
@@ -81,10 +84,21 @@ export function parseLeadClip(u8: Uint8Array): LeadClip {
   const nc = hasRot ? dv.getUint16(at + 8, true) : 0, fps = (hasRot ? dv.getUint32(at + 12, true) : 15) || 15;
   const frames = hasRot ? dv.getUint16(at + 10, true) : g && g + 12 <= u8.length ? dv.getUint16(g + 8, true) : 0;
   if (!frames) throw new Error('в клипе нет ни поворотов, ни пути');
-  const nb = Math.min(nc >> 2, m1.length), nw = (nc >> 2) * frames;
-  if (at + 16 + nw * 4 > u8.length) throw new Error('блок поворотов за пределами клипа');
-  const rotAll = hasRot ? new Uint32Array(u8.slice(at + 16, at + 16 + nw * 4).buffer) : new Uint32Array(0);
-  const rot = nb === nc >> 2 ? rotAll : new Uint32Array(frames * nb).map((_, i) => rotAll[Math.floor(i / nb) * (nc >> 2) + (i % nb)]!);
+  // a frame: the bones of the first mask in order, each a packed rotation, followed by x, y, z (f32) when the bone is in
+  // the third mask (debris of breaking walls; the body's CameraNode)
+  const m3 = new Set(bitsOf(u8, 0x4c)), stride = nc >> 2;
+  let rotBones = m1, posBones = m1.filter((b) => m3.has(b));
+  if (m1.length + posBones.length * 3 !== stride) { rotBones = m1.slice(0, Math.min(stride, m1.length)); posBones = []; }
+  const nb = rotBones.length, np = posBones.length;
+  if (at + 16 + stride * frames * 4 > u8.length) throw new Error('блок поворотов за пределами клипа');
+  const rot = new Uint32Array(frames * nb), bonePos = new Float32Array(frames * np * 3);
+  for (let f = 0; f < frames && hasRot; f++) {
+    let q = at + 16 + f * stride * 4, k = 0;
+    rotBones.forEach((b, i) => {
+      rot[f * nb + i] = dv.getUint32(q, true); q += 4;
+      if (np && m3.has(b)) { for (let c = 0; c < 3; c++) bonePos[(f * np + k) * 3 + c] = dv.getFloat32(q + c * 4, true); q += 12; k++; }
+    });
+  }
   let keyBones: number[] = [], keyTimes: number[] = [], keyRot = new Uint32Array(0);
   const kt = T(6);
   if (kt && kt + 16 <= u8.length && u8[kt + 4] === 10) {
@@ -119,7 +133,7 @@ export function parseLeadClip(u8: Uint8Array): LeadClip {
       for (let f = 0; f < frames; f++) for (let k = 0; k < 3; k++) pos[f * 3 + k] = xyz[k]?.[f] ?? 0;
     }
   }
-  return { frames, fps, duration: duration > 0 ? duration : Math.max(1, frames - 1) / fps, rotBones: m1.slice(0, nb), rot, keyBones, keyTimes, keyRot, pos, yaw };
+  return { frames, fps, duration: duration > 0 ? duration : Math.max(1, frames - 1) / fps, rotBones, rot, posBones, bonePos, keyBones, keyTimes, keyRot, pos, yaw };
 }
 
 const QS = Math.SQRT1_2 / 511.5;
@@ -157,6 +171,14 @@ export function leadMotion(name: string, c: LeadClip, nodes: readonly SkeletonNo
     const rot: Array<[number, number[]]> = [];
     for (let f = 0; f < c.frames; f++) rot.push([f, qmul(bind[b]!, mirror(leadQuat(c.rot[f * nb + k]!)))]);
     chan.set(b, { pos: null, rot, scl: null });
+  });
+  const np = c.posBones.length;
+  c.posBones.forEach((b, k) => {
+    const ch = chan.get(b);
+    if (!ch || b === 0) return;
+    const pos: Array<[number, number[]]> = [];
+    for (let f = 0; f < c.frames; f++) { const o = (f * np + k) * 3; pos.push([f, [c.bonePos[o]! * scale, -c.bonePos[o + 1]! * scale, c.bonePos[o + 2]! * scale]]); }
+    ch.pos = pos;
   });
   c.keyBones.forEach((b, k) => {
     if (b >= nodes.length || chan.has(b)) return;
