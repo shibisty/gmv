@@ -25,10 +25,16 @@ export function readStaticMesh3(pkg: UPackage3, r: Reader3): Ue3SmLod[] {
   r.bulk(); r.bulk(); // kDOP nodes and triangles
   const internal = r.i32();
   if (internal >= 17 && pkg.ver < 593) r.arr((x) => x.fname(), 4096);
-  return r.arr((x) => readLod(pkg, x), 32);
+  // LOD 0 is what is shown: a later LOD that does not parse (a game-specific field) does not spoil the mesh
+  const n = r.i32(), lods: Ue3SmLod[] = [];
+  for (let i = 0; i < n && i < 32; i++) {
+    try { lods.push(readLod(pkg, r)); } catch (err) { if (!i) throw err; break; }
+  }
+  return lods;
 }
 
 function readLod(pkg: UPackage3, r: Reader3): Ue3SmLod {
+  const le = pkg.le;
   skipBulk(r);
   const sections = r.arr((x) => {
     const mat = x.i32(); x.i32(); x.i32();
@@ -41,7 +47,7 @@ function readLod(pkg: UPackage3, r: Reader3): Ue3SmLod {
   }, 4096);
   r.i32(); r.i32();
   const vb = r.bulk(), np = vb.count, pos = new Float32Array(np * 3), vdv = new DataView(vb.data.buffer, vb.data.byteOffset, vb.data.byteLength);
-  for (let i = 0; i < np; i++) { pos[i * 3] = vdv.getFloat32(i * vb.size, true) * S; pos[i * 3 + 1] = -vdv.getFloat32(i * vb.size + 4, true) * S; pos[i * 3 + 2] = vdv.getFloat32(i * vb.size + 8, true) * S; }
+  for (let i = 0; i < np; i++) { pos[i * 3] = vdv.getFloat32(i * vb.size, le) * S; pos[i * 3 + 1] = -vdv.getFloat32(i * vb.size + 4, le) * S; pos[i * 3 + 2] = vdv.getFloat32(i * vb.size + 8, le) * S; }
   const nTex = r.i32(); r.i32(); r.i32();
   const full = pkg.ver >= 474 ? r.i32() !== 0 : true;
   const ub = r.bulk(), udv = new DataView(ub.data.buffer, ub.data.byteOffset, ub.data.byteLength);
@@ -49,8 +55,8 @@ function readLod(pkg: UPackage3, r: Reader3): Ue3SmLod {
   const uvOff = ub.size - Math.max(1, nTex) * (full ? 8 : 4), uv = new Float32Array(np * 2);
   for (let i = 0; i < Math.min(np, ub.count); i++) {
     const o = i * ub.size + uvOff;
-    uv[i * 2] = full ? udv.getFloat32(o, true) : half(udv.getUint16(o, true));
-    uv[i * 2 + 1] = full ? udv.getFloat32(o + 4, true) : half(udv.getUint16(o + 2, true));
+    uv[i * 2] = full ? udv.getFloat32(o, le) : half(udv.getUint16(o, le));
+    uv[i * 2 + 1] = full ? udv.getFloat32(o + 4, le) : half(udv.getUint16(o + 2, le));
   }
   if (pkg.ver >= 615) { r.i32(); const n = r.i32(); if (n) r.bulk(); }
   if (pkg.ver < 686) { r.i32(); r.i32(); r.bulk(); }
@@ -58,7 +64,11 @@ function readLod(pkg: UPackage3, r: Reader3): Ue3SmLod {
   const ib = r.bulk();
   const indices = new Uint16Array(ib.count);
   const idv = new DataView(ib.data.buffer, ib.data.byteOffset, ib.data.byteLength);
-  for (let i = 0; i < ib.count; i++) indices[i] = idv.getUint16(i * 2, true);
+  for (let i = 0; i < ib.count; i++) indices[i] = idv.getUint16(i * 2, le);
+  // wireframe indices, edges (before 686), ShadowTriangleDoubleSided (bytes)
+  r.bulk();
+  if (pkg.ver < 686) r.bulk();
+  r.skip(r.i32());
   return { sections, pos, uv, indices };
 }
 

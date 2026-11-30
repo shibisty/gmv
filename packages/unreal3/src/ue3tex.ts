@@ -2,13 +2,16 @@
 // package file that owns the texture), DXT1/3/5, A8R8G8B8, G8; materials resolved to a diffuse texture
 // (MaterialInstanceConstant parameters → parent material → ReferencedTextures).
 import { decodeDXT } from '@gmvjs/core/images/dds';
-import { decompressChunk, objectBody, propNum3, propObj3, readBulk, readProps3, skipBulk, Reader3, type Export3, type Prop3, type UPackage3 } from './ue3pkg';
+import { untileXenon } from './xenon';
+import { bulkCompression, BULK_COMPRESSED, decompressChunk, objectBody, propNum3, propObj3, readBulk, readProps3, skipBulk, Reader3, type Export3, type Prop3, type UPackage3 } from './ue3pkg';
 
 export const TEXTURE3_CLASSES = new Set(['Texture2D', 'ShadowMapTexture2D', 'LightMapTexture2D', 'TextureFlipBook']);
 export const MATERIAL3_CLASSES = new Set(['Material', 'MaterialInstanceConstant', 'MaterialInstanceTimeVarying', 'DecalMaterial']);
 
 /** Open packages by name (lower case): imports and streamed mips are looked up here. */
 export const opened3 = new Map<string, UPackage3>();
+/** Texture file caches (Textures.tfc, CharTextures.tfc… next to the packages) by name without extension, lower case. */
+export const tfc3 = new Map<string, Blob>();
 const byPath = new WeakMap<UPackage3, Map<string, number>>();
 
 export type Hit3 = { pkg: UPackage3; exp: Export3; ref: number };
@@ -61,6 +64,22 @@ export async function readTexture3(pkg: UPackage3, e: Export3): Promise<{ props:
 
 const PF: Record<string, number> = { PF_DXT1: 1, PF_DXT3: 3, PF_DXT5: 5 };
 
+/** Bytes per block (DXT: 4×4 texels) and byte swap of a format on Xbox 360. */
+function xenonLayout(format: string): { bpp: number; block: number; swap: 0 | 2 | 4 } | null {
+  if (format === 'PF_DXT1') return { bpp: 8, block: 4, swap: 2 };
+  if (format === 'PF_DXT3' || format === 'PF_DXT5') return { bpp: 16, block: 4, swap: 2 };
+  if (format === 'PF_A8R8G8B8') return { bpp: 4, block: 1, swap: 4 };
+  if (format === 'PF_G8') return { bpp: 1, block: 1, swap: 0 };
+  return null;
+}
+
+/** Xbox 360 mip: untile and swap to the PC layout. */
+function fromXenon(format: string, w: number, h: number, data: Uint8Array): Uint8Array {
+  const l = xenonLayout(format);
+  if (!l) throw new Error(`формат ${format} (Xbox 360) не поддерживается`);
+  return untileXenon(data, Math.max(1, Math.ceil(w / l.block)), Math.max(1, Math.ceil(h / l.block)), l.bpp, l.swap);
+}
+
 function decodeMip(format: string, w: number, h: number, data: Uint8Array): Uint8Array {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength), n = w * h;
   const dxt = PF[format];
@@ -80,19 +99,25 @@ export async function decodeTexture3(pkg: UPackage3, e: Export3, maxSize = 2048)
   const { props, mips } = await readTexture3(pkg, e);
   const format = String(props.get('Format')?.value ?? 'PF_DXT1');
   const owner = opened3.get(pkg.outermost(pkg.exports.indexOf(e) + 1).toLowerCase());
+  // mips in a texture file cache (.tfc): TextureFileCacheName names the file next to the packages
+  const cacheName = String(props.get('TextureFileCacheName')?.value ?? '').toLowerCase();
+  const cache = cacheName && cacheName !== 'none' ? tfc3.get(cacheName) : undefined;
+  let lastErr = '';
   for (const m of mips) {
     if (m.w <= 0 || m.h <= 0 || m.w > maxSize || m.h > maxSize) continue;
     let data = m.data;
-    if (!data && m.flags & 0x01 && !(m.flags & 0x20) && owner && m.size > 0 && m.offset >= 0) {
+    if (!data && m.flags & 0x01 && !(m.flags & 0x20) && m.size > 0 && m.offset >= 0 && (cache || owner)) {
       try {
-        const raw = await owner.readRaw(m.offset, m.offset + m.size);
-        data = m.flags & 0x12 ? await decompressChunk(raw, m.flags & 0x10 ? 2 : 1, m.count) : raw;
-      } catch { data = null; }
+        const raw = cache ? new Uint8Array(await cache.slice(m.offset, m.offset + m.size).arrayBuffer()) : await owner!.readRaw(m.offset, m.offset + m.size);
+        data = m.flags & BULK_COMPRESSED ? await decompressChunk(raw, bulkCompression(m.flags), m.count, pkg.le) : raw;
+      } catch (err) { data = null; lastErr = err instanceof Error ? err.message : String(err); }
     }
     if (!data) continue;
+    if (!pkg.le) data = fromXenon(format, m.w, m.h, data);
     return { width: m.w, height: m.h, rgba: decodeMip(format, m.w, m.h, data) };
   }
-  throw new Error(`${e.name}: нет доступных мипов (${propNum3(props, 'SizeX')}×${propNum3(props, 'SizeY')}; потоковые мипы лежат в пакете «${pkg.outermost(pkg.exports.indexOf(e) + 1)}»)`);
+  const where = cacheName && cacheName !== 'none' ? `в кэше текстур «${cacheName}.tfc»${cache ? '' : ' (он не открыт)'}` : `в пакете «${pkg.outermost(pkg.exports.indexOf(e) + 1)}»`;
+  throw new Error(`${e.name}: нет доступных мипов (${propNum3(props, 'SizeX')}×${propNum3(props, 'SizeY')}; потоковые мипы лежат ${where})${lastErr ? `: ${lastErr}` : ''}`);
 }
 
 /** Struct array property (TextureParameterValues…): count, then each element's tagged properties. */
@@ -123,6 +148,28 @@ export async function materialBlend3(pkg: UPackage3, ref: number, depth = 0): Pr
   return typeof own === 'number' ? ['BLEND_Opaque', 'BLEND_Masked', 'BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate'][own] ?? 'BLEND_Opaque' : 'BLEND_Opaque';
 }
 
+/**
+ * Textures of a cooked Material from its native FMaterial resource (expressions are stripped on consoles, Silent Hill:
+ * Downpour): CompileErrors, TextureDependencyLengthMap, MaxTextureDependencyLength, Id, NumUserTexCoords,
+ * UniformExpressionTextures. The reader stands right after the properties.
+ */
+function materialResourceTextures3(r: Reader3): number[] {
+  try {
+    const n = r.i32();
+    if (n < 0 || n > 256) return [];
+    for (let i = 0; i < n; i++) r.str();
+    const m = r.i32();
+    if (m < 0 || m > 4096) return [];
+    r.skip(m * 8);
+    r.i32(); r.skip(16); r.i32();
+    const k = r.i32();
+    if (k <= 0 || k > 256) return [];
+    const out: number[] = [];
+    for (let i = 0; i < k; i++) out.push(r.i32());
+    return out;
+  } catch { return []; }
+}
+
 const DIFFUSE = /diff|albedo|base|color|_d\d*$|_d_|tex$/i;
 
 /** Diffuse texture of a material (references in pkg), or null. */
@@ -132,13 +179,17 @@ export async function materialTexture3(pkg: UPackage3, ref: number, depth = 0): 
   if (!hit) return null;
   const { pkg: p, exp: e } = hit;
   if (TEXTURE3_CLASSES.has(e.className)) return hit;
-  const props = objectBody(await p.reader(e), e);
+  const reader = await p.reader(e), props = objectBody(reader, e);
   const params = structArray3(p, props.get('TextureParameterValues'))
     .map((m) => ({ name: String(m.get('ParameterName')?.value ?? ''), tex: propObj3(m, 'ParameterValue') })).filter((x) => x.tex);
-  const pick = params.find((x) => /diff/i.test(x.name)) ?? params.find((x) => !/norm|spec|emis|mask|cube|env/i.test(x.name));
+  // DiffuseMap / DiffuseTexture before DiffuseMask, DamageDiffuse (Silent Hill: Downpour) and service textures (hit zones)
+  const aux = /mask|damage|hitzone|height|detail/i;
+  const pick = params.find((x) => /diff/i.test(x.name) && !aux.test(x.name)) ?? params.find((x) => /diff/i.test(x.name)) ?? params.find((x) => !/norm|spec|emis|mask|cube|env|hitzone|sss|height/i.test(x.name));
   if (pick) { const t = resolve3(p, pick.tex); if (t && TEXTURE3_CLASSES.has(t.exp.className)) return t; }
   const parent = propObj3(props, 'Parent');
   if (parent) { const t = await materialTexture3(p, parent, depth + 1); if (t) return t; }
-  const refs = objArray3(p, props.get('ReferencedTextures')).map((x) => resolve3(p, x)).filter((x): x is Hit3 => !!x && TEXTURE3_CLASSES.has(x.exp.className));
+  let refList = objArray3(p, props.get('ReferencedTextures'));
+  if (!refList.length && e.className === 'Material') refList = materialResourceTextures3(reader);
+  const refs = refList.map((x) => resolve3(p, x)).filter((x): x is Hit3 => !!x && TEXTURE3_CLASSES.has(x.exp.className));
   return refs.find((t) => DIFFUSE.test(t.exp.name) && !/_n\d*$|norm|spec|_s\d*$|mask|emis/i.test(t.exp.name)) ?? refs.find((t) => !/_n\d*$|norm|spec|_s\d*$|mask|emis/i.test(t.exp.name)) ?? null;
 }

@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { Reader3, UPackage3, objectBody, type Export3 } from '../src/ue3pkg';
 import { parseCustomChar, parseUStruct } from '../src/ue3char';
 import { decodeTexture3 } from '../src/ue3tex';
+import { unpackPosition3 } from '../src/ue3skel';
+import { untileXenon, xenonBlockXY } from '../src/xenon';
 
 class W {
   b: number[] = [];
@@ -18,16 +20,23 @@ class W {
 
 function makePackage(opt: { ver?: number; be?: boolean } = {}): Uint8Array {
   const ver = opt.ver ?? 512, be = !!opt.be;
-  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'Texture2D', 'T_Test', 'SizeX', 'SizeY', 'Format', 'IntProperty', 'ByteProperty', 'PF_G8'];
+  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'Texture2D', 'T_Test', 'SizeX', 'SizeY', 'Format', 'IntProperty', 'ByteProperty', 'PF_G8', 'EPixelFormat'];
   const ni = (s: string) => names.indexOf(s);
   const fname = (w: W, s: string) => w.i32(ni(s)).i32(0);
   // object body: NetIndex, properties, SourceArt (unused bulk), 1 mip (inline 2×2 G8)
   const body = new W(be).i32(-1);
   for (const [k, v] of [['SizeX', 2], ['SizeY', 2]] as const) { fname(body, k); fname(body, 'IntProperty'); body.i32(4).i32(0).i32(v); }
-  fname(body, 'Format'); fname(body, 'ByteProperty'); body.i32(8).i32(0); fname(body, 'PF_G8');
+  fname(body, 'Format'); fname(body, 'ByteProperty'); body.i32(8).i32(0);
+  if (ver >= 633) fname(body, 'EPixelFormat'); // enum name in the tag
+  fname(body, 'PF_G8');
   fname(body, 'None');
   body.i32(0x20).i32(0).i32(0).i32(0);
-  body.i32(1).i32(0).i32(4).i32(4).i32(0).bytes([10, 20, 30, 40]).i32(2).i32(2);
+  if (be) {
+    // Xbox 360: the 2×2 mip is stored tiled, padded to a 4 KB page
+    const t = new Uint8Array(4096);
+    for (let i = 0; i < 4096; i++) { const [x, y] = xenonBlockXY(i, 32, 1); if (x < 2 && y < 2) t[i] = [10, 20, 30, 40][y * 2 + x]!; }
+    body.i32(1).i32(0).i32(4096).i32(4096).i32(0).bytes(t).i32(2).i32(2);
+  } else body.i32(1).i32(0).i32(4).i32(4).i32(0).bytes([10, 20, 30, 40]).i32(2).i32(2);
   const w = new W(be);
   w.i32(0x9e2a83c1).i32(ver).i32(0).str('None').i32(0);
   const fixups: Record<string, number> = {};
@@ -73,7 +82,30 @@ describe('Unreal Engine 3 packages', () => {
       const e = p.exports[0]!, props = objectBody(await p.reader(e), e);
       expect(props.get('SizeX')?.value).toBe(2);
       expect(props.get('Format')?.value).toBe('PF_G8');
+      const t = await decodeTexture3(p, e);
+      expect(Array.from(t.rgba.filter((_, i) => i % 4 === 0))).toEqual([10, 20, 30, 40]);
     }
+  });
+
+  it('Xbox 360 tiling: every stored block lands on its own texel; 16-bit words swapped', () => {
+    for (const bpp of [1, 4, 8, 16]) {
+      const seen = new Set<number>();
+      for (let i = 0; i < 64 * 64; i++) { const [x, y] = xenonBlockXY(i, 64, bpp); expect(x < 64 && y < 64).toBe(true); seen.add(y * 64 + x); }
+      expect(seen.size).toBe(64 * 64);
+    }
+    // a DXT1 block (8 bytes) of a 1×1-block surface: words byte-swapped back to little-endian
+    const src = new Uint8Array(32 * 32 * 8);
+    const [x0, y0] = [0, 0]; let at = -1;
+    for (let i = 0; i < 1024; i++) { const [x, y] = xenonBlockXY(i, 32, 8); if (x === x0 && y === y0) at = i; }
+    src.set([0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0], at * 8);
+    expect(Array.from(untileXenon(src, 1, 1, 8, 2))).toEqual([0x34, 0x12, 0x78, 0x56, 0xbc, 0x9a, 0xf0, 0xde]);
+  });
+
+  it('Xbox 360 packed skin positions: X:11 Y:11 Z:10 from the high bits, scaled around the origin', () => {
+    const v = ((1023 << 21) | ((-1023 & 0x7ff) << 10) | (511 & 0x3ff)) >>> 0;
+    expect(unpackPosition3(v, false, [2, 3, 4], [10, 20, 30])).toEqual([12, 17, 34]);
+    const pc = ((511 << 22) | ((-1023 & 0x7ff) << 11) | 1023) >>> 0;
+    expect(unpackPosition3(pc, true, [2, 3, 4], [10, 20, 30])).toEqual([12, 17, 34]);
   });
 
   it('reads tables and properties', async () => {

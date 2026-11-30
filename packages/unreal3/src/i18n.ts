@@ -10,8 +10,8 @@ export const EN: EngineTexts = {
       "archiveLabel": "Open packages…"
     },
     "silent-hill-downpour": {
-      "title": "Silent Hill: Downpour (Xbox 360) — packages straight from the disc image",
-      "hint": "Open the Xbox 360 disc image (.iso) with “Open image…”: the XDVDFS file system is read straight from the image, and all SHGame/CookedXenon/*.xxx packages (big-endian, LZX compression, Core/Engine compressed as a whole) are attached automatically. For now the packages and their objects (textures, StaticMesh, SkeletalMesh) are listed; the Xbox 360 models and textures themselves (big-endian vertex buffers, Xenon tiling, .tfc caches) are the next step.",
+      "title": "Silent Hill: Downpour (Xbox 360) — characters, monsters, weapons, static meshes straight from the disc image",
+      "hint": "Open the Xbox 360 disc image (.iso) with “Open image…”: the XDVDFS file system is read straight from the image, and all SHGame/CookedXenon/*.xxx packages (big-endian, LZX compression) and the texture caches Textures.tfc, CharTextures.tfc, Lighting.tfc are attached automatically. Characters and monsters are SkeletalMesh objects from parchetype_*_sf.xxx and monsterarchetype_*_sf.xxx with AnimSet animations from the same packages (matched by bone names), weapons come from wpn_*_sf.xxx, level geometry is StaticMesh from the level packages. Xbox 360 textures are untiled from the Xenon layout, large mips come from the .tfc caches. Maps are not assembled yet.",
       "archiveLabel": "Open the .iso image or .xxx packages…"
     },
     "ue3": {

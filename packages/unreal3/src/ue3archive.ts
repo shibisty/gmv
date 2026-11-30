@@ -3,14 +3,15 @@
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { UPackage3 } from './ue3pkg';
-import { decodeTexture3, opened3 } from './ue3tex';
+import { decodeTexture3, opened3, tfc3 } from './ue3tex';
 
 export interface Ue3Entry extends ArchiveEntry { exp: number; kind: 'tex' | 'sm' | 'skm' }
 export type Ue3Archive = Archive & { ue3: UPackage3 };
 
 const EXT = { tex: 'ue3tex', sm: 'ue3sm', skm: 'ue3skm' } as const;
 
-export async function openUe3Package(file: BlobFile): Promise<Ue3Archive> {
+export async function openUe3Package(file: BlobFile, siblings: readonly BlobFile[] = []): Promise<Ue3Archive> {
+  for (const f of siblings) if (/\.tfc$/i.test(f.name)) tfc3.set(f.name.replace(/^.*[\\/]/, '').replace(/\.tfc$/i, '').toLowerCase(), f);
   const pkg = await UPackage3.open((s, e) => readRange(file, s, e), file.size, file.name);
   const pname = file.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase();
   opened3.set(pname, pkg);

@@ -31,6 +31,15 @@ function half(h: number): number {
   return s * (1 + m / 1024) * 2 ** (e - 15);
 }
 
+/**
+ * FPackedPosition: signed bit fields X:11, Y:11, Z:10 (X in the low bits on PC; on Xbox 360 the compiler allocates
+ * them from the high bits), scaled by 1023 / 511, then by MeshExtension around MeshOrigin.
+ */
+export function unpackPosition3(v: number, le: boolean, ext: number[], org: number[]): number[] {
+  const X = le ? (v << 21) >> 21 : v >> 21, Y = le ? (v << 10) >> 21 : (v << 11) >> 21, Z = le ? v >> 22 : (v << 22) >> 22;
+  return [(X / 1023) * ext[0]! + org[0]!, (Y / 1023) * ext[1]! + org[1]!, (Z / 511) * ext[2]! + org[2]!];
+}
+
 interface Bone3 { name: string; q: number[]; t: number[]; parent: number }
 interface Lod3 { sections: Array<{ mat: number; first: number; tris: number }>; indices: Uint16Array; pos: Float32Array; uv: Float32Array; bone: Uint8Array; weight: Uint8Array; nv: number }
 
@@ -47,7 +56,11 @@ export function readSkeletalMesh3(pkg: UPackage3, r: Reader3): { materials: numb
     return { name, q, t, parent };
   }, 4096);
   r.i32();
-  const lods = r.arr((x) => readLod3(pkg, x), 16);
+  // LOD 0 is what is shown: a later LOD that does not parse (a game-specific stream) does not spoil the mesh
+  const nl = r.i32(), lods: Lod3[] = [];
+  for (let i = 0; i < nl && i < 16; i++) {
+    try { lods.push(readLod3(pkg, r)); } catch (err) { if (!i) throw err; break; }
+  }
   return { materials, bones, lods };
 }
 
@@ -60,7 +73,7 @@ function readLod3(pkg: UPackage3, r: Reader3): Lod3 {
   }, 4096);
   if (pkg.ver >= 806) { r.i32(); r.u8v(); }
   const ib = r.bulk(), indices = new Uint16Array(ib.count), idv = new DataView(ib.data.buffer, ib.data.byteOffset, ib.data.byteLength);
-  for (let i = 0; i < ib.count; i++) indices[i] = idv.getUint16(i * 2, true);
+  for (let i = 0; i < ib.count; i++) indices[i] = idv.getUint16(i * 2, pkg.le);
   if (pkg.ver < 686) r.arr((x) => x.u16());
   r.arr((x) => x.i16(), 4096);
   if (pkg.ver < 686) r.arr((x) => x.u8v());
@@ -79,26 +92,33 @@ function readLod3(pkg: UPackage3, r: Reader3): Lod3 {
   if (pkg.ver < 686) r.arr((x) => x.skip(16));
   r.arr((x) => x.u8v(), 4096);
   skipBulk(r);
-  if (pkg.ver >= 709) r.i32();
-  // GPU skin vertex buffer
+  // GPU skin vertex buffer: NumTexCoords of the LOD and of the buffer (709+), full precision UVs, packed positions (592+)
+  let nTex = 1;
+  if (pkg.ver >= 709) { r.i32(); nTex = Math.max(1, r.i32()); }
   const fullUV = r.i32() !== 0;
-  if (pkg.ver >= 592) { r.i32(); r.vec(); r.vec(); }
-  const vb = r.bulk(), vdv = new DataView(vb.data.buffer, vb.data.byteOffset, vb.data.byteLength);
+  let packed = false, ext = [1, 1, 1], org = [0, 0, 0];
+  if (pkg.ver >= 592) { packed = r.i32() !== 0; ext = r.vec(); org = r.vec(); }
+  const vb = r.bulk(), vdv = new DataView(vb.data.buffer, vb.data.byteOffset, vb.data.byteLength), le = pkg.le;
   const n = vb.count, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), bone = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
   const normalBytes = pkg.ver < 494 ? 12 : 8;
+  // Xbox 360 keeps bone indices and weights as big-endian dwords: byte k of the influence sits at 3 - k
+  const ib4 = (k: number) => (le ? k : 3 - k);
   for (let i = 0; i < n; i++) {
     let o = i * vb.size;
     let p: number[] = [];
-    if (pkg.ver < 592) { p = [vdv.getFloat32(o, true), vdv.getFloat32(o + 4, true), vdv.getFloat32(o + 8, true)]; o += 12; }
+    if (pkg.ver < 592) { p = [vdv.getFloat32(o, le), vdv.getFloat32(o + 4, le), vdv.getFloat32(o + 8, le)]; o += 12; }
     o += normalBytes;
-    for (let k = 0; k < 4; k++) bone[i * 4 + k] = vb.data[o + k]!;
-    for (let k = 0; k < 4; k++) weight[i * 4 + k] = vb.data[o + 4 + k]!;
+    for (let k = 0; k < 4; k++) bone[i * 4 + k] = vb.data[o + ib4(k)]!;
+    for (let k = 0; k < 4; k++) weight[i * 4 + k] = vb.data[o + 4 + ib4(k)]!;
     o += 8;
-    if (pkg.ver >= 592) { p = [vdv.getFloat32(o, true), vdv.getFloat32(o + 4, true), vdv.getFloat32(o + 8, true)]; o += 12; }
+    if (pkg.ver >= 592 && packed) {
+      p = unpackPosition3(vdv.getUint32(o, le), le, ext, org); o += 4;
+    } else if (pkg.ver >= 592) { p = [vdv.getFloat32(o, le), vdv.getFloat32(o + 4, le), vdv.getFloat32(o + 8, le)]; o += 12; }
     pos[i * 3] = p[0]! * S; pos[i * 3 + 1] = -p[1]! * S; pos[i * 3 + 2] = p[2]! * S;
-    if (fullUV) { uv[i * 2] = vdv.getFloat32(o, true); uv[i * 2 + 1] = vdv.getFloat32(o + 4, true); }
-    else { uv[i * 2] = half(vdv.getUint16(o, true)); uv[i * 2 + 1] = half(vdv.getUint16(o + 2, true)); }
+    if (fullUV) { uv[i * 2] = vdv.getFloat32(o, le); uv[i * 2 + 1] = vdv.getFloat32(o + 4, le); }
+    else { uv[i * 2] = half(vdv.getUint16(o, le)); uv[i * 2 + 1] = half(vdv.getUint16(o + 2, le)); }
   }
+  void nTex;
   // chunk-local bone indices → skeleton indices
   for (const c of chunks) for (let v = c.first; v < Math.min(n, c.first + c.count); v++) for (let k = 0; k < 4; k++) bone[v * 4 + k] = c.map[bone[v * 4 + k]!] ?? 0;
   return { sections, indices, pos, uv, bone, weight, nv: Math.max(nv, n) };

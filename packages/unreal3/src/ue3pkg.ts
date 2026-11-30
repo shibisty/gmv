@@ -187,6 +187,8 @@ export class UPackage3 {
       const ch = this.chunks[i]!;
       c = this.readFile(ch.cOff, ch.cOff + ch.cSize).then((src) => decompressChunk(src, this.compression, ch.uSize, this.le));
       this.cache.set(i, c);
+      // a failed read is not remembered: the next request reads the chunk again
+      c.catch(() => { if (this.cache.get(i) === c) this.cache.delete(i); });
     }
     return c;
   }
@@ -266,6 +268,7 @@ export function readProps3(r: Reader3): Map<string, Prop3> {
     const type = r.fname(), size = r.i32(), index = r.i32();
     let struct: string | undefined, value: unknown;
     if (type === 'StructProperty') struct = r.fname();
+    else if (type === 'ByteProperty' && r.pkg && r.pkg.ver >= 633) struct = r.fname(); // enum name
     if (type === 'BoolProperty') { value = (r.pkg && r.pkg.ver < 673 ? r.i32() : r.u8v()) !== 0; out.set(index ? `${name}[${index}]` : name, { name, type, index, size, value, raw: new Uint8Array(0) }); continue; }
     const raw = r.bytes(size), dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
     switch (type) {
@@ -306,6 +309,10 @@ export function objectBody(r: Reader3, e: Export3): Map<string, Prop3> {
 }
 
 /** Skip byte bulk data (header and inline payload). */
+/** Bulk data flags: compressed with zlib (0x02), LZO (0x10), LZX (0x80, Xbox 360). */
+export const BULK_COMPRESSED = 0x02 | 0x10 | 0x80;
+export const bulkCompression = (flags: number): number => (flags & 0x80 ? COMPRESS_LZX : flags & 0x10 ? COMPRESS_LZO : COMPRESS_ZLIB);
+
 export function skipBulk(r: Reader3): void {
   const flags = r.u32(); r.i32();
   const sizeOnDisk = r.i32(); r.i32();
@@ -318,6 +325,6 @@ export async function readBulk(r: Reader3): Promise<Uint8Array | null> {
   r.i32();
   if (flags & 0x01 || flags & 0x20 || count <= 0) { if (!(flags & 0x01) && sizeOnDisk > 0 && !(flags & 0x20)) r.skip(sizeOnDisk); return null; }
   const data = r.bytes(sizeOnDisk);
-  if (flags & (0x02 | 0x10)) return decompressChunk(data, flags & 0x10 ? 2 : 1, count);
+  if (flags & BULK_COMPRESSED) return decompressChunk(data, bulkCompression(flags), count, r.le);
   return data;
 }

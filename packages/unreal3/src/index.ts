@@ -24,7 +24,9 @@ export const unreal3Engine: EnginePlugin = defineEngine({
       sniff: (h) => (isUe3Head(h) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the summary and tables are read, objects on selection
       openFromFolder: (h) => isUe3Head(h),
-      open: async (file) => (await import('./ue3archive')).openUe3Package(file),
+      // texture file caches (Xbox 360: Textures.tfc, CharTextures.tfc…) come along with the packages
+      companionExtensions: ['tfc'],
+      open: async (file, siblings) => (await import('./ue3archive')).openUe3Package(file, siblings),
     },
     {
       // UTGame/Config/DefaultCustomChar.ini: the characters assembled from parts (head, torso, arms…)
@@ -59,9 +61,9 @@ export const unreal3Engine: EnginePlugin = defineEngine({
     { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — персонажи, оружие, статика, карты', engine: 'unreal3', formats: ['ue3-character', 'ue3-skeletalmesh', 'ue3-staticmesh', 'ue3-map'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
       ui: { archives: true, archiveExts: ['upk', 'u'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Готовые персонажи (Персонажи/<фракция>/<имя>) собираются из частей — голова, торс, наплечники, руки, бёдра, ботинки, шлем — по UTGame/Config/DefaultCustomChar.ini (нужна папка игры целиком); в руку можно дать оружие (сокет WeaponPoint), можно выбрать красную или синюю командную раскраску. Отдельные части и оружие — SkeletalMesh из Characters/*.upk и Weapons/*.upk с анимациями AnimSet (подбираются по именам костей из всех открытых пакетов: CH_AnimHuman, CH_AnimKrall…). Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком. Карты CookedPC/Maps/*.ut3 — BSP уровня, ландшафт со слоями, все StaticMesh и SkeletalMesh в позе привязки (узлы и ядра Onslaught, базы флагов); меши, которые актёр берёт из архетипа, тоже ставятся (меши, материалы и текстуры лежат в самой карте). Световые лучи и другие полупрозрачные поверхности по умолчанию скрыты; деревья SpeedTree не показываются.' },
-    { id: 'silent-hill-downpour', group: 'Игры', title: 'Silent Hill: Downpour (Xbox 360) — пакеты прямо из образа', engine: 'unreal3', formats: ['ue3-staticmesh', 'ue3-skeletalmesh'], status: 'beta', markers: ['SHGame/CookedXenon'],
+    { id: 'silent-hill-downpour', group: 'Игры', title: 'Silent Hill: Downpour (Xbox 360) — персонажи, монстры, оружие, статика прямо из образа', engine: 'unreal3', formats: ['ue3-skeletalmesh', 'ue3-staticmesh'], status: 'beta', markers: ['SHGame/CookedXenon'],
       ui: { archives: true, archiveExts: ['iso', 'xxx'], archiveLabel: 'Открыть образ .iso или пакеты .xxx…', zUp: true },
-      hint: 'Откройте образ диска Xbox 360 (.iso) через «Открыть образ…»: файловая система XDVDFS читается прямо из образа, все пакеты SHGame/CookedXenon/*.xxx (big-endian, сжатие LZX, Core/Engine сжаты целиком) подключатся сами. Сейчас видны пакеты и их объекты (текстуры, StaticMesh, SkeletalMesh); сами модели и текстуры Xbox 360 (big-endian буферы вершин, тайлинг Xenon, кэши .tfc) — следующий шаг.' },
+      hint: 'Откройте образ диска Xbox 360 (.iso) через «Открыть образ…»: файловая система XDVDFS читается прямо из образа, все пакеты SHGame/CookedXenon/*.xxx (big-endian, сжатие LZX) и кэши текстур Textures.tfc, CharTextures.tfc, Lighting.tfc подключатся сами. Персонажи и монстры — SkeletalMesh из parchetype_*_sf.xxx и monsterarchetype_*_sf.xxx с анимациями AnimSet из тех же пакетов (подбираются по именам костей), оружие — wpn_*_sf.xxx, статика уровней — StaticMesh из пакетов уровней. Текстуры Xbox 360 расплетаются из тайлинга Xenon, большие мипы берутся из .tfc. Карты пока не собираются.' },
     { id: 'ue3', group: 'Игры', title: 'Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — экспорт PSK/PSA', engine: 'unreal3', formats: ['unreal3-psk'], ui: pskUi, status: 'bridge',
       hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читается Unreal Tournament 3 (отдельный пункт).' },
   ],
