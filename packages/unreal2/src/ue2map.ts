@@ -130,6 +130,66 @@ async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[])
 }
 
 const DT_MESH = 2;
+
+/** BSP polygons as meshes by texture; xf maps a point (game units) before the conversion, flip reverses the winding (mirrored brushes). */
+async function bspMeshes(pkg: UPackage, b: ReturnType<typeof bspPolys>, label: string, missing: Set<string>, xf?: (p: number[]) => number[], flip = false): Promise<Mesh[]> {
+  const out: Mesh[] = [];
+  for (const [ref, g] of b.groups) {
+    const mat = await material(pkg, ref);
+    if (mat.error) missing.add(mat.name);
+    const tw = mat.image?.width ?? 256, th = mat.image?.height ?? 256, n = g.pos.length / 3;
+    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const q = xf ? xf([g.pos[i * 3]!, g.pos[i * 3 + 1]!, g.pos[i * 3 + 2]!]) : [g.pos[i * 3]!, g.pos[i * 3 + 1]!, g.pos[i * 3 + 2]!];
+      pos[i * 3] = q[0]! * S; pos[i * 3 + 1] = -q[1]! * S; pos[i * 3 + 2] = q[2]! * S; uv[i * 2] = g.uv[i * 2]! / tw; uv[i * 2 + 1] = g.uv[i * 2 + 1]! / th;
+    }
+    const idx = flip ? g.idx.map((_, k, a) => a[k - (k % 3) + [0, 2, 1][k % 3]!]!) : g.idx;
+    out.push({
+      name: `${label} · ${(mat.name || 'без материала').split('.').pop()}`, texture: mat.name, vertexCount: n, pos, nor: computeNormals(pos, idx), uv,
+      bone: new Float32Array(0), weight: new Float32Array(0), indices: n > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), skinned: false,
+      ...(mat.image ? { image: mat.image } : { color: [0.6, 0.6, 0.62] }), ...(mat.alpha !== 'none' || g.flags & (PF.Masked | PF.Translucent) ? { alphaTest: true } : {}),
+    } as Mesh);
+  }
+  return out;
+}
+
+/** Static meshes with the same name (and texture) joined into one. */
+function mergeByName(list: Mesh[]): Mesh[] {
+  const by = new Map<string, Mesh[]>();
+  for (const m of list) { const k = m.name; by.set(k, [...(by.get(k) ?? []), m]); }
+  return [...by.values()].map((ms) => {
+    if (ms.length === 1) return ms[0]!;
+    const n = ms.reduce((a, m) => a + m.vertexCount, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx: number[] = [];
+    let o = 0;
+    for (const m of ms) { pos.set(m.pos, o * 3); nor.set(m.nor, o * 3); uv.set(m.uv, o * 2); for (const i of m.indices) idx.push(i + o); o += m.vertexCount; }
+    return { ...ms[0]!, vertexCount: n, pos, nor, uv, indices: n > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx) };
+  });
+}
+
+/**
+ * UE1 movers (doors, lifts, platforms): the BSP of the actor's own Brush model, in brush space, placed as ABrush::ToWorld:
+ * Location + PostScale · Rotation · MainScale · (v − PrePivot). FScale = Scale vector, SheerRate, SheerAxis (sheer ignored).
+ */
+async function ue1Mover(pkg: UPackage, e: UExport, missing: Set<string>): Promise<Mesh[]> {
+  const r = await pkg.reader(e);
+  skipStateFrame(e, r);
+  const props = readProps(pkg, r);
+  if (props.get('bHidden')?.value === true) return [];
+  const mref = propObj(props, 'Brush'), me = mref > 0 ? pkg.exports[mref - 1] : undefined;
+  if (!me || me.className !== 'Model') return [];
+  const mr = await pkg.reader(me);
+  readProps(pkg, mr);
+  const b = bspPolys(pkg.ver < 62 ? await readBspOld(pkg, mr) : readBsp(pkg, mr));
+  const loc = propVec(props, 'Location', [0, 0, 0]), pp = propVec(props, 'PrePivot', [0, 0, 0]), ax = rotatorAxes(propVec(props, 'Rotation', [0, 0, 0]));
+  const ms = propVec(props, 'MainScale', [1, 1, 1]), ps = propVec(props, 'PostScale', [1, 1, 1]);
+  const xf = (v: number[]) => {
+    const a = [0, 1, 2].map((k) => (v[k]! - pp[k]!) * ms[k]!), out = [0, 0, 0];
+    for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) out[k] += ax[c]![k]! * a[c]!;
+    return out.map((x, k) => x * ps[k]! + loc[k]!);
+  };
+  const det = ms[0]! * ms[1]! * ms[2]! * ps[0]! * ps[1]! * ps[2]!;
+  return bspMeshes(pkg, b, 'двери и лифты', missing, xf, det < 0);
+}
 /** UE1 map exports that are not actors (old maps keep actors at the top level, without RF_HasStack). */
 const UE1_NOT_ACTORS = new Set(['Model', 'Vectors', 'BspNodes', 'BspSurfs', 'Verts', 'Polys', 'Level', 'LevelSummary', 'TextBuffer', 'Texture', 'Palette', 'Sound', 'Music', 'Brush', 'Mover', 'Light', 'PathNode', 'ReachSpec', 'FireTexture', 'WaterTexture', 'WaveTexture', 'WetTexture', 'IceTexture', 'ScriptedTexture', 'Font', 'Class', 'Package']);
 
@@ -187,9 +247,12 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   const ground: Mesh[] = [];
   const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>();
   let placed = 0, actors = 0, models = 0;
+  const movers: Mesh[] = [];
+  let moverCount = 0;
   const ue1 = pkg.ver <= 69, meshActors = { placed: 0, total: 0, noClass: new Set<string>() };
   for (const e of pkg.exports) {
     const cls = e.className;
+    if (ue1 && cls === 'Mover') { try { const mv = await ue1Mover(pkg, e, missing); if (mv.length) { movers.push(...mv); moverCount++; } } catch { /* a broken mover */ } continue; }
     if (ue1 && !UE1_NOT_ACTORS.has(cls)) { await ue1Actor(pkg, e, B, protos, missing, meshActors); continue; }
     if (cls !== 'TerrainInfo' && !/StaticMeshActor$/.test(cls)) { if (cls === 'Model') models++; continue; }
     let props: Map<string, UProp>;
@@ -221,6 +284,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   }
   if (ue1) {
     info.push(`Актёров с мешами: ${meshActors.placed} из ${meshActors.total} (декорации, предметы, монстры — первый кадр их анимации)`);
+    if (moverCount) info.push(`Двери, лифты и платформы (Mover): ${moverCount}`);
     if (meshActors.noClass.size) info.push(`Классы не найдены: ${meshActors.noClass.size} (${[...meshActors.noClass].slice(0, 6).join(', ')}${meshActors.noClass.size > 6 ? '…' : ''}) — откройте «Папку игры» с System/*.u`);
   } else info.push(`Объектов StaticMesh: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}`);
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры» с StaticMeshes`);
@@ -232,22 +296,11 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
       const r = await pkg.reader(pkg.exports[mi]!);
       readProps(pkg, r);
       const b = bspPolys(pkg.ver < 62 ? await readBspOld(pkg, r) : readBsp(pkg, r));
-      for (const [ref, g] of b.groups) {
-        const mat = await material(pkg, ref);
-        if (mat.error) missing.add(mat.name);
-        const tw = mat.image?.width ?? 256, th = mat.image?.height ?? 256, n = g.pos.length / 3;
-        const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-        for (let i = 0; i < n; i++) { pos[i * 3] = g.pos[i * 3]! * S; pos[i * 3 + 1] = -g.pos[i * 3 + 1]! * S; pos[i * 3 + 2] = g.pos[i * 3 + 2]! * S; uv[i * 2] = g.uv[i * 2]! / tw; uv[i * 2 + 1] = g.uv[i * 2 + 1]! / th; }
-        bsp.push({
-          name: `BSP · ${(mat.name || 'без материала').split('.').pop()}`, texture: mat.name, vertexCount: n, pos, nor: computeNormals(pos, g.idx), uv,
-          bone: new Float32Array(0), weight: new Float32Array(0), indices: n > 65535 ? Uint32Array.from(g.idx) : Uint16Array.from(g.idx), skinned: false,
-          ...(mat.image ? { image: mat.image } : { color: [0.6, 0.6, 0.62] }), ...(mat.alpha !== 'none' || g.flags & (PF.Masked | PF.Translucent) ? { alphaTest: true } : {}),
-        } as Mesh);
-      }
+      bsp.push(...(await bspMeshes(pkg, b, 'BSP', missing)));
       info.push(`BSP уровня: полигонов ${b.polys}, материалов ${b.groups.size}`);
     } catch (er) { info.push(`BSP уровня: ошибка — ${(er as Error).message}`); }
   }
-  const meshes = [...B.build(), ...ground, ...bsp];
+  const meshes = [...B.build(), ...ground, ...bsp, ...mergeByName(movers)];
   if (!meshes.length) throw new Error(`${main.name}: на карте нет ни ландшафта, ни объектов (нужны пакеты из папки игры)`);
   info.push(`Треугольников: ${Math.round(meshes.reduce((a, m) => a + m.indices.length / 3, 0)).toLocaleString('ru')}`);
   return { meshes, instances: B.scene, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: 0, info };
