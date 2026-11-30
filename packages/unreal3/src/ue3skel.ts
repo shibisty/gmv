@@ -16,7 +16,7 @@ import { compose, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
 import { objectBody, propNum3, Reader3, skipBulk, type Export3, type Prop3, type UPackage3 } from './ue3pkg';
-import { exportOf3, materialImage3 } from './ue3mesh';
+import { exportOf3, materialImage3, resetMaterialCache3 } from './ue3mesh';
 import { opened3, objArray3 } from './ue3tex';
 
 const S = 0.01;
@@ -369,7 +369,7 @@ export async function buildSkeletal3(parts: SkelPart3[], attach: SkelAttach3[] =
 }
 
 /** A SkeletalMesh in its bind pose as plain geometry (meshes placed on a map: power nodes, flag bases, skeletons). */
-export async function skeletalStatic3(pkg: UPackage3, exp: Export3): Promise<{ meshes: Mesh[]; missing: string[] }> {
+export async function skeletalStatic3(pkg: UPackage3, exp: Export3, maxTex = 2048): Promise<{ meshes: Mesh[]; missing: string[] }> {
   const r = await pkg.reader(exp);
   objectBody(r, exp);
   const sk = readSkeletalMesh3(pkg, r), lod = sk.lods[0], meshes: Mesh[] = [], missing: string[] = [];
@@ -379,7 +379,7 @@ export async function skeletalStatic3(pkg: UPackage3, exp: Export3): Promise<{ m
     const idx: number[] = [];
     for (let k = 0; k < s.tris * 3; k++) { const v = lod.indices[s.first + k]; if (v !== undefined && v < n) idx.push(v); }
     if (!idx.length) continue;
-    const mat = await materialImage3(pkg, sk.materials[s.mat] ?? 0);
+    const mat = await materialImage3(pkg, sk.materials[s.mat] ?? 0, maxTex);
     if (mat.error) missing.push(mat.name);
     meshes.push({
       name: `${exp.name} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, texture: mat.image?.name ?? mat.name, vertexCount: n, pos: lod.pos, nor: computeNormals(lod.pos, idx), uv: lod.uv,
@@ -391,6 +391,7 @@ export async function skeletalStatic3(pkg: UPackage3, exp: Export3): Promise<{ m
 }
 
 export async function loadSkeletalMesh3(main: VFile): Promise<Model> {
+  resetMaterialCache3();
   const { pkg, exp } = await exportOf3(main);
   const m = await buildSkeletal3([{ pkg, exp }]);
   m.info = [`Unreal Engine 3 SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver})`, `Вершин ${m.verts}, треугольников ${m.tris}, костей ${m.bones}, секций ${m.meshes.length}, анимаций ${m.motions.length}`, ...m.info];

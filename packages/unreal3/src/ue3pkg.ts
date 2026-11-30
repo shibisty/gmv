@@ -113,6 +113,28 @@ export async function decompressWholeFile(src: Uint8Array, le: boolean): Promise
   throw new Error(`UE3: не удалось распаковать пакет, сжатый целиком (${last instanceof Error ? last.message : String(last)})`);
 }
 
+/**
+ * Decompressed chunks of all packages share one budget (a game folder or a disc image opens hundreds of packages,
+ * a level reads from dozens): the oldest chunks are dropped and decompressed again when needed.
+ */
+class ChunkLru {
+  private q: Array<{ pkg: UPackage3; i: number; c: Promise<Uint8Array>; size: number }> = [];
+  private head = 0;
+  total = 0;
+  constructor(public budget: number) {}
+  push(pkg: UPackage3, i: number, c: Promise<Uint8Array>, size: number): void {
+    this.q.push({ pkg, i, c, size }); this.total += size;
+    while (this.total > this.budget && this.head < this.q.length - 1) {
+      const o = this.q[this.head++]!;
+      this.total -= o.size;
+      o.pkg.dropChunk(o.i, o.c);
+    }
+    if (this.head > 4096) { this.q = this.q.slice(this.head); this.head = 0; }
+  }
+}
+/** Budget of decompressed package chunks, bytes. */
+export const chunkLru = new ChunkLru(384 << 20);
+
 export class UPackage3 {
   ver = 0; lic = 0; flags = 0;
   /** Byte order of the package (false: Xbox 360 / PS3). */
@@ -187,11 +209,18 @@ export class UPackage3 {
       const ch = this.chunks[i]!;
       c = this.readFile(ch.cOff, ch.cOff + ch.cSize).then((src) => decompressChunk(src, this.compression, ch.uSize, this.le));
       this.cache.set(i, c);
+      chunkLru.push(this, i, c, ch.uSize);
       // a failed read is not remembered: the next request reads the chunk again
       c.catch(() => { if (this.cache.get(i) === c) this.cache.delete(i); });
     }
     return c;
   }
+
+  /** Forget one cached chunk (if it is still that promise). */
+  dropChunk(i: number, c: Promise<Uint8Array>): void { if (this.cache.get(i) === c) this.cache.delete(i); }
+
+  /** Drop the decompressed chunks (a level that has been assembled: the next reads decompress again). */
+  releaseCache(): void { this.cache.clear(); }
 
   /** Bytes [start, end) of the package stream (decompressed when the package is compressed). */
   async readStream(start: number, end: number): Promise<Uint8Array> {
@@ -221,7 +250,10 @@ export class UPackage3 {
     this.exports = [];
     for (let i = 0; i < en; i++) {
       const classIndex = r.i32(), superIndex = r.i32(), outer = r.i32(), name = r.fname(), archetype = this.ver >= 220 ? r.i32() : 0;
-      const flags = r.u32(), flagsHi = this.ver >= 195 ? r.u32() : 0, size = r.i32(), offset = size || this.ver >= 249 ? r.i32() : 0;
+      // ObjectFlags is a u64: on big-endian platforms its high dword comes first
+      let flags = r.u32(), flagsHi = this.ver >= 195 ? r.u32() : 0;
+      if (!this.le && this.ver >= 195) [flags, flagsHi] = [flagsHi, flags];
+      const size = r.i32(), offset = size || this.ver >= 249 ? r.i32() : 0;
       if (this.ver < 543) { const n = r.i32(); r.skip(n * 12); }
       if (this.ver >= 247) r.u32();
       if (this.ver >= 322) { const n = r.i32(); r.skip(n * 4); r.skip(16); }
@@ -254,7 +286,8 @@ export class UPackage3 {
 }
 
 // ---------- properties ----------
-export interface Prop3 { name: string; type: string; index: number; size: number; struct?: string; value: unknown; raw: Uint8Array }
+/** le: byte order of raw (struct values are read from it: Vector, Rotator, Matrix…). */
+export interface Prop3 { name: string; type: string; index: number; size: number; struct?: string; value: unknown; raw: Uint8Array; le?: boolean }
 
 /**
  * Tagged properties up to "None": Name, Type (FName), DataSize, ArrayIndex; StructProperty adds the struct name,
@@ -279,7 +312,7 @@ export function readProps3(r: Reader3): Map<string, Prop3> {
       case 'StrProperty': value = new Reader3(raw, r.pkg).str(); break;
       default: value = raw;
     }
-    out.set(index ? `${name}[${index}]` : name, { name, type, index, size, struct, value, raw });
+    out.set(index ? `${name}[${index}]` : name, { name, type, index, size, struct, value, raw, ...(r.le ? {} : { le: false }) });
   }
   return out;
 }
@@ -297,7 +330,13 @@ export const isComponentClass = (cls: string): boolean => /Component$/.test(cls)
  */
 export function objectBody(r: Reader3, e: Export3): Map<string, Prop3> {
   const pkg = r.pkg;
-  if (e.flagsHi & 0x02000000) { const node = r.i32(); r.i32(); r.skip(16); if (node) r.i32(); }
+  if (e.flagsHi & 0x02000000) {
+    // FStateFrame: Node, StateNode, ProbeMask (u64), LatentAction, StateStack, Offset (if Node). UT3 (512): latent action and
+    // stack count as two i32; Silent Hill: Downpour (Xbox 360, 756): LatentAction u16 and no stack.
+    const node = r.i32(); r.i32();
+    if (pkg && !pkg.le && pkg.ver >= 700) r.skip(10); else r.skip(16);
+    if (node) r.i32();
+  }
   if (isComponentClass(e.className)) {
     r.i32();
     const template = (e.flagsHi & 0x4) !== 0 || (pkg ? pkg.objName(e.outer).startsWith('Default__') : false) || e.name.startsWith('Default__');

@@ -5,7 +5,7 @@ import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { UPackage3 } from './ue3pkg';
 import { decodeTexture3, opened3, tfc3 } from './ue3tex';
 
-export interface Ue3Entry extends ArchiveEntry { exp: number; kind: 'tex' | 'sm' | 'skm' }
+export interface Ue3Entry extends ArchiveEntry { exp: number; kind: 'tex' | 'sm' | 'skm' | 'lvl'; streaming?: boolean }
 export type Ue3Archive = Archive & { ue3: UPackage3 };
 
 const EXT = { tex: 'ue3tex', sm: 'ue3sm', skm: 'ue3skm' } as const;
@@ -21,13 +21,20 @@ export async function openUe3Package(file: BlobFile, siblings: readonly BlobFile
     if (!kind || e.size <= 0 || e.name.startsWith('Default__')) return;
     entries.push({ path: `${pname}/${pkg.objPath(i + 1).toLowerCase().replace(/\./g, '/')}.${EXT[kind]}`, exp: i, kind, size: e.size });
   });
+  // a level package (a map, a streaming level): the level itself, and with its streaming levels when it has any
+  const level = pkg.exports.findIndex((e) => e.className === 'Level' && !e.name.startsWith('Default__'));
+  if (level >= 0) {
+    entries.push({ path: `${pname}/${pname}.ue3lvl`, exp: level, kind: 'lvl', size: pkg.exports[level]!.size });
+    if (pkg.exports.some((e) => /^LevelStreaming/.test(e.className) && !e.name.startsWith('Default__')))
+      entries.push({ path: `${pname}/${pname} + подуровни.ue3lvl`, exp: level, kind: 'lvl', streaming: true, size: pkg.exports[level]!.size });
+  }
   const arch = createArchive<Ue3Entry>({
     name: file.name, kind: 'ue3', version: pkg.ver, entries,
     textureKeys: (e) => { const k = e.path.replace(/\.ue3tex$/, ''); return [k, k.slice(k.indexOf('/') + 1)]; },
     keepFirstTextureKey: true,
     async read(e) {
       if (e.kind === 'tex') { const img = await decodeTexture3(pkg, pkg.exports[e.exp]!); return packRgba3(img.width, img.height, img.rgba); }
-      return new TextEncoder().encode(JSON.stringify({ exp: e.exp }));
+      return new TextEncoder().encode(JSON.stringify({ exp: e.exp, ...(e.streaming ? { streaming: true } : {}) }));
     },
   }) as Ue3Archive;
   arch.ue3 = pkg;

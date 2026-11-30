@@ -8,8 +8,8 @@ export const S = 0.01;
 export function vec3(p: Map<string, Prop3>, k: string, def: number[]): number[] {
   const v = p.get(k);
   if (!v || !(v.raw instanceof Uint8Array) || v.raw.length < 12) return def;
-  const dv = new DataView(v.raw.buffer, v.raw.byteOffset, 12);
-  return v.struct === 'Rotator' ? [dv.getInt32(0, true), dv.getInt32(4, true), dv.getInt32(8, true)] : [dv.getFloat32(0, true), dv.getFloat32(4, true), dv.getFloat32(8, true)];
+  const dv = new DataView(v.raw.buffer, v.raw.byteOffset, 12), le = v.le !== false;
+  return v.struct === 'Rotator' ? [dv.getInt32(0, le), dv.getInt32(4, le), dv.getInt32(8, le)] : [dv.getFloat32(0, le), dv.getFloat32(4, le), dv.getFloat32(8, le)];
 }
 
 /** UE transform (column-major 4×4, UE units): rotation axes as in FRotationMatrix, scale per axis. */

@@ -72,13 +72,20 @@ function readLod(pkg: UPackage3, r: Reader3): Ue3SmLod {
   return { sections, pos, uv, indices };
 }
 
-const texCache = new WeakMap<UPackage3, Map<number, Promise<{ image?: DecodedImage; name: string; error?: string; blend?: string }>>>();
+type MatImage3 = { image?: DecodedImage; name: string; error?: string; blend?: string };
+let texCache = new WeakMap<UPackage3, Map<string, Promise<MatImage3>>>();
+/** Decoded textures by texture object (materials of different packages share the same textures). */
+let imgCache = new Map<string, Promise<{ width: number; height: number; rgba: Uint8Array }>>();
 
-/** Material → its diffuse texture as an image (cached per package object). */
-export function materialImage3(pkg: UPackage3, ref: number): Promise<{ image?: DecodedImage; name: string; error?: string; blend?: string }> {
+/** Forget decoded materials and textures: called when a new model is loaded (the previous model keeps its own images). */
+export function resetMaterialCache3(): void { texCache = new WeakMap(); imgCache = new Map(); }
+
+/** Material → its diffuse texture decoded (largest mip up to maxSize: levels use 512 to keep thousands of textures in memory). */
+export function materialImage3(pkg: UPackage3, ref: number, maxSize = 2048): Promise<MatImage3> {
   let m = texCache.get(pkg);
   if (!m) texCache.set(pkg, (m = new Map()));
-  let v = m.get(ref);
+  const key = `${ref}@${maxSize}`;
+  let v = m.get(key);
   if (!v) {
     v = (async () => {
       const name = ref ? pkg.objPath(ref) : '';
@@ -87,17 +94,20 @@ export function materialImage3(pkg: UPackage3, ref: number): Promise<{ image?: D
       try {
         const t = await materialTexture3(pkg, ref);
         if (!t) return { name, blend, error: 'текстура материала не найдена (пакет не открыт?)' };
-        const img = await decodeTexture3(t.pkg, t.exp);
+        const ik = `${t.pkg.objPath(t.ref)}|${t.exp.className}@${maxSize}`;
+        let ip = imgCache.get(ik);
+        if (!ip) { ip = decodeTexture3(t.pkg, t.exp, maxSize); imgCache.set(ik, ip); }
+        const img = await ip;
         return { name, blend, image: { ...img, name: t.exp.name } };
       } catch (e) { return { name, error: (e as Error).message }; }
     })();
-    m.set(ref, v);
+    m.set(key, v);
   }
   return v;
 }
 
 /** StaticMesh meshes (LOD 0) in viewer space, one per section. */
-export async function staticMeshParts3(pkg: UPackage3, e: Export3, materials?: number[]): Promise<{ meshes: Mesh[]; missing: string[]; tris: number; verts: number }> {
+export async function staticMeshParts3(pkg: UPackage3, e: Export3, materials?: number[], maxTex = 2048): Promise<{ meshes: Mesh[]; missing: string[]; tris: number; verts: number }> {
   const r = await pkg.reader(e);
   const props = objectBody(r, e);
   void props;
@@ -105,7 +115,7 @@ export async function staticMeshParts3(pkg: UPackage3, e: Export3, materials?: n
   const meshes: Mesh[] = [], missing: string[] = [];
   if (!lod) return { meshes, missing, tris: 0, verts: 0 };
   for (let s = 0; s < lod.sections.length; s++) {
-    const sec = lod.sections[s]!, matRef = materials?.[s] || sec.mat, mat = await materialImage3(pkg, matRef);
+    const sec = lod.sections[s]!, matRef = materials?.[s] || sec.mat, mat = await materialImage3(pkg, matRef, maxTex);
     if (mat.error) missing.push(`${mat.name}: ${mat.error}`);
     const remap = new Map<number, number>(), P: number[] = [], U: number[] = [], I: number[] = [];
     for (let k = 0; k < sec.faces * 3; k++) {
@@ -140,6 +150,7 @@ export async function exportOf3(main: VFile): Promise<{ pkg: UPackage3; exp: Exp
 }
 
 export async function loadStaticMesh3(main: VFile): Promise<Model> {
+  resetMaterialCache3();
   const { pkg, exp } = await exportOf3(main);
   const sm = await staticMeshParts3(pkg, exp);
   if (!sm.meshes.length) throw new Error(`${exp.name}: в StaticMesh нет треугольников`);

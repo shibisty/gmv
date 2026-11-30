@@ -6,6 +6,7 @@ import { parseCustomChar, parseUStruct } from '../src/ue3char';
 import { decodeTexture3 } from '../src/ue3tex';
 import { unpackPosition3 } from '../src/ue3skel';
 import { untileXenon, xenonBlockXY } from '../src/xenon';
+import { vec3 } from '../src/ue3xf';
 
 class W {
   b: number[] = [];
@@ -136,6 +137,16 @@ describe('Unreal Engine 3 packages', () => {
     const exp = (outer: number): Export3 => ({ classIndex: -1, superIndex: 0, outer, name: 'StaticMeshComponent0', archetype: 0, flags: 0, flagsHi: 0, size: 0, offset: 0, className: 'StaticMeshComponent' });
     expect(objectBody(new Reader3(body(false), pkg), exp(2)).get('Scale')?.value).toBe(2.5);
     expect(objectBody(new Reader3(body(true), pkg), exp(1)).get('Scale')?.value).toBe(2.5);
+  });
+
+  it('Xbox 360 actor state frame (RF_HasStack): Node, StateNode, ProbeMask u64, LatentAction u16, Offset; Location in big-endian', () => {
+    const names = ['None', 'Location', 'StructProperty', 'Vector'];
+    const pkg = { ver: 756, le: false, names, objName: () => 'PersistentLevel', objClass: () => 'Level' } as unknown as UPackage3;
+    const w = new W(true).i32(-92).i32(-92).i32(0x10000008).i32(0x00410000).u16(0).i32(-1).i32(846);
+    w.i32(1).i32(0).i32(2).i32(0).i32(12).i32(0).i32(3).i32(0).f32(1).f32(-2).f32(3.5).i32(0).i32(0);
+    const exp: Export3 = { classIndex: -1, superIndex: 0, outer: 1, name: 'StaticMeshActor_1', archetype: 0, flags: 0, flagsHi: 0x02070001, size: 0, offset: 0, className: 'StaticMeshActor' };
+    const props = objectBody(new Reader3(new Uint8Array(w.b), pkg), exp);
+    expect(vec3(props, 'Location', [0, 0, 0])).toEqual([1, -2, 3.5]);
   });
 
   it('DefaultCustomChar.ini: parts by family and slot, X shoulder pads split into L and R, NONE skipped', () => {

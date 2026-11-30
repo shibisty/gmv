@@ -159,6 +159,7 @@ function teamSwap(team: string): { swap: MatSwap3; hits: () => number; misses: S
 }
 
 export async function loadCharacter3(main: VFile, ctx?: LoadContext): Promise<Model> {
+  (await import('./ue3mesh')).resetMaterialCache3();
   const c = JSON.parse(new TextDecoder().decode(new Uint8Array(await main.arrayBuffer()))) as Char3;
   const parts: SkelPart3[] = [], lost: string[] = [];
   for (const p of c.parts) {

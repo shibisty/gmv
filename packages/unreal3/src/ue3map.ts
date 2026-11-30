@@ -6,7 +6,10 @@ import { boundsOf, computeNormals } from '@gmvjs/core/geometry';
 import { readRange } from '@gmvjs/core/archives/common';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { Mesh, Model, VFile } from '@gmvjs/core/types';
-import { materialImage3, staticMeshParts3 } from './ue3mesh';
+import { materialImage3, resetMaterialCache3, staticMeshParts3 } from './ue3mesh';
+
+/** Texture size limit on maps: a level has hundreds of textures (a Downpour chapter — over a thousand). */
+const MAP_TEX = 512;
 import { skeletalStatic3 } from './ue3skel';
 import { objectBody, propNum3, propObj3, UPackage3, type Export3, type Prop3 } from './ue3pkg';
 import { objArray3, opened3, resolve3, structArray3 } from './ue3tex';
@@ -45,7 +48,7 @@ async function terrain3(pkg: UPackage3, e: Export3, info: string[]): Promise<Mes
   const M = toViewer(ueMatrix(vec3(props, 'Location', [0, 0, 0]), vec3(props, 'Rotation', [0, 0, 0]), [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]));
   const pos = new Float32Array(nv * 3);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const v = j * W + i, x = i * S, y = -j * S, z = ((hd.getUint16(v * 2, true) - 32768) / 128) * S; // local → viewer axes (Y mirrored, metres), then the actor matrix
+    const v = j * W + i, x = i * S, y = -j * S, z = ((hd.getUint16(v * 2, pkg.le) - 32768) / 128) * S; // local → viewer axes (Y mirrored, metres), then the actor matrix
     pos[v * 3] = x * M[0]! + y * M[4]! + z * M[8]! + M[12]!; pos[v * 3 + 1] = x * M[1]! + y * M[5]! + z * M[9]! + M[13]!; pos[v * 3 + 2] = x * M[2]! + y * M[6]! + z * M[10]! + M[14]!;
   }
   const idx: number[] = [];
@@ -72,11 +75,11 @@ async function terrain3(pkg: UPackage3, e: Export3, info: string[]): Promise<Mes
       const tm = fm ? resolve3(setup.pkg, propObj3(fm, 'Material')) : null;
       if (tm) {
         const tp = objectBody(await tm.pkg.reader(tm.exp), tm.exp), raw = tp.get('LocalToMapping')?.raw;
-        if (raw && raw.length >= 64) { const f = new DataView(raw.buffer, raw.byteOffset, 64); scale = Math.abs(f.getFloat32(4, true)) || Math.abs(f.getFloat32(0, true)) || 0.25; }
+        if (raw && raw.length >= 64) { const f = new DataView(raw.buffer, raw.byteOffset, 64); scale = Math.abs(f.getFloat32(4, tm.pkg.le)) || Math.abs(f.getFloat32(0, tm.pkg.le)) || 0.25; }
         matRef = propObj3(tp, 'Material'); setupPkg = tm.pkg;
       }
     }
-    const mat = await materialImage3(setupPkg, matRef);
+    const mat = await materialImage3(setupPkg, matRef, MAP_TEX);
     let tri = idx;
     if (alpha) { tri = []; for (let q = 0; q < idx.length; q += 3) if (alpha[idx[q]!]! > 0.02 || alpha[idx[q + 1]!]! > 0.02 || alpha[idx[q + 2]!]! > 0.02) tri.push(idx[q]!, idx[q + 1]!, idx[q + 2]!); }
     if (!tri.length) continue;
@@ -97,7 +100,7 @@ async function terrain3(pkg: UPackage3, e: Export3, info: string[]): Promise<Mes
  * The level's BSP (Model of the PersistentLevel): Bounds (28 bytes), Vectors, Points, Nodes (bulk arrays: element size, count, data;
  * a node is 64 bytes: Plane, iVertPool, iSurf, iVertexIndex, component indices, iBack/iFront/iPlane, iCollisionBound, iZone[2],
  * NumVertices, NodeFlags, iLeaf[2]), Surfs (TTransArray: owner, count; 56 bytes each: Material, PolyFlags, pBase, vNormal,
- * vTextureU, vTextureV, iBrushPoly, Actor, Plane, ShadowMapScale, LightingChannels), Verts (bulk: pVertex, iSide, lightmap UVs).
+ * vTextureU, vTextureV, iBrushPoly, Actor, Plane, ShadowMapScale, LightingChannels; Silent Hill: Downpour (756) — 60 bytes, one more i32), Verts (bulk: pVertex, iSide, lightmap UVs).
  * Texture coordinates: ((P − Points[pBase]) · Vectors[vTextureU]) / 128, as in UE3 rendering.
  */
 async function levelBsp3(pkg: UPackage3, info: string[], missing: Set<string>): Promise<Mesh[]> {
@@ -116,13 +119,13 @@ async function levelBsp3(pkg: UPackage3, info: string[], missing: Set<string>): 
   const V = bulk(12), P = bulk(12), N = bulk(64);
   r.i32(); // owner
   const ns = r.i32(), surfs: Array<{ mat: number; flags: number; base: number; u: number; v: number }> = [];
-  for (let k = 0; k < ns; k++) { const mat = r.i32(), flags = r.u32(), base = r.i32(); r.i32(); const u = r.i32(), v = r.i32(); r.skip(4 + 4 + 16 + 4 + 4); surfs.push({ mat, flags, base, u, v }); }
+  for (let k = 0; k < ns; k++) { const mat = r.i32(), flags = r.u32(), base = r.i32(); r.i32(); const u = r.i32(), v = r.i32(); r.skip(4 + 4 + 16 + 4 + 4 + (pkg.ver >= 700 ? 4 : 0)); surfs.push({ mat, flags, base, u, v }); }
   const VT = bulk(4);
-  const vec = (A: { d: DataView; es: number; n: number }, i: number) => (i >= 0 && i < A.n ? [A.d.getFloat32(i * A.es, true), A.d.getFloat32(i * A.es + 4, true), A.d.getFloat32(i * A.es + 8, true)] : [0, 0, 0]);
+  const le = pkg.le, vec = (A: { d: DataView; es: number; n: number }, i: number) => (i >= 0 && i < A.n ? [A.d.getFloat32(i * A.es, le), A.d.getFloat32(i * A.es + 4, le), A.d.getFloat32(i * A.es + 8, le)] : [0, 0, 0]);
   const groups = new Map<number, { pos: number[]; uv: number[]; idx: number[]; flags: number }>();
   let polys = 0;
   for (let i = 0; i < N.n; i++) {
-    const o = i * N.es, nv = N.d.getUint8(o + 54), pool = N.d.getInt32(o + 16, true), s = surfs[N.d.getInt32(o + 20, true)];
+    const o = i * N.es, nv = N.d.getUint8(o + 54), pool = N.d.getInt32(o + 16, le), s = surfs[N.d.getInt32(o + 20, le)];
     if (nv < 3 || !s || s.flags & (0x1 | 0x4000000)) continue;
     let g = groups.get(s.mat);
     if (!g) groups.set(s.mat, (g = { pos: [], uv: [], idx: [], flags: s.flags }));
@@ -131,7 +134,7 @@ async function levelBsp3(pkg: UPackage3, info: string[], missing: Set<string>): 
     for (let k = 0; k < nv; k++) {
       const vi = pool + k;
       if (vi >= VT.n) break;
-      const p = vec(P, VT.d.getInt32(vi * VT.es, true)), dx = p[0]! - b[0]!, dy = p[1]! - b[1]!, dz = p[2]! - b[2]!;
+      const p = vec(P, VT.d.getInt32(vi * VT.es, le)), dx = p[0]! - b[0]!, dy = p[1]! - b[1]!, dz = p[2]! - b[2]!;
       g.pos.push(p[0]! * S, -p[1]! * S, p[2]! * S);
       g.uv.push((dx * tu[0]! + dy * tu[1]! + dz * tu[2]!) / 128, (dx * tv[0]! + dy * tv[1]! + dz * tv[2]!) / 128);
       ok++;
@@ -144,7 +147,7 @@ async function levelBsp3(pkg: UPackage3, info: string[], missing: Set<string>): 
   for (const [ref, g] of groups) {
     // Engine.RemoveSurfaceMaterial marks faces that are not drawn (hidden sides of brushes)
     if (/(^|\.)RemoveSurfaceMaterial$/.test(pkg.objPath(ref))) continue;
-    const mat = await materialImage3(pkg, ref);
+    const mat = await materialImage3(pkg, ref, MAP_TEX);
     if (mat.error) missing.add(mat.name);
     const n = g.pos.length / 3, pos = Float32Array.from(g.pos);
     meshes.push({
@@ -185,21 +188,41 @@ async function chainOf(pkg: UPackage3, e: Export3): Promise<Chain3 | null> {
   return { props, own, pkgOf };
 }
 
-export async function loadUe3Map(main: VFile): Promise<Model> {
-  const pkg = await openMap(main);
-  // the map is registered for import lookups; the previous map is dropped (a cooked map holds hundreds of MB of decompressed chunks)
-  if (lastMap && opened3.get(lastMap.key) === lastMap.pkg) opened3.delete(lastMap.key);
-  lastMap = { key: main.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase(), pkg };
-  opened3.set(lastMap.key, pkg);
-  const info: string[] = [`Карта Unreal Engine 3: ${main.name} (пакет v${pkg.ver}/${pkg.lic})`];
-  const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>(), matErr = new Set<string>();
-  const actorProps = new Map<number, Chain3 | null>();
-  let placed = 0, comps = 0, failed = 0, skelPlaced = 0, fromArch = 0;
-  const ground: Mesh[] = [];
+/**
+ * StaticMeshCollectionActor (cooked levels merge static mesh actors into collections): after the properties, one
+ * LocalToWorld matrix (16 floats, rows = axes and origin, UE units) per entry of StaticMeshComponents.
+ */
+async function collectionMatrices3(pkg: UPackage3, e: Export3, out: Map<number, number[]>): Promise<void> {
+  const r = await pkg.reader(e), props = objectBody(r, e), comps = objArray3(pkg, props.get('StaticMeshComponents'));
+  for (const c of comps) {
+    if (r.pos + 64 > r.u8.length) break;
+    const M: number[] = [];
+    for (let k = 0; k < 16; k++) M.push(r.f32());
+    if (c > 0) out.set(c, M);
+  }
+}
+
+/** Shared state of a map being assembled (one level, or a persistent level with its streaming levels). */
+interface MapCtx3 {
+  B: LevelBuilder; protos: Map<string, { pi: number; parts: Mesh[] } | null>; missing: Set<string>; matErr: Set<string>; ground: Mesh[]; bsp: Mesh[]; info: string[];
+  placed: number; comps: number; failed: number; skelPlaced: number; fromArch: number;
+}
+
+const newCtx = (info: string[]): MapCtx3 => (resetMaterialCache3(), { B: new LevelBuilder(), protos: new Map(), missing: new Set(), matErr: new Set(), ground: [], bsp: [], info, placed: 0, comps: 0, failed: 0, skelPlaced: 0, fromArch: 0 });
+
+/** Everything of one level package: terrain, mesh components of the level's actors (and of static mesh collections), the BSP. */
+async function addLevel3(pkg: UPackage3, x: MapCtx3, group = ''): Promise<void> {
+  const { B, protos, missing, matErr } = x;
+  const actorProps = new Map<number, Chain3 | null>(), collected = new Map<number, number[]>();
+  for (const e of pkg.exports) {
+    if (e.className === 'StaticMeshCollectionActor' && !e.name.startsWith('Default__') && pkg.objClass(e.outer) === 'Level') {
+      try { await collectionMatrices3(pkg, e, collected); } catch { x.failed++; }
+    }
+  }
   for (let i = 0; i < pkg.exports.length; i++) {
     const e = pkg.exports[i]!;
     if (e.className === 'Terrain' && pkg.objClass(e.outer) === 'Level') {
-      try { ground.push(...(await terrain3(pkg, e, info))); } catch (er) { info.push(`Ландшафт ${e.name}: ошибка — ${(er as Error).message}`); }
+      try { x.ground.push(...(await terrain3(pkg, e, x.info))); } catch (er) { x.info.push(`Ландшафт ${e.name}: ошибка — ${(er as Error).message}`); }
       continue;
     }
     const skel = e.className === 'SkeletalMeshComponent';
@@ -207,26 +230,32 @@ export async function loadUe3Map(main: VFile): Promise<Model> {
     // the owner actor must be in a level (not a class default or an archetype)
     const owner = pkg.exports[e.outer - 1];
     if (!owner || owner.name.startsWith('Default__') || pkg.objClass(owner.outer) !== 'Level') continue;
-    comps++;
+    const inCollection = collected.get(i + 1);
+    x.comps++;
     // properties the instance does not override come from its archetype (copied into the cooked map: Default__UTOnslaughtPowernode_Content.…)
     const cp = await chainOf(pkg, e);
-    if (!cp) { failed++; continue; }
-    let ap = actorProps.get(e.outer);
-    if (ap === undefined) { ap = await chainOf(pkg, owner); actorProps.set(e.outer, ap); }
-    if (!ap) { failed++; continue; }
-    if (ap.props.get('bHidden')?.value === true || cp.props.get('HiddenGame')?.value === true) continue;
+    if (!cp) { x.failed++; continue; }
+    let ap: Chain3 | null | undefined = null;
+    if (!inCollection) {
+      ap = actorProps.get(e.outer);
+      if (ap === undefined) { ap = await chainOf(pkg, owner); actorProps.set(e.outer, ap); }
+      if (!ap) { x.failed++; continue; }
+      if (ap.props.get('bHidden')?.value === true) continue;
+    }
+    if (cp.props.get('HiddenGame')?.value === true) continue;
     const meshKey = skel ? 'SkeletalMesh' : 'StaticMesh', smRef = propObj3(cp.props, meshKey), smPkg = cp.pkgOf.get(meshKey) ?? pkg;
     if (!smRef) continue;
     const mats = cp.props.has('Materials') ? objArray3(cp.pkgOf.get('Materials') ?? pkg, cp.props.get('Materials')) : [];
     const matPkg = cp.pkgOf.get('Materials') ?? pkg;
-    const key = `${smPkg.objPath(smRef)}|${mats.join(',')}`;
+    const matKey = mats.map((m) => (m ? matPkg.objPath(m) : '')).join(',');
+    const key = `${smPkg.objPath(smRef)}|${matKey}`;
     let pr = protos.get(key);
     if (pr === undefined) {
       pr = null;
       const hit = resolve3(smPkg, smRef);
       if (hit && hit.exp.className === meshKey) {
         try {
-          const sm = skel ? await skeletalStatic3(hit.pkg, hit.exp) : await staticMeshParts3(hit.pkg, hit.exp, mats.length ? mats.map((m) => (hit.pkg === matPkg ? m : 0)) : undefined);
+          const sm = skel ? await skeletalStatic3(hit.pkg, hit.exp, MAP_TEX) : await staticMeshParts3(hit.pkg, hit.exp, mats.length ? mats.map((m) => (hit.pkg === matPkg ? m : 0)) : undefined, MAP_TEX);
           for (const m of sm.missing) matErr.add(m);
           if (sm.meshes.length) pr = { pi: B.proto(key, sm.meshes, skel ? 'skm' : 'sm', (p) => `объекты · ${(p.texture || p.name).split('.').pop()}`), parts: sm.meshes };
         } catch { missing.add(smPkg.objPath(smRef)); }
@@ -234,23 +263,78 @@ export async function loadUe3Map(main: VFile): Promise<Model> {
       protos.set(key, pr);
     }
     if (!pr) continue;
-    const A0 = ap.props, C0 = cp.props;
-    const ds = propNum3(A0, 'DrawScale', 1) || 1, d3 = vec3(A0, 'DrawScale3D', [1, 1, 1]);
-    const A = ueMatrix(vec3(A0, 'Location', [0, 0, 0]), vec3(A0, 'Rotation', [0, 0, 0]), [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]);
-    const cs = propNum3(C0, 'Scale', 1) || 1, c3 = vec3(C0, 'Scale3D', [1, 1, 1]);
-    const C = ueMatrix(vec3(C0, 'Translation', [0, 0, 0]), vec3(C0, 'Rotation', [0, 0, 0]), [c3[0]! * cs, c3[1]! * cs, c3[2]! * cs]);
-    B.place(pr.pi, pr.parts, toViewer(mul(A, C)), owner.name, smPkg.objPath(smRef).split('.')[0] ?? meshKey);
-    placed++;
-    if (skel) skelPlaced++;
-    if (!propObj3(cp.own, meshKey)) fromArch++;
+    let M: number[];
+    if (inCollection) M = inCollection;
+    else {
+      const A0 = ap!.props, C0 = cp.props;
+      const ds = propNum3(A0, 'DrawScale', 1) || 1, d3 = vec3(A0, 'DrawScale3D', [1, 1, 1]);
+      const A = ueMatrix(vec3(A0, 'Location', [0, 0, 0]), vec3(A0, 'Rotation', [0, 0, 0]), [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]);
+      const cs = propNum3(C0, 'Scale', 1) || 1, c3 = vec3(C0, 'Scale3D', [1, 1, 1]);
+      M = mul(A, ueMatrix(vec3(C0, 'Translation', [0, 0, 0]), vec3(C0, 'Rotation', [0, 0, 0]), [c3[0]! * cs, c3[1]! * cs, c3[2]! * cs]));
+    }
+    B.place(pr.pi, pr.parts, toViewer(M), owner.name, group || (smPkg.objPath(smRef).split('.')[0] ?? meshKey));
+    x.placed++;
+    if (skel) x.skelPlaced++;
+    if (!propObj3(cp.own, meshKey)) x.fromArch++;
   }
-  info.push(`Объектов с мешами: ${placed} из ${comps}${failed ? ` (не прочитано ${failed})` : ''}, разных мешей ${[...protos.values()].filter(Boolean).length}${skelPlaced ? `; SkeletalMesh в позе привязки: ${skelPlaced}` : ''}${fromArch ? `; меш из архетипа: ${fromArch}` : ''}`);
+  try { x.bsp.push(...(await levelBsp3(pkg, x.info, matErr))); } catch (er) { x.info.push(`BSP уровня${group ? ` ${group}` : ''}: ошибка — ${(er as Error).message}`); }
+}
+
+function finishMap(x: MapCtx3, title: string): Model {
+  const { B, protos, missing, matErr, info } = x;
+  info.push(`Объектов с мешами: ${x.placed} из ${x.comps}${x.failed ? ` (не прочитано ${x.failed})` : ''}, разных мешей ${[...protos.values()].filter(Boolean).length}${x.skelPlaced ? `; SkeletalMesh в позе привязки: ${x.skelPlaced}` : ''}${x.fromArch ? `; меш из архетипа: ${x.fromArch}` : ''}`);
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры»`);
   if (matErr.size) info.push(`Материалы без текстуры: ${matErr.size}`);
-  let bsp: Mesh[] = [];
-  try { bsp = await levelBsp3(pkg, info, matErr); } catch (er) { info.push(`BSP уровня: ошибка — ${(er as Error).message}`); }
-  const meshes = [...B.build(), ...ground, ...bsp];
-  if (!meshes.length) throw new Error(`${main.name}: на карте нет ни BSP, ни ландшафта, ни объектов StaticMesh`);
+  const meshes = [...B.build(), ...x.ground, ...x.bsp];
+  if (!meshes.length) throw new Error(`${title}: на карте нет ни BSP, ни ландшафта, ни объектов StaticMesh`);
   info.push(`Треугольников: ${Math.round(meshes.reduce((a, m) => a + m.indices.length / 3, 0)).toLocaleString('ru')}`);
   return { meshes, instances: B.scene, skeleton: null, motions: [], bounds: levelBounds(B, boundsOf(meshes)), flipZ: false, defaultZUp: true, cameraYaw: 0, info };
+}
+
+export async function loadUe3Map(main: VFile): Promise<Model> {
+  const pkg = await openMap(main);
+  // the map is registered for import lookups; the previous map is dropped (a cooked map holds hundreds of MB of decompressed chunks)
+  if (lastMap && opened3.get(lastMap.key) === lastMap.pkg) opened3.delete(lastMap.key);
+  lastMap = { key: main.name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').toLowerCase(), pkg };
+  opened3.set(lastMap.key, pkg);
+  const x = newCtx([`Карта Unreal Engine 3: ${main.name} (пакет v${pkg.ver}/${pkg.lic})`]);
+  await addLevel3(pkg, x);
+  return finishMap(x, main.name);
+}
+
+/** Names of the streaming levels of a persistent level (LevelStreaming*.PackageName), in package order. */
+export async function streamingLevels3(pkg: UPackage3): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of pkg.exports) {
+    if (!/^LevelStreaming/.test(e.className) || e.name.startsWith('Default__')) continue;
+    try { const n = String(objectBody(await pkg.reader(e), e).get('PackageName')?.value ?? ''); if (n && n !== 'None' && !out.includes(n)) out.push(n); } catch { /* skip */ }
+  }
+  return out;
+}
+
+/**
+ * A level of an open package (archive entry .ue3lvl): the level alone, or with all its streaming levels (a chapter of
+ * Silent Hill: Downpour — 00_pe_prison.xxx streams 01_prn_cells, 02_prn_mainhall…), looked up among the open packages.
+ */
+export async function loadUe3Level(main: VFile): Promise<Model> {
+  const { ue3PackageOf } = await import('./ue3archive');
+  const pkg = ue3PackageOf(main.archive);
+  if (!pkg) throw new Error('Уровень Unreal Engine 3 открывается из пакета: откройте пакет, образ или «Папку игры»');
+  const { streaming } = JSON.parse(new TextDecoder().decode(new Uint8Array(await main.arrayBuffer()))) as { streaming?: boolean };
+  const name = (main.archive?.name ?? main.name).replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '');
+  const x = newCtx([`Уровень Unreal Engine 3: ${name} (пакет v${pkg.ver}${pkg.le ? '' : ', Xbox 360'})`]);
+  await addLevel3(pkg, x, streaming ? name : '');
+  if (streaming) {
+    const names = await streamingLevels3(pkg), absent: string[] = [];
+    let n = 0;
+    for (const sub of names) {
+      const sp = opened3.get(sub.toLowerCase());
+      if (!sp) { absent.push(sub); continue; }
+      await addLevel3(sp, x, sub);
+      sp.releaseCache();
+      n++;
+    }
+    x.info.splice(1, 0, `Подуровней: ${n} из ${names.length}${absent.length ? ` (не открыты: ${absent.slice(0, 5).join(', ')}${absent.length > 5 ? '…' : ''})` : ''}`);
+  }
+  return finishMap(x, name);
 }
