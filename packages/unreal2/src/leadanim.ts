@@ -8,14 +8,17 @@ import type { SkeletonNode } from '@gmvjs/core/skeleton';
 export interface LeadClipEntry { name: string; blob: BlobFile; off: number; size: number }
 
 /**
- * Bundle directory: u32 1, u32 2, u32 hash, u32 base (0x28), u32 data size, "bundle"; at base u32 count, u32 0, then
- * count × 32 bytes [u32 name hash, u32 offset from base, u32 size, tag "mab" (a clip) / "MaB" (its streamed piece) + zeros].
+ * Bundle directory: Auto/* start with u32 1, u32 2, u32 hash, u32 base (0x28), u32 data size, "bundle"; OnDemand/* have
+ * no head (base 0). At base: u32 count, u32 0, then count × 32 bytes [u32 name hash, u32 offset from base, u32 size,
+ * tag "mab" (a clip) / "MaB" (its streamed piece) / "CaB" (a camera clip) + zeros].
  * The debug info: u32 count, then 164-byte records [u32 hash, name (80), name (80)].
  */
 export async function readLeadBundle(bundle: BlobFile, dbg: BlobFile | null): Promise<LeadClipEntry[]> {
   const h = new DataView(await bundle.slice(0, 0x30).arrayBuffer());
-  if (h.byteLength < 0x30 || h.getUint32(0, true) !== 1 || h.getUint32(4, true) !== 2) throw new Error(`${bundle.name}: не бандл анимаций`);
-  const base = h.getUint32(12, true), n = h.getUint32(base, true);
+  if (h.byteLength < 0x30) throw new Error(`${bundle.name}: не бандл анимаций`);
+  const headed = h.getUint32(0, true) === 1 && h.getUint32(4, true) === 2;
+  const base = headed ? h.getUint32(12, true) : 0, n = headed ? (base + 4 <= 0x30 ? h.getUint32(base, true) : 0) : h.getUint32(0, true);
+  if (!headed && (h.getUint32(4, true) !== 0 || 8 + n * 32 > bundle.size)) throw new Error(`${bundle.name}: не бандл анимаций`);
   if (base > 256 || n > 200000) throw new Error(`${bundle.name}: неверный каталог`);
   const dir = new DataView(await bundle.slice(base + 8, base + 8 + n * 32).arrayBuffer());
   const names = new Map<number, string>();

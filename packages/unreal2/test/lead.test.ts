@@ -310,6 +310,10 @@ describe('Splinter Cell: Conviction animations (AnimationsBundle)', () => {
     dd.setUint32(0, 1, true); dd.setUint32(4, 0x1234, true); dbg.set(new TextEncoder().encode('npc_idle_0.mab'), 8);
     const list = await readLeadBundle(blob(u, 'Animations.bundle'), blob(dbg, 'Animations.bundleDebugInfo'));
     expect(list.map((e) => [e.name, e.off, e.size])).toEqual([['npc_idle_0', 0x28 + 72, body.length]]);
+    // OnDemand bundles: no head, the directory at 0 and offsets from the start of the file
+    const od = new Uint8Array(8 + 32 + body.length), odv = new DataView(od.buffer);
+    odv.setUint32(0, 1, true); odv.setUint32(8, 0x1234, true); odv.setUint32(12, 40, true); odv.setUint32(16, body.length, true); od.set([0x6d, 0x61, 0x62], 20); od.set(body, 40);
+    expect((await readLeadBundle(blob(od, 'Animations.bundle'), blob(dbg, 'x'))).map((e) => [e.name, e.off])).toEqual([['npc_idle_0', 40]]);
     const bytes = new Uint8Array(await list[0]!.blob.slice(list[0]!.off, list[0]!.off + list[0]!.size).arrayBuffer());
     const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const nodes = [{ name: 'Root', parent: -1, local: I, offset: I }, { name: 'Hips', parent: 0, local: I, offset: I }, { name: 'Spine', parent: 1, local: I, offset: I }];
