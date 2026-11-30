@@ -47,6 +47,21 @@ function objList(pkg: UPackage, p: UProp | undefined): number[] {
   try { const r = new UReader(v.array, pkg.ver, pkg.lic); return r.arr((x) => x.idx(), 256); } catch { return []; }
 }
 
+/**
+ * An actor's own properties. Conviction: some actors (NPCs of later levels) store them as several lists one after another —
+ * the subclass's own fields, then the pawn's (Location, LegoSytemPreset…): the following lists add what is not there yet.
+ */
+async function actorProps(pkg: UPackage, e: UExport): Promise<Map<string, UProp>> {
+  const r = await pkg.reader(e); skipStateFrame(e, r);
+  const own = readProps(pkg, r);
+  for (let k = 0; pkg.lead && k < 4 && r.pos < r.u8.length - 8; k++) {
+    const at = r.pos;
+    try { for (const [n, v] of readProps(pkg, r)) if (!own.has(n)) own.set(n, v); } catch { break; }
+    if (r.pos <= at) break;
+  }
+  return own;
+}
+
 interface Layer { tex: DecodedImage | null; name: string; alpha: Float32Array | null; us: number; vs: number }
 
 /** Terrain: a mesh per layer (the bottom one is the base, the others are overlays with per-vertex opacity). */
@@ -305,6 +320,21 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     return true;
   };
 
+  /** A Conviction LegoPreset (a reference in the map's package) assembled in the bind pose, one level prototype per preset. */
+  const placeLego = async (ref: number, at: number[], rot: number[], name: string, group: string): Promise<boolean> => {
+    const key = `lego|${pkg.objPath(ref)}`;
+    let pr = protos.get(key);
+    if (pr === undefined) {
+      const { legoStatic } = await import('./leadlego');
+      const ms = await legoStatic(pkg, ref);
+      pr = ms?.length ? { pi: B.proto(key, ms, 'skm', (p) => `NPC · ${(p.texture || p.name).split('.').pop()}`), parts: ms } : null;
+      if (!pr) missing.add(pkg.objPath(ref));
+      protos.set(key, pr);
+    }
+    if (pr) B.place(pr.pi, pr.parts, actorMatrix(at, rot, [1, 1, 1]), name, group);
+    return !!pr;
+  };
+
   for (const e of pkg.exports) {
     const cls = e.className;
     if (ue1 && cls === 'Mover') { try { const mv = await ue1Mover(pkg, e, missing); if (mv.length) { movers.push(...mv); moverCount++; } } catch { /* a broken mover */ } continue; }
@@ -312,16 +342,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     if (cls === 'Model') { models++; continue; }
     if (cls !== 'TerrainInfo' && !/StaticMeshActor$/.test(cls) && !(e.flags & 0x02000000)) continue;
     let own: Map<string, UProp>;
-    try {
-      const r = await pkg.reader(e); skipStateFrame(e, r); own = readProps(pkg, r);
-      // Conviction: some actors (NPCs of later levels) store their properties as several lists one after another — the
-      // subclass's own fields, then the pawn's (Location, LegoSytemPreset…): the following lists add what is not there yet
-      for (let k = 0; pkg.lead && k < 4 && r.pos < r.u8.length - 8; k++) {
-        const at = r.pos;
-        try { for (const [n, v] of readProps(pkg, r)) if (!own.has(n)) own.set(n, v); } catch { break; }
-        if (r.pos <= at) break;
-      }
-    } catch { continue; }
+    try { own = await actorProps(pkg, e); } catch { continue; }
     if (cls === 'TerrainInfo') { try { ground.push(...(await terrain(pkg, own, info))); } catch (er) { info.push(`Ландшафт: ошибка — ${(er as Error).message}`); } continue; }
     // the actor's values over its class defaults (System/*.u of UT2004: pickups, chargers, weapon bases take their mesh from the class)
     const def = await classDefaults(pkg, e.classIndex);
@@ -344,20 +365,8 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     const lego = pkg.lead ? view.num('LegoSytemPreset', 0) : 0;
     if (lego) {
       actors++;
-      const key = `lego|${pkg.objPath(lego)}`;
-      let pr = protos.get(key);
-      if (pr === undefined) {
-        const { legoStatic } = await import('./leadlego');
-        const ms = await legoStatic(pkg, lego);
-        pr = ms?.length ? { pi: B.proto(key, ms, 'skm', (p) => `NPC · ${(p.texture || p.name).split('.').pop()}`), parts: ms } : null;
-        if (!pr) missing.add(pkg.objPath(lego));
-        protos.set(key, pr);
-      }
-      if (pr) {
-        const h = view.num('CollisionHeight', 0) || view.num('m_PreviousCollisionHeight', 0) || 90;
-        B.place(pr.pi, pr.parts, actorMatrix([loc[0]!, loc[1]!, loc[2]! - h], rot, [1, 1, 1]), e.name, 'NPC');
-        placed++; classPlaced++; npcs++;
-      }
+      const h = view.num('CollisionHeight', 0) || view.num('m_PreviousCollisionHeight', 0) || 90;
+      if (await placeLego(lego, [loc[0]!, loc[1]!, loc[2]! - h], rot, e.name, 'NPC')) { placed++; classPlaced++; npcs++; }
       continue;
     }
     const ok = await placeMesh(view, loc, rot, e.name, cls);
@@ -371,6 +380,38 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
       if (pd.props.size && (await placeMesh(propView(spawnPkg, new Map(), pd), [loc[0]!, loc[1]!, loc[2]! + view.num('SpawnHeight', 0)], [0, 0, 0], `${e.name} → ${spawnPkg.objPath(spawnCls).split('.').pop()}`, 'предметы на базах'))) spawned++;
     }
   }
+  // Conviction co-op and Deniable Ops: enemies come in waves from spawners (ECoop*Spawner: LegoPreset list, spawn point
+  // groups of PatrolPoints); the first wave is placed at its points (one NPC per point, the presets in turn; Hunter first)
+  let spawnedNpc = 0;
+  if (pkg.lead) {
+    const order = (c: string) => (/Hunter/.test(c) ? 0 : /Faceoff/.test(c) ? 1 : 2);
+    const spawners = pkg.exports.map((e, i) => [e, i] as const).filter(([e]) => /^ECoop\w*Spawner$/.test(e.className)).sort((a, b) => order(a[0].className) - order(b[0].className));
+    const taken = new Set<number>();
+    for (const [sp] of spawners) {
+      let props: Map<string, UProp>;
+      try { props = await actorProps(pkg, sp); } catch { continue; }
+      const presets = objList(pkg, props.get('m_arrLegoPresets')).filter(Boolean);
+      if (!presets.length) continue;
+      let k = 0;
+      for (const g of objList(pkg, props.get('m_arrInitialSpawnGroups'))) {
+        const ge = g > 0 ? pkg.exports[g - 1] : undefined;
+        if (!ge) continue;
+        let gp: Map<string, UProp>;
+        try { gp = await actorProps(pkg, ge); } catch { continue; }
+        const points = objList(pkg, gp.get('m_arrSpawnLocations')).filter((x) => x > 0), max = propNum(gp, 'm_iMaxSpawnNPCNumber') || points.length;
+        for (const pt of points.slice(0, max)) {
+          if (taken.has(pt)) continue;
+          taken.add(pt);
+          let pp: Map<string, UProp>;
+          try { pp = await actorProps(pkg, pkg.exports[pt - 1]!); } catch { continue; }
+          if (!pp.has('Location')) continue;
+          const at = propVec(pp, 'Location', [0, 0, 0]), yaw = pp.get('Yaw')?.value;
+          const rot = [0, typeof yaw === 'number' ? Math.round((yaw * 65536) / 360) : propVec(pp, 'Rotation', [0, 0, 0])[1]!, 0];
+          if (await placeLego(presets[k++ % presets.length]!, [at[0]!, at[1]!, at[2]! - 90], rot, `${sp.name} → ${pkg.exports[pt - 1]!.name}`, 'NPC (точки появления)')) spawnedNpc++;
+        }
+      }
+    }
+  }
   if (ue1) {
     info.push(`Актёров с мешами: ${meshActors.placed} из ${meshActors.total} (декорации, предметы, монстры — первый кадр их анимации)`);
     if (moverCount) info.push(`Двери, лифты и платформы (Mover): ${moverCount}`);
@@ -378,6 +419,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   } else {
     info.push(`Объектов с мешами: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}${classPlaced ? `; из них не StaticMeshActor (пикапы, зарядники, базы оружия…): ${classPlaced}` : ''}`);
     if (npcs) info.push(`NPC (пресеты LegoPreset, в позе привязки): ${npcs}`);
+    if (spawnedNpc) info.push(`NPC первой волны в точках появления (спаунеры кооператива и Deniable Ops): ${spawnedNpc}`);
     if (spawned) info.push(`Предметы на базах и техника на фабриках (появляются при запуске карты): ${spawned}`);
     if (moverCount) info.push(`Двери, лифты и платформы из брашей (Mover): ${moverCount}`);
   }
