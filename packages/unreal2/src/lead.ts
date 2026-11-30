@@ -21,8 +21,14 @@ export const isEpck = (h: Uint8Array): boolean => h.length >= 4 && h[0] === 0x45
 interface Page { pos: number; size: number; flag: number }
 
 /** Paged access to the unpacked stream of an EPCK container. */
+/** Unpacked pages of all containers, least recently used first; bounded by the unpacked size. */
+const pageCache = new Map<string, { p: Promise<Uint8Array>; size: number }>();
+let cachedBytes = 0;
+const CACHE_LIMIT = 256 << 20;
+let epckSeq = 0;
+
 export class Epck {
-  private cache = new Map<number, Promise<Uint8Array>>();
+  private readonly id = ++epckSeq;
   private constructor(readonly file: Blob, readonly pageSize: number, readonly size: number, private readonly pages: Page[]) {}
 
   static async open(file: Blob): Promise<Epck> {
@@ -51,18 +57,19 @@ export class Epck {
   }
 
   private page(i: number): Promise<Uint8Array> {
-    let p = this.cache.get(i);
-    if (p) { this.cache.delete(i); this.cache.set(i, p); return p; }
+    const key = `${this.id}:${i}`, hit = pageCache.get(key);
+    if (hit) { pageCache.delete(key); pageCache.set(key, hit); return hit.p; }
     const pg = this.pages[i]!, out = Math.min(this.pageSize, this.size - i * this.pageSize);
-    p = (async () => {
+    const p = (async () => {
       const raw = await readRange(this.file, pg.pos, pg.pos + pg.size);
       if (!pg.flag) return raw;
       if (pg.flag & 1) return (await import('@gmvjs/core/codecs/zlib')).inflateZlib(raw);
       return xmemDecompress(raw, 0, raw.length, out);
     })();
-    this.cache.set(i, p);
-    p.catch(() => this.cache.delete(i));
-    while (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value!);
+    pageCache.set(key, { p, size: out });
+    cachedBytes += out;
+    p.catch(() => { if (pageCache.delete(key)) cachedBytes -= out; });
+    for (const [k, v] of pageCache) { if (cachedBytes <= CACHE_LIMIT) break; pageCache.delete(k); cachedBytes -= v.size; }
     return p;
   }
 
