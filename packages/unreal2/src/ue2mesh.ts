@@ -436,7 +436,7 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
   const sets: Array<{ pkg: UPackage; exp: UExport }> = [];
   const own = withAnims && animRef ? await resolveObj(pkg, animRef) : null;
   if (own && own.exp.className === 'MeshAnimation') sets.push(own);
-  else if (withAnims)
+  else if (withAnims && !pkg.sct)
     // no reference: the package's sets with the same bones (by the object start: the bone list)
     for (const e of pkg.exports) {
       if (e.className !== 'MeshAnimation') continue;
@@ -457,23 +457,29 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
   };
   await addSets(sets, sets.length > 1);
   // Chaos Theory: the characters' animations live in shared packages (NPC.ukx, CoopAnims.ukx…) chosen by the pawn
-  // classes; without them, the opened packages' sets with the same skeleton, the largest first
-  if (withAnims && pkg.sct && !motions.length) {
+  // classes, the meshes' own references hold a few level sets at most; so the opened packages' sets with the same
+  // skeleton are added (the exact bone list, else the same bone count, else ±4 bones with 90 % of the names), largest first
+  if (withAnims && pkg.sct) {
     const more: Array<{ pkg: UPackage; exp: UExport; exact: boolean; len: number }> = [];
+    // with its own set (SamBase for Sam's outfits, Chimpanzee) only the sets of that very skeleton
+    const ownBones = sets.length ? (await animBones(sets[0]!.pkg, sets[0]!.exp).catch(() => [] as string[])).join('/').toLowerCase() || null : null;
     for (const other of openedPackages().values()) {
-      if (other === pkg) continue;
       for (const e of other.exports) {
-        if (e.className !== 'MeshAnimation') continue;
+        if (e.className !== 'MeshAnimation' || sets.some((x) => x.exp === e)) continue;
         try {
           const names = await animBones(other, e);
           const hit = names.filter((n) => boneIdx.has(n.toLowerCase())).length;
-          if (names.length >= 8 && Math.abs(names.length - bones.length) <= 4 && hit >= names.length * 0.9) more.push({ pkg: other, exp: e, exact: hit === names.length && names.length === bones.length, len: names.length });
+          const exact = hit === names.length && names.length === bones.length;
+          if (ownBones) { if (names.join('/').toLowerCase() === ownBones) more.push({ pkg: other, exp: e, exact: true, len: names.length }); continue; }
+          // small rigs (doors, cameras) only take their own package's sets, as other games
+          if (names.length < 8) { if (other === pkg && hit >= Math.max(1, names.length * 0.8) && names.length <= bones.length + 4) more.push({ pkg: other, exp: e, exact, len: names.length }); continue; }
+          if (Math.abs(names.length - bones.length) <= 4 && hit >= names.length * 0.9) more.push({ pkg: other, exp: e, exact, len: names.length });
         } catch { /* not a bone set */ }
       }
     }
-    // the same skeleton if there is one (not Sam's 61 bones for a 64-bone guard)
-    const sameLen = more.filter((m) => m.len === bones.length);
-    const best = more.some((m) => m.exact) ? more.filter((m) => m.exact) : sameLen.length ? sameLen : more;
+    // the same skeleton if there is one, else the nearest bone count (not Sam's 61 bones for a 64-bone guard)
+    const near = Math.min(...more.map((m) => Math.abs(m.len - bones.length)));
+    const best = ownBones || more.some((m) => m.exact) ? more.filter((m) => m.exact) : more.filter((m) => Math.abs(m.len - bones.length) === near);
     best.sort((a, b) => b.exp.size - a.exp.size);
     await addSets(best, true);
   }
