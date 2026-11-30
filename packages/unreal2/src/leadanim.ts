@@ -215,20 +215,32 @@ function lastBone(c: LeadClipEntry): Promise<number> {
   return p;
 }
 
+/** Words of the clip names by the family of a prop's skeleton (the root bone's prefix). */
+const FAMILY: Array<[RegExp, string[]]> = [
+  [/^car_/i, ['car', 'hummer', 'humvee', 'suv', 'truck', 'escalade', 'vodnik', 'bucher', 'police', 'cady']],
+  [/^helico_/i, ['heli', 'chopper', 'uh60', 'bell']],
+  [/^turret_/i, ['turret', 'camera']],
+];
+/** Words of mesh names that say nothing about the object. */
+const GENERIC = /^(spec|main|all|body|door|wall|walls|explosion|ceiling|celling|floor|basic|remote|abanr|fbcos|redst|musem|museum|markt|airfi|lincm|wasmo|white|stgar|thire|rbaku|modzo|banya)$/;
+
 /**
- * Clips of a prop's skeleton (vehicles, turrets, breaking walls, the surveillance camera): scene and object clips whose
- * last bone is the skeleton's last (cars 23 bones → 22), or that name the mesh (a forklift, a turret) and fit in it.
+ * Clips of a prop's skeleton (vehicles, turrets, breaking walls, the surveillance camera): scene and object clips that
+ * fit the skeleton and name the object — by its family (cars, helicopters, turrets: the root bone's prefix) or a word of
+ * the mesh's name; a clip whose last bone is not the skeleton's last needs the family or a long word (forklift).
  */
-export async function leadPropClips(clips: readonly LeadClipEntry[], mesh: string, bones: number): Promise<LeadClipEntry[]> {
-  const words = mesh.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !/^(spec|main|all|body)$/.test(w));
-  const cand = clips.filter((c) => !BODY.test(c.name));
+export async function leadPropClips(clips: readonly LeadClipEntry[], mesh: string, bones: number, root = ''): Promise<LeadClipEntry[]> {
+  const words = mesh.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !GENERIC.test(w));
+  const family = FAMILY.find(([re]) => re.test(root))?.[1] ?? [];
+  const has = (n: string, list: readonly string[]) => list.some((w) => n.includes(w));
+  const cand = clips.filter((c) => !BODY.test(c.name) && (has(c.name.toLowerCase(), family) || has(c.name.toLowerCase(), words)));
   const out: LeadClipEntry[] = [];
   for (let i = 0; i < cand.length; i += 256) {
     const part = cand.slice(i, i + 256), last = await Promise.all(part.map(lastBone));
     part.forEach((c, k) => {
-      const b = last[k]!;
+      const b = last[k]!, n = c.name.toLowerCase();
       if (b < 0 || b >= bones) return;
-      if (b === bones - 1 || words.some((w) => c.name.toLowerCase().includes(w))) out.push(c);
+      if (b === bones - 1 || has(n, family) || has(n, words.filter((w) => w.length >= 6))) out.push(c);
     });
   }
   return out;
