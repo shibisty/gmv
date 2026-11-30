@@ -1,4 +1,4 @@
-// Unreal Engine 3 maps (.ut3): every StaticMeshComponent of the level's actors (StaticMeshActor, InterpActor, KActor…)
+// Unreal Engine 3 maps (.ut3): every StaticMeshComponent and SkeletalMeshComponent (bind pose) of the level's actors (StaticMeshActor, InterpActor, KActor…)
 // placed by the actor transform (Location, Rotation, DrawScale, DrawScale3D) times the component transform
 // (Translation, Rotation, Scale, Scale3D). Cooked maps are seek-free: the meshes, materials and textures they use
 // are exports of the map package itself; imports are looked up among the opened packages.
@@ -7,6 +7,7 @@ import { readRange } from '@gmvjs/core/archives/common';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import { materialImage3, staticMeshParts3 } from './ue3mesh';
+import { skeletalStatic3 } from './ue3skel';
 import { objectBody, propNum3, propObj3, UPackage3, type Export3, type Prop3 } from './ue3pkg';
 import { objArray3, opened3, resolve3, structArray3 } from './ue3tex';
 import { mul, S, toViewer, ueMatrix, vec3 } from './ue3xf';
@@ -164,6 +165,26 @@ async function openMap(main: VFile): Promise<UPackage3> {
 
 let lastMap: { key: string; pkg: UPackage3 } | null = null;
 
+/** Properties of an object merged with its archetype chain (own values win); pkgOf: the package an object reference belongs to. */
+interface Chain3 { props: Map<string, Prop3>; own: Map<string, Prop3>; pkgOf: Map<string, UPackage3> }
+
+async function chainOf(pkg: UPackage3, e: Export3): Promise<Chain3 | null> {
+  let own: Map<string, Prop3>;
+  try { own = objectBody(await pkg.reader(e), e); } catch { return null; }
+  const props = new Map(own), pkgOf = new Map<string, UPackage3>([...own.keys()].map((k) => [k, pkg]));
+  let cur: { pkg: UPackage3; exp: Export3 } = { pkg, exp: e };
+  for (let depth = 0; depth < 6 && cur.exp.archetype; depth++) {
+    const hit = resolve3(cur.pkg, cur.exp.archetype);
+    if (!hit || hit.exp === cur.exp) break;
+    try {
+      const ap = objectBody(await hit.pkg.reader(hit.exp), hit.exp);
+      for (const [k, v] of ap) if (!props.has(k)) { props.set(k, v); pkgOf.set(k, hit.pkg); }
+    } catch { break; }
+    cur = hit;
+  }
+  return { props, own, pkgOf };
+}
+
 export async function loadUe3Map(main: VFile): Promise<Model> {
   const pkg = await openMap(main);
   // the map is registered for import lookups; the previous map is dropped (a cooked map holds hundreds of MB of decompressed chunks)
@@ -172,9 +193,8 @@ export async function loadUe3Map(main: VFile): Promise<Model> {
   opened3.set(lastMap.key, pkg);
   const info: string[] = [`Карта Unreal Engine 3: ${main.name} (пакет v${pkg.ver}/${pkg.lic})`];
   const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>(), matErr = new Set<string>();
-  const actorProps = new Map<number, Map<string, Prop3> | null>();
-  const propsOf = async (e: Export3): Promise<Map<string, Prop3> | null> => { try { return objectBody(await pkg.reader(e), e); } catch { return null; } };
-  let placed = 0, comps = 0, failed = 0;
+  const actorProps = new Map<number, Chain3 | null>();
+  let placed = 0, comps = 0, failed = 0, skelPlaced = 0, fromArch = 0;
   const ground: Mesh[] = [];
   for (let i = 0; i < pkg.exports.length; i++) {
     const e = pkg.exports[i]!;
@@ -182,43 +202,49 @@ export async function loadUe3Map(main: VFile): Promise<Model> {
       try { ground.push(...(await terrain3(pkg, e, info))); } catch (er) { info.push(`Ландшафт ${e.name}: ошибка — ${(er as Error).message}`); }
       continue;
     }
-    if (e.className !== 'StaticMeshComponent' || e.name.startsWith('Default__') || e.flagsHi & 0x4) continue;
+    const skel = e.className === 'SkeletalMeshComponent';
+    if ((!skel && e.className !== 'StaticMeshComponent') || e.name.startsWith('Default__') || e.flagsHi & 0x4) continue;
     // the owner actor must be in a level (not a class default or an archetype)
     const owner = pkg.exports[e.outer - 1];
     if (!owner || owner.name.startsWith('Default__') || pkg.objClass(owner.outer) !== 'Level') continue;
     comps++;
-    const cp = await propsOf(e);
+    // properties the instance does not override come from its archetype (copied into the cooked map: Default__UTOnslaughtPowernode_Content.…)
+    const cp = await chainOf(pkg, e);
     if (!cp) { failed++; continue; }
     let ap = actorProps.get(e.outer);
-    if (ap === undefined) { ap = await propsOf(owner); actorProps.set(e.outer, ap); }
+    if (ap === undefined) { ap = await chainOf(pkg, owner); actorProps.set(e.outer, ap); }
     if (!ap) { failed++; continue; }
-    if (ap.get('bHidden')?.value === true || cp.get('HiddenGame')?.value === true) continue;
-    const smRef = propObj3(cp, 'StaticMesh');
+    if (ap.props.get('bHidden')?.value === true || cp.props.get('HiddenGame')?.value === true) continue;
+    const meshKey = skel ? 'SkeletalMesh' : 'StaticMesh', smRef = propObj3(cp.props, meshKey), smPkg = cp.pkgOf.get(meshKey) ?? pkg;
     if (!smRef) continue;
-    const mats = objArray3(pkg, cp.get('Materials'));
-    const key = `${pkg.objPath(smRef)}|${mats.join(',')}`;
+    const mats = cp.props.has('Materials') ? objArray3(cp.pkgOf.get('Materials') ?? pkg, cp.props.get('Materials')) : [];
+    const matPkg = cp.pkgOf.get('Materials') ?? pkg;
+    const key = `${smPkg.objPath(smRef)}|${mats.join(',')}`;
     let pr = protos.get(key);
     if (pr === undefined) {
       pr = null;
-      const hit = resolve3(pkg, smRef);
-      if (hit && hit.exp.className === 'StaticMesh') {
+      const hit = resolve3(smPkg, smRef);
+      if (hit && hit.exp.className === meshKey) {
         try {
-          const sm = await staticMeshParts3(hit.pkg, hit.exp, mats.length ? mats.map((m) => (hit.pkg === pkg ? m : 0)) : undefined);
+          const sm = skel ? await skeletalStatic3(hit.pkg, hit.exp) : await staticMeshParts3(hit.pkg, hit.exp, mats.length ? mats.map((m) => (hit.pkg === matPkg ? m : 0)) : undefined);
           for (const m of sm.missing) matErr.add(m);
-          if (sm.meshes.length) pr = { pi: B.proto(key, sm.meshes, 'sm', (p) => `объекты · ${(p.texture || p.name).split('.').pop()}`), parts: sm.meshes };
-        } catch { missing.add(pkg.objPath(smRef)); }
-      } else missing.add(pkg.objPath(smRef));
+          if (sm.meshes.length) pr = { pi: B.proto(key, sm.meshes, skel ? 'skm' : 'sm', (p) => `объекты · ${(p.texture || p.name).split('.').pop()}`), parts: sm.meshes };
+        } catch { missing.add(smPkg.objPath(smRef)); }
+      } else if (!/^EditorMeshes\./i.test(smPkg.objPath(smRef))) missing.add(smPkg.objPath(smRef));
       protos.set(key, pr);
     }
     if (!pr) continue;
-    const ds = propNum3(ap, 'DrawScale', 1) || 1, d3 = vec3(ap, 'DrawScale3D', [1, 1, 1]);
-    const A = ueMatrix(vec3(ap, 'Location', [0, 0, 0]), vec3(ap, 'Rotation', [0, 0, 0]), [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]);
-    const cs = propNum3(cp, 'Scale', 1) || 1, c3 = vec3(cp, 'Scale3D', [1, 1, 1]);
-    const C = ueMatrix(vec3(cp, 'Translation', [0, 0, 0]), vec3(cp, 'Rotation', [0, 0, 0]), [c3[0]! * cs, c3[1]! * cs, c3[2]! * cs]);
-    B.place(pr.pi, pr.parts, toViewer(mul(A, C)), owner.name, pkg.objPath(smRef).split('.')[0] ?? 'StaticMesh');
+    const A0 = ap.props, C0 = cp.props;
+    const ds = propNum3(A0, 'DrawScale', 1) || 1, d3 = vec3(A0, 'DrawScale3D', [1, 1, 1]);
+    const A = ueMatrix(vec3(A0, 'Location', [0, 0, 0]), vec3(A0, 'Rotation', [0, 0, 0]), [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]);
+    const cs = propNum3(C0, 'Scale', 1) || 1, c3 = vec3(C0, 'Scale3D', [1, 1, 1]);
+    const C = ueMatrix(vec3(C0, 'Translation', [0, 0, 0]), vec3(C0, 'Rotation', [0, 0, 0]), [c3[0]! * cs, c3[1]! * cs, c3[2]! * cs]);
+    B.place(pr.pi, pr.parts, toViewer(mul(A, C)), owner.name, smPkg.objPath(smRef).split('.')[0] ?? meshKey);
     placed++;
+    if (skel) skelPlaced++;
+    if (!propObj3(cp.own, meshKey)) fromArch++;
   }
-  info.push(`Объектов StaticMesh: ${placed} из ${comps}${failed ? ` (не прочитано ${failed})` : ''}, разных мешей ${[...protos.values()].filter(Boolean).length}`);
+  info.push(`Объектов с мешами: ${placed} из ${comps}${failed ? ` (не прочитано ${failed})` : ''}, разных мешей ${[...protos.values()].filter(Boolean).length}${skelPlaced ? `; SkeletalMesh в позе привязки: ${skelPlaced}` : ''}${fromArch ? `; меш из архетипа: ${fromArch}` : ''}`);
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры»`);
   if (matErr.size) info.push(`Материалы без текстуры: ${matErr.size}`);
   let bsp: Mesh[] = [];

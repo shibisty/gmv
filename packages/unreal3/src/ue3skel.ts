@@ -348,6 +348,28 @@ export async function buildSkeletal3(parts: SkelPart3[], attach: SkelAttach3[] =
   return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: 0, info, verts, tris, bones: bones.length };
 }
 
+/** A SkeletalMesh in its bind pose as plain geometry (meshes placed on a map: power nodes, flag bases, skeletons). */
+export async function skeletalStatic3(pkg: UPackage3, exp: Export3): Promise<{ meshes: Mesh[]; missing: string[] }> {
+  const r = await pkg.reader(exp);
+  objectBody(r, exp);
+  const sk = readSkeletalMesh3(pkg, r), lod = sk.lods[0], meshes: Mesh[] = [], missing: string[] = [];
+  if (!lod || !lod.pos.length) return { meshes, missing };
+  const n = lod.pos.length / 3;
+  for (const s of lod.sections) {
+    const idx: number[] = [];
+    for (let k = 0; k < s.tris * 3; k++) { const v = lod.indices[s.first + k]; if (v !== undefined && v < n) idx.push(v); }
+    if (!idx.length) continue;
+    const mat = await materialImage3(pkg, sk.materials[s.mat] ?? 0);
+    if (mat.error) missing.push(mat.name);
+    meshes.push({
+      name: `${exp.name} · ${mat.name ? mat.name.split('.').pop() : 'без материала'}`, texture: mat.image?.name ?? mat.name, vertexCount: n, pos: lod.pos, nor: computeNormals(lod.pos, idx), uv: lod.uv,
+      bone: new Float32Array(0), weight: new Float32Array(0), indices: makeIndices(n, idx), skinned: false, ...(mat.image ? { image: mat.image } : {}),
+      ...(mat.blend === 'BLEND_Masked' ? { alphaTest: true } : mat.blend && mat.blend !== 'BLEND_Opaque' ? { defaultHidden: true } : {}),
+    });
+  }
+  return { meshes, missing };
+}
+
 export async function loadSkeletalMesh3(main: VFile): Promise<Model> {
   const { pkg, exp } = await exportOf3(main);
   const m = await buildSkeletal3([{ pkg, exp }]);
