@@ -78,6 +78,11 @@
       "gmv-source": "./src/games/splinter-cell-da.ts",
       "types": "./dist/games/splinter-cell-da.d.ts",
       "import": "./dist/games/splinter-cell-da.js"
+    },
+    "./splinter-cell-conviction": {
+      "gmv-source": "./src/games/splinter-cell-conviction.ts",
+      "types": "./dist/games/splinter-cell-conviction.d.ts",
+      "import": "./dist/games/splinter-cell-conviction.js"
     }
   },
   "main": "./dist/index.js",

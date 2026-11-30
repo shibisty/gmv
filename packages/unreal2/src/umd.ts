@@ -1,4 +1,4 @@
-// Splinter Cell: Chaos Theory `System/dynamic-pc.umd`: a plain container of the single-player packages (animations,
+// Splinter Cell: Chaos Theory `System/dynamic-pc.umd` (Conviction's EPCK containers: lead.ts): a plain container of the single-player packages (animations,
 // static meshes, textures, sounds, lipsync…). The packages inside are opened as Unreal packages, all in one archive.
 //   Footer (20 bytes): magic 0x9FE3C5A3, directory offset, file size, version (1), checksum.
 //   Directory: compact count; per file: compact name length (with the null), name ("Data\Textures\X.utx"), u32 offset,
@@ -36,7 +36,10 @@ export async function readUmdDirectory(file: Blob): Promise<UmdFile[]> {
 interface UmdEntry extends ArchiveEntry { inner: Archive; e: ArchiveEntry }
 
 /** The packages of a .umd (.u, .usx, .utx, .ukx) as one archive of their objects. */
-export async function openUmd(file: BlobFile): Promise<Archive> {
+export async function openUmd(file: BlobFile, siblings: readonly BlobFile[] = []): Promise<Archive> {
+  // Splinter Cell: Conviction: EPCK containers
+  const { isEpck, openLeadUmd } = await import('./lead');
+  if (isEpck(await readRange(file, 0, Math.min(file.size, 4)))) return openLeadUmd(file, siblings);
   const dir = await readUmdDirectory(file);
   const entries: UmdEntry[] = [];
   for (const f of dir) {

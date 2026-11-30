@@ -85,17 +85,25 @@ export async function openUe2Package(file: BlobFile): Promise<Ue2Archive> {
   let pkg: UPackage;
   if (isSdc(head)) pkg = UPackage.fromBytes(await unpackSdc(new Uint8Array(await file.arrayBuffer()), file.name), file.name); // Versus .utc
   else { const rr = packageRanges((s, e) => readRange(file, s, e), head, file.name); pkg = await UPackage.open(rr.read, rr.size(file.size), file.name); }
-  const pname = packageName(file.name);
+  return packageArchive(pkg, file.name);
+}
+
+/**
+ * Archive of an opened package's objects (registered among the open packages by name). keep: which objects to list
+ * (Splinter Cell: Conviction lists only those whose data is in the opened containers).
+ */
+export function packageArchive(pkg: UPackage, fileName: string, keep?: (e: UExport, i: number, kind: Ue2Entry['kind']) => boolean): Ue2Archive {
+  const pname = packageName(fileName);
   opened.set(pname, pkg);
   const entries: Ue2Entry[] = [];
   pkg.exports.forEach((e, i) => {
     const kind = TEXTURE_CLASSES.has(e.className) ? 'tex' : e.className === 'StaticMesh' ? 'sm' : e.className === 'SkeletalMesh' ? 'skm' : UE1_MESH_CLASSES.has(e.className) ? 'lm' : null;
-    if (!kind || e.size <= 0) return;
+    if (!kind || e.size <= 0 || (keep && !keep(e, i, kind))) return;
     const path = `${pname}/${pkg.objPath(i + 1).toLowerCase().replace(/\./g, '/')}.${kind === 'tex' ? 'utex' : kind === 'sm' ? 'ue2sm' : kind === 'lm' ? 'ue1lm' : 'ue2skm'}`;
     entries.push({ path, exp: i, kind, size: e.size });
   });
   const arch = createArchive<Ue2Entry>({
-    name: file.name, kind: 'ue2', version: pkg.ver, entries,
+    name: fileName, kind: 'ue2', version: pkg.ver, entries,
     // textures: keys with and without the package (model references are "Package.Group.Name" or just "Name")
     textureKeys: (e) => { const k = e.path.replace(/\.utex$/, ''); return [k, k.slice(k.indexOf('/') + 1)]; },
     keepFirstTextureKey: true,

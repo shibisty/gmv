@@ -73,6 +73,8 @@ export class UReader {
     if (ver === 100 && lic >= 85) { const n = this.u8v(); this.need(n + 1); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n)); this.pos += n + 1; this.u32(); return s; }
     const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s;
   }
+  /** LEAD name table entry: compact length and the characters (no null, no flags). */
+  leadName(): string { const n = this.idx(); this.need(Math.max(0, n)); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n)); this.pos += Math.max(0, n); return s; }
   /** FName index (Chaos Theory Versus: followed by a compact hash of the name). */
   nidx(): number { const i = this.idx(); if (hashedNames(this.ver)) this.idx(); return i; }
   /** FString: compact length (negative = UTF-16), null-terminated. */
@@ -156,6 +158,8 @@ export function pkgVersion(dv: DataView): number {
 
 export class UPackage {
   ver = 0; lic = 0; flags = 0;
+  /** Splinter Cell: Conviction (Ubisoft LEAD engine, v100 licensee 89–90): packages from .umd containers. */
+  lead = false;
   names: string[] = [];
   imports: UImport[] = [];
   exports: UExport[] = [];
@@ -171,8 +175,9 @@ export class UPackage {
   }
 
   /** Package by ranges: only the header, the name table and the import/export tables are read (usually at the end of the file). */
-  static async open(read: RangeReader, size: number, fileName = ''): Promise<UPackage> {
+  static async open(read: RangeReader, size: number, fileName = '', opts: { lead?: boolean } = {}): Promise<UPackage> {
     const p = new UPackage(fileName, read);
+    p.lead = !!opts.lead;
     const h = await read(0, Math.min(size, 64));
     const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
     if (h.length < 36 || dv.getUint32(0, true) !== UE_PKG_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
@@ -183,7 +188,7 @@ export class UPackage {
     let nEnd = Math.min(size, no + Math.max(4096, nn * 48));
     let names = await read(no, nEnd);
     for (let k = 0; k < 6; k++) {
-      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(r.name(ver, lic, no)); break; }
+      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(p.lead ? r.leadName() : r.name(ver, lic, no)); break; }
       catch (e) { if (nEnd >= size) throw e; nEnd = Math.min(size, no + (nEnd - no) * 4); names = await read(no, nEnd); }
     }
     const t0 = Math.min(io, eo), tail = await read(t0, size);
@@ -204,7 +209,9 @@ export class UPackage {
     const t = new UReader(tail);
     t.pos = io - tailOff;
     // Chaos Theory Versus (v175): every name reference in the tables carries a compact hash of the name after it
-    const nm = hashedNames(this.ver) ? () => { const i = t.idx(); this.nameHash.set(i, t.idx()); return this.names[i] ?? ''; } : () => this.names[t.idx()] ?? '';
+    // Splinter Cell: Conviction (LEAD): names in the tables are u32 (index | number << 16), imports are four u32
+    const lname = (): string => { const v = t.u32(), b = this.names[v & 0xffff] ?? '', n = v >>> 16; return n ? `${b}_${n & 7 ? n : n >> 3}` : b; };
+    const nm = this.lead ? lname : hashedNames(this.ver) ? () => { const i = t.idx(); this.nameHash.set(i, t.idx()); return this.names[i] ?? ''; } : () => this.names[t.idx()] ?? '';
     for (let i = 0; i < inn; i++) this.imports.push({ classPackage: nm(), className: nm(), outer: t.i32(), name: nm() });
     t.pos = eo - tailOff;
     for (let i = 0; i < en; i++) {
@@ -238,7 +245,7 @@ export class UPackage {
   /** Splinter Cell (ver 100, licensee 9–17): its own StaticMesh and SkeletalMesh layouts. */
   get sc(): boolean { return this.ver === 100 && this.lic >= 9 && this.lic <= 17; }
   /** Splinter Cell: Chaos Theory (ver 100, licensee ≥ 83): packed StaticMesh vertices, strip sections. */
-  get sct(): boolean { return this.ver === 100 && this.lic >= 83; }
+  get sct(): boolean { return !this.lead && this.ver === 100 && this.lic >= 83; }
   /** Chaos Theory Versus / Double Agent multiplayer (v174–275): names with hashes, tagged structs, UT2004-like meshes. */
   get vs(): boolean { return hashedNames(this.ver); }
 }

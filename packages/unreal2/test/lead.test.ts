@@ -1,0 +1,152 @@
+// Splinter Cell: Conviction (LEAD): Xbox 360 LZX pages, the EPCK container with a sparse package assembled from two
+// containers, LEAD package tables and a LeadMesh read as a StaticMesh.
+import { describe, expect, it } from 'vitest';
+import { lzxDecompress, xmemDecompress } from '../src/lzx';
+import { isEpck, leadObjectRecords, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
+import { UPackage } from '../src/ue2pkg';
+import { loadUe2StaticMesh } from '../src/ue2mesh';
+import { W } from '@gmvjs/test-utils/ue2';
+
+const blob = (u: Uint8Array, name: string) => Object.assign(new Blob([u.slice().buffer]), { name });
+
+/** MSB-first bits packed into little-endian 16-bit words (the LZX bitstream). */
+class Bits {
+  words: number[] = []; acc = 0; n = 0;
+  put(v: number, n: number) { for (let i = n - 1; i >= 0; i--) { this.acc = (this.acc << 1) | ((v >> i) & 1); if (++this.n === 16) { this.words.push(this.acc); this.acc = 0; this.n = 0; } } return this; }
+  align() { if (this.n) this.put(0, 16 - this.n); return this; }
+  get u(): Uint8Array { const o = new Uint8Array(this.words.length * 2); this.words.forEach((w, i) => { o[i * 2] = w & 255; o[i * 2 + 1] = w >> 8; }); return o; }
+}
+
+/** One verbatim block of literals: all 256 literals with 8-bit codes (so a literal's code is the byte itself). */
+function lzxLiterals(data: Uint8Array): Uint8Array {
+  const b = new Bits().put(0, 1).put(1, 3).put(data.length >> 8, 16).put(data.length & 255, 8);
+  // pretree with symbols 0 and 9 (1-bit codes "0" and "1"): 9 turns length 0 into 8
+  const pretree = (a: number, c: number) => { for (let i = 0; i < 20; i++) b.put(i === a || i === c ? 1 : 0, 4); };
+  pretree(0, 9); for (let i = 0; i < 256; i++) b.put(1, 1);
+  pretree(0, 1); for (let i = 0; i < 34 * 8; i++) b.put(0, 1); // no matches
+  pretree(0, 1); for (let i = 0; i < 249; i++) b.put(0, 1); // empty length tree
+  for (const x of data) b.put(x, 8);
+  return b.align().u;
+}
+
+describe('LZX (XMemCompress)', () => {
+  it('verbatim block of literals', () => {
+    const data = new TextEncoder().encode('Splinter Cell: Conviction — LEAD');
+    expect(new TextDecoder().decode(lzxDecompress(lzxLiterals(data), 0, 1e9, data.length))).toBe('Splinter Cell: Conviction — LEAD');
+  });
+  it('uncompressed block with the stored R0–R2; XMem frames prefixed by a big-endian size', () => {
+    const raw = [1, 2, 3, 4, 5, 6, 7];
+    const b = new Bits().put(0, 1).put(3, 3).put(0, 16).put(raw.length, 8).align();
+    const s = new W().bytes(b.u).i32(1).i32(1).i32(1).bytes(raw).u8(0).u;
+    expect([...lzxDecompress(s, 0, s.length, raw.length)]).toEqual(raw);
+    const framed = new Uint8Array([s.length >> 8, s.length & 255, ...s, 0, 0]);
+    expect([...xmemDecompress(framed, 0, framed.length, raw.length)]).toEqual(raw);
+  });
+});
+
+// ---------- a LEAD package with a StaticMesh and its LeadMesh ----------
+const rec = (name: number, kind: number, body: Uint8Array) => new W().i32(body.length).i32(name).i32(kind).i32(0x40174bc5).bytes(body).u;
+const u32 = (v: number) => new W().i32(v).u;
+const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+
+function leadMesh(): Uint8Array {
+  const vb = new W();
+  const v = (x: number, y: number, z: number) => vb.f32(x).f32(y).f32(z).u16(0).u16(0).u16(1024).u16(2048).bytes([128, 128, 255, 0, 128, 255, 128, 0, 255, 128, 128, 0]);
+  v(0, 0, 0); v(100, 0, 0); v(0, 100, 0);
+  const ib = new W().u16(0).u16(1).u16(2).u;
+  const item = cat(
+    rec(0x41b23fd3, 5, cat(rec(0x5aeaa45a, 8, u32(3)), rec(0xd7fe4b2b, 8, u32(32)), rec(0x8f90d70b, 9, vb.u))),
+    rec(0xa3e27d55, 5, cat(rec(0xc0f5878a, 8, u32(3)), rec(0xd7fe4b2b, 8, u32(2)), rec(0x8f90d70b, 9, ib))),
+  );
+  const arr = rec(0xfd05cc84, 0x12, cat(u32(1), u32(item.length), item));
+  const body = cat(rec(0xf4bf0eaa, 8, new Uint8Array([0])), arr);
+  return cat(u32(0), u32(body.length), body);
+}
+
+/** LEAD package: v100/90, the extra i32 before the flags, u32 names in the tables, names without nulls and flags. */
+function leadPackage(): Uint8Array {
+  const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'LeadMesh', 'Tri', 'Tri_l3d', 'All', 'CollisionShape'];
+  const ni = (s: string) => names.indexOf(s);
+  const mesh = leadMesh(), sm = new W().i32(0).u;
+  const w = new W();
+  w.i32(0x9e2a83c1).u16(100).u16(90).i32(0).i32(1);
+  const hdr = w.b.length;
+  w.i32(0).i32(0).i32(0).i32(0).i32(0).i32(0); // tables, patched below
+  while (w.b.length < 64) w.u8(0);
+  const no = w.b.length;
+  for (const n of names) w.idx(n.length).bytes([...n].map((c) => c.charCodeAt(0)));
+  const offSm = w.b.length; w.bytes(sm);
+  const offMesh = w.b.length; w.bytes(mesh);
+  const io = w.b.length;
+  const imp: Array<[string, string, number, number]> = [['Core', 'Package', 0, ni('Engine')], ['Core', 'Class', -1, ni('StaticMesh')], ['Core', 'Class', -1, ni('LeadMesh')], ['Core', 'Class', -1, ni('CollisionShape')]];
+  for (const [p, c, o, n] of imp) w.i32(ni(p)).i32(ni(c)).i32(o).i32(n);
+  const eo = w.b.length;
+  const exp = (cls: number, outer: number, name: number, size: number, off: number) => { w.idx(cls).idx(0).i32(outer).i32(name).i32(0x00050000).idx(size); if (size > 0) w.idx(off); };
+  exp(-4, 0, ni('All'), 0, 0); // an empty object
+  exp(-2, 0, ni('Tri'), sm.length, offSm);
+  exp(-3, 0, ni('Tri_l3d'), mesh.length, offMesh);
+  exp(-4, 0, ni('CollisionShape') | (26 << 19), 0, 0); // number 26 (stored × 8 in the high half)
+  const dv = new DataView(new ArrayBuffer(24));
+  [names.length, no, 4, eo, imp.length, io].forEach((v, i) => dv.setInt32(i * 4, v, true));
+  const u = w.u; u.set(new Uint8Array(dv.buffer), hdr);
+  return u;
+}
+
+/** EPCK container with stored pages; files: [path, size, chunks [offset in the file, bytes]]. */
+function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>): Uint8Array {
+  const s = new W().str('PC_TEST').idx(files.length);
+  files.forEach(([p, size], i) => s.i32(0x1000 + i).str(p.slice(p.lastIndexOf('\\') + 1)).str(p).idx(size));
+  let packed = 0;
+  const data: number[] = [];
+  s.idx(files.length);
+  files.forEach(([, , chunks], i) => {
+    s.i32(0x1000 + i).idx(chunks.length);
+    for (const [orig, bytes] of chunks) { s.idx(orig).idx(packed).idx(bytes.length); packed += bytes.length; for (const b of bytes) data.push(b ^ 0xb7); }
+  });
+  const start = Math.ceil(s.b.length / 0x20000) * 0x20000;
+  while (s.b.length < start) s.u8(0);
+  s.bytes(data);
+  const stream = s.u, pageSize = 4096, pages = Math.ceil(stream.length / pageSize);
+  const table = new W().idx(pages);
+  for (let i = 0; i < pages; i++) table.idx(0).u8(0);
+  return new W().bytes([0x45, 0x50, 0x43, 0x4b]).i32(pageSize).i32(stream.length).i32(0).u8(0x80).i32(table.b.length).i32(table.b.length).i32(0).bytes(table.u).bytes(stream).u;
+}
+
+describe('Splinter Cell: Conviction (LEAD)', () => {
+  it('LeadMesh records: sections with a vertex buffer and 16-bit triangles', () => {
+    const m = leadMesh();
+    expect(leadObjectRecords(m).map((r) => r.kind)).toEqual([8, 0x12]);
+    const [s] = parseLeadMesh(m);
+    expect([...s!.verts]).toEqual([0, 0, 0, 100, 0, 0, 0, 100, 0]);
+    expect([...s!.indices]).toEqual([0, 1, 2]);
+    expect([...s!.normals!.slice(0, 3)]).toEqual([0, 0, 1]);
+  });
+
+  it('package tables: u32 names with a number, imports of four u32', async () => {
+    const u = leadPackage();
+    const pkg = await UPackage.open(async (s, e) => u.subarray(s, e), u.length, 'test.usx', { lead: true });
+    expect(pkg.lead && !pkg.sct).toBe(true);
+    expect(pkg.names[8]).toBe('Tri_l3d');
+    expect(pkg.imports.map((i) => i.name)).toEqual(['Engine', 'StaticMesh', 'LeadMesh', 'CollisionShape']);
+    expect(pkg.exports.map((e) => `${e.className}:${e.name}`)).toEqual(['CollisionShape:All', 'StaticMesh:Tri', 'LeadMesh:Tri_l3d', 'CollisionShape:CollisionShape_26']);
+  });
+
+  it('a sparse package assembled from two containers; the StaticMesh takes its geometry from LeadMesh', async () => {
+    const u = leadPackage(), path = 'staticmeshes\\test.usx';
+    // the shared container has the header and the tables, the level one has the objects
+    const io = new DataView(u.buffer).getInt32(36, true);
+    const shared = blob(epck([[path, u.length, [[0, u.subarray(0, 120)], [io, u.subarray(io)]]]]), 'Conviction.umd');
+    const level = blob(epck([[path, u.length, [[120, u.subarray(120, io)]]]]), '01_Level.umd');
+    expect(isEpck(new Uint8Array(await shared.slice(0, 4).arrayBuffer()))).toBe(true);
+    const dir = await readLeadUmd(level);
+    expect(dir.files[0]!.chunks).toEqual([{ orig: 120, packed: 0, size: io - 120 }]);
+    // opened alone, the level container lacks the header: the shared one is found among the siblings
+    const a1 = await openLeadUmd(level, [level, shared]);
+    const a2 = await openLeadUmd(shared, [level, shared]);
+    expect(a1.entries.length).toBe(0);
+    expect(a2.entries.map((e) => e.path)).toEqual(['test/tri.ue2sm']);
+    const m = await loadUe2StaticMesh(a2.fileOf(a2.entries[0]!));
+    expect(m.meshes[0]!.vertexCount).toBe(3);
+    expect([...m.meshes[0]!.pos.slice(3, 6)]).toEqual([1, -0, 0]);
+  });
+});

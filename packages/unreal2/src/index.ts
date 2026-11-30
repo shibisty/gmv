@@ -43,10 +43,10 @@ export const unreal2Engine: EnginePlugin = defineEngine({
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),
     },
     {
-      id: 'umd', title: 'Splinter Cell: Chaos Theory — контейнер пакетов (System/dynamic-pc.umd)', engine: 'unreal2', extensions: ['umd'],
-      // the directory is read from the end of the file; objects on selection
+      id: 'umd', title: 'Splinter Cell: контейнеры пакетов (Chaos Theory System/dynamic-pc.umd, Conviction src/system/UMDS/*.umd)', engine: 'unreal2', extensions: ['umd'],
+      // the directory is read from the end (Chaos Theory) or the start (Conviction EPCK) of the file; objects on selection
       openFromFolder: true,
-      open: async (file) => (await import('./umd')).openUmd(file),
+      open: async (file, siblings) => (await import('./umd')).openUmd(file, siblings),
     },
   ],
   codecs: [{ id: 'ue2-texture', extensions: ['utex'], decode: async (buf) => (await import('./ue2archive')).unpackRgba(buf) }],
@@ -94,6 +94,9 @@ export const unreal2Engine: EnginePlugin = defineEngine({
     { id: 'splinter-cell-da', group: 'Игры', title: 'Splinter Cell: Double Agent (мультиплеер, Unreal Engine 2.5) — шпионы и наёмники с анимациями, статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['SCDA-Online/Packages'],
       ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx', 'upx'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Double Agent с SCDA-Online): пакеты SCDA-Online/Packages/* (версии 174–275: ссылки на имена с хешем, свойства актёров в структурах MS_*) подключатся сами. Шпионы, наёмники и оружие — SkeletalMesh из _Common/Animations (SC4_PERSO.ukx, SC4_Weapon.ukx) с анимациями; статика — StaticMesh из */StaticMeshes; материалы *ModernMaterial ведут к цветовой текстуре; карты */MapsPC/*_VS.sds — BSP и объекты. Одиночная кампания (SCDA-Offline, потоковые .lin/.ulnc) пока не читается.' },
+    { id: 'splinter-cell-conviction', group: 'Игры', title: 'Splinter Cell: Conviction (Ubisoft LEAD, Unreal Engine 2.5) — статика', engine: 'unreal2', formats: ['ue2-staticmesh'], status: 'beta', markers: ['src/system/UMDS/Conviction.umd'],
+      ui: { archives: true, archiveExts: ['umd'], archiveLabel: 'Открыть .umd…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку Conviction с src/system/UMDS): контейнеры .umd (страницы сжаты LZX Xbox 360) подключатся сами. Пакеты в них разрежены — в каждом уровне только нужные ему части, заголовки общих пакетов лежат в Conviction.umd, поэтому .umd открываются вместе. Статика — StaticMesh из staticmeshes/*.usx (геометрия в объектах LeadMesh, по секциям, пока без текстур); в списке только меши, чьи данные есть в открытых контейнерах. Карты, персонажи и текстуры (.ass) пока не читаются.' },
     { id: 'unreal-gold', group: 'Игры', title: 'Unreal Gold (Unreal Engine 1) — монстры, оружие, предметы, карты', engine: 'unreal2', formats: ['ue1-lodmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal.exe', 'System/UnrealShare.u'],
       ui: { archives: true, archiveExts: ['u', 'utx', 'unr'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Unreal / Unreal Gold с System, Textures, Maps): пакеты подключатся сами. Монстры, оружие и предметы — LodMesh из System/*.u (UnrealShare, UnrealI, UPak) с вершинной анимацией (скины, которые задаёт класс, подбираются по классам с этим мешем) и текстурами пакета; карты Maps/*.unr — BSP-геометрия уровня с текстурами из Textures/*.utx двери, лифты и платформы (Mover) в начальном положении и актёры с мешами (декорации, предметы, монстры) в первом кадре своей анимации: меш, скины и масштаб берутся из классов System/*.u. Процедурные текстуры (огонь, вода) показываются неподвижными.' },

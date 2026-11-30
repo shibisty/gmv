@@ -5,6 +5,7 @@ import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
+import { parseLeadMesh } from './lead';
 import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';
@@ -94,6 +95,7 @@ export async function loadUe2StaticMesh(main: VFile): Promise<Model> {
  * skins: section material overrides (the actor's Skins property; references in the skinPkg package).
  */
 export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number[] = [], skinPkg: UPackage = pkg): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
+  if (pkg.lead) return leadStaticMesh(pkg, exp);
   const r = await pkg.reader(exp);
   const props = readProps(pkg, r);
   skip(r, 25 + 16); // BoundingBox, BoundingSphere
@@ -155,6 +157,29 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
  */
 /** Chaos Theory UV scale (int16 → texture repeats), see the vertex layout below. */
 const CT_UV = 1024;
+/** Splinter Cell: Conviction: the geometry of a StaticMesh is in the LeadMesh object "<name>_l3d" (one part per section). */
+async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
+  const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
+  if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
+  const secs = parseLeadMesh((await pkg.reader(le)).u8);
+  const meshes: Mesh[] = [], none: MatInfo = { name: '', alpha: 'none', twoSided: false };
+  let verts = 0, tris = 0;
+  secs.forEach((sec, s) => {
+    const n = sec.verts.length / 3, P: number[] = [], N: number[] = [], U: number[] = [];
+    for (let i = 0; i < n; i++) {
+      P.push(sec.verts[i * 3]! * S, -sec.verts[i * 3 + 1]! * S, sec.verts[i * 3 + 2]! * S);
+      if (sec.normals) N.push(sec.normals[i * 3]!, -sec.normals[i * 3 + 1]!, sec.normals[i * 3 + 2]!);
+      U.push(sec.uvs[i * 2]!, sec.uvs[i * 2 + 1]!);
+    }
+    const I = Array.from(sec.indices).filter((_, k, a) => k < a.length - (a.length % 3));
+    if (I.some((v) => v >= n)) throw new Error(`${exp.name}: индекс вершины за пределами секции ${s}`);
+    const m = makeMesh(`${s}`, none, P, N.length ? N : [], U, I);
+    if (!sec.normals) m.nor = computeNormals(m.pos, m.indices);
+    meshes.push(m); verts += n; tris += I.length / 3;
+  });
+  return { meshes, missing: [], sections: secs.length, verts, tris };
+}
+
 async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg: UPackage): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
   const ct = pkg.sct, nb = (b: number) => (b - 128) / 127;
   // Chaos Theory: position, UV as int16 / UV_SCALE, normal / tangent / binormal as biased bytes (28 bytes)
