@@ -9,8 +9,8 @@ import { createArchive } from '@gmvjs/core/archives/common';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, ArchiveEntry, BlobFile, Model, VFile } from '@gmvjs/core/types';
 import { objectBody, type UPackage3 } from './ue3pkg';
-import { buildSkeletal3, type SkelAttach3, type SkelPart3 } from './ue3skel';
-import { objArray3, opened3 } from './ue3tex';
+import { buildSkeletal3, type MatSwap3, type SkelAttach3, type SkelPart3 } from './ue3skel';
+import { exportByPath3, objArray3, opened3, resolve3 } from './ue3tex';
 import { toViewer, ueMatrix, vec3 } from './ue3xf';
 
 type Val = string | Val[] | { [k: string]: Val };
@@ -136,6 +136,28 @@ async function socket3(parts: SkelPart3[], name: string): Promise<{ bone: string
   return null;
 }
 
+/**
+ * Team skins: every material instance of a part has red and blue siblings next to it — MI_…_V01 → MI_…_VRed / MI_…_VBlue
+ * (sometimes MI_…_V01_VRed); they differ in the diffuse and specular textures and the emissive colour.
+ */
+function teamSwap(team: string): { swap: MatSwap3; hits: () => number; misses: Set<string> } {
+  let hits = 0;
+  const misses = new Set<string>();
+  const swap: MatSwap3 = (pkg, ref) => {
+    const hit = ref ? resolve3(pkg, ref) : null;
+    if (!hit) return { pkg, ref };
+    const path = hit.pkg.objPath(hit.ref), cands = [path.replace(/_V0\d$/i, `_V${team}`), `${path}_V${team}`];
+    for (const c of cands) {
+      if (c === path) continue;
+      const t = exportByPath3(hit.pkg, c);
+      if (t && /Material/.test(t.exp.className)) { hits++; return { pkg: t.pkg, ref: t.ref }; }
+    }
+    misses.add(hit.exp.name);
+    return { pkg: hit.pkg, ref: hit.ref };
+  };
+  return { swap, hits: () => hits, misses };
+}
+
 export async function loadCharacter3(main: VFile, ctx?: LoadContext): Promise<Model> {
   const c = JSON.parse(new TextDecoder().decode(new Uint8Array(await main.arrayBuffer()))) as Char3;
   const parts: SkelPart3[] = [], lost: string[] = [];
@@ -152,14 +174,17 @@ export async function loadCharacter3(main: VFile, ctx?: LoadContext): Promise<Mo
     const sock = await socket3(parts, 'WeaponPoint');
     if (sock) attach.push({ part: gun.part, bone: sock.bone, rel: sock.rel }); else sockInfo = 'Сокет WeaponPoint не найден';
   }
-  const { verts, tris, bones, ...m } = await buildSkeletal3(parts, attach);
-  if (guns.length) m.options = [{ id: 'weapon', label: 'Оружие', value: gun ? gun.id : 'none', values: [{ id: 'none', label: 'без оружия' }, ...guns.map((g) => ({ id: g.id, label: g.label }))] }];
+  const team = ({ red: 'Red', blue: 'Blue' } as Record<string, string>)[ctx?.options?.team ?? ''] ?? '', ts = team ? teamSwap(team) : null;
+  const { verts, tris, bones, ...m } = await buildSkeletal3(parts, attach, ts?.swap);
+  m.options = [{ id: 'team', label: 'Команда', value: team ? team.toLowerCase() : 'none', values: [{ id: 'none', label: 'без команды' }, { id: 'red', label: 'красная' }, { id: 'blue', label: 'синяя' }] }];
+  if (guns.length) m.options.push({ id: 'weapon', label: 'Оружие', value: gun ? gun.id : 'none', values: [{ id: 'none', label: 'без оружия' }, ...guns.map((g) => ({ id: g.id, label: g.label }))] });
   m.info = [
     `Персонаж Unreal Tournament 3: ${c.name} (${c.faction || '—'}, семейство ${c.family})`,
     `Частей ${parts.length}: ${parts.map((p) => `${p.label} ${p.exp.name}`).join(', ')}`,
     `Вершин ${verts}, треугольников ${tris}, костей ${bones}, анимаций ${m.motions.length}`,
     ...(lost.length ? [`Не найдены части: ${lost.join(', ')}`] : []),
     ...(gun ? [`Оружие: ${gun.part.exp.name} в сокете WeaponPoint`] : []),
+    ...(ts ? [`Команда ${team === 'Red' ? 'красная' : 'синяя'}: заменено материалов ${ts.hits()}${ts.misses.size ? ` (без командного варианта: ${[...ts.misses].join(', ')})` : ''}`] : []),
     ...(sockInfo ? [sockInfo] : []),
     ...m.info,
   ];

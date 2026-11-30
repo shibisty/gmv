@@ -52,7 +52,7 @@ const session = new ViewerSession(createRegistry([ue3.engine]), ue3.preset.id);
 | `ue3-skeletalmesh` | Unreal Engine 3: SkeletalMesh with AnimSet animations (from a .upk package) | `.ue3skm` | 🟡 beta |
 | `ue3-staticmesh` | Unreal Engine 3: StaticMesh (from a .upk package) | `.ue3sm` | 🟡 beta |
 | `ue3-map` | Unreal Engine 3: map (BSP, terrain with layers, StaticMesh actors) | `.ut3` | 🟡 beta |
-| `ue3-character` | Unreal Tournament 3: character assembled from parts (DefaultCustomChar.ini), weapon in the WeaponPoint socket | `.ue3char` | 🟡 beta |
+| `ue3-character` | Unreal Tournament 3: character assembled from parts (DefaultCustomChar.ini), weapon in the WeaponPoint socket, red/blue team skins | `.ue3char` | 🟡 beta |
 | `unreal3-psk` | ActorX PSK/PSKX | `.psk`, `.pskx` + `.psa` animations | 🔌 bridge (via export) |
 
 ## Archives

@@ -13,6 +13,18 @@ const byPath = new WeakMap<UPackage3, Map<string, number>>();
 
 export type Hit3 = { pkg: UPackage3; exp: Export3; ref: number };
 
+function pathIndex(p: UPackage3): Map<string, number> {
+  let m = byPath.get(p);
+  if (!m) { m = new Map(); p.exports.forEach((e, i) => { const k = p.objPath(i + 1).toLowerCase(); if (!m!.has(k)) m!.set(k, i + 1); }); byPath.set(p, m); }
+  return m;
+}
+
+/** Export by its path inside the package (case-insensitive, without the package name). */
+export function exportByPath3(p: UPackage3, path: string): Hit3 | null {
+  const i = pathIndex(p).get(path.toLowerCase());
+  return i ? { pkg: p, exp: p.exports[i - 1]!, ref: i } : null;
+}
+
 /** Object by reference: an export, or an import found in an open package (cooked packages also keep copies of imported objects). */
 export function resolve3(pkg: UPackage3, ref: number): Hit3 | null {
   if (ref > 0) { const exp = pkg.exports[ref - 1]; return exp ? { pkg, exp, ref } : null; }
@@ -22,8 +34,7 @@ export function resolve3(pkg: UPackage3, ref: number): Hit3 | null {
     const path = pkg.objPath(ref).toLowerCase(), top = path.split('.')[0]!, rest = path.slice(top.length + 1);
     for (const p of [opened3.get(top), ...opened3.values()]) {
       if (!p) continue;
-      let m = byPath.get(p);
-      if (!m) { m = new Map(); p.exports.forEach((e, i) => { const k = p.objPath(i + 1).toLowerCase(); if (!m!.has(k)) m!.set(k, i + 1); }); byPath.set(p, m); }
+      const m = pathIndex(p);
       const i = m.get(path) ?? (p === opened3.get(top) ? m.get(rest) : undefined);
       if (i && p.exports[i - 1]!.className === im.className) return { pkg: p, exp: p.exports[i - 1]!, ref: i };
     }

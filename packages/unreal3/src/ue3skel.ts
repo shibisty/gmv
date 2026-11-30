@@ -243,13 +243,15 @@ function seqTitle(pkg: UPackage3, ref: number): Promise<{ title: string; frames:
 export interface SkelPart3 { pkg: UPackage3; exp: Export3; label?: string }
 /** A rigid attachment (a weapon in the hand): its bind-pose geometry placed at bone × rel (viewer space, metres) and skinned to that bone. */
 export interface SkelAttach3 { part: SkelPart3; bone: string; rel: number[] }
+/** Material substitution (team skins): the material reference of a part → the material to use. */
+export type MatSwap3 = (pkg: UPackage3, ref: number) => { pkg: UPackage3; ref: number };
 
 /**
  * One SkeletalMesh or several parts of a modular character (UT3: head, torso, arms, thighs, boots, pads, helmet…).
  * The parts share bone names: the first part's skeleton is the base, bones it lacks are added from the other parts
  * (with their parents by name), and the vertices of each part are rebound to the merged skeleton by bone name.
  */
-export async function buildSkeletal3(parts: SkelPart3[], attach: SkelAttach3[] = []): Promise<Model & { verts: number; tris: number; bones: number }> {
+export async function buildSkeletal3(parts: SkelPart3[], attach: SkelAttach3[] = [], swap?: MatSwap3): Promise<Model & { verts: number; tris: number; bones: number }> {
   const bones: Array<{ name: string; q: number[]; t: number[]; parent: number }> = [], byName = new Map<string, number>();
   const meshes: Mesh[] = [], missing: string[] = [];
   let verts = 0, tris = 0;
@@ -278,7 +280,8 @@ export async function buildSkeletal3(parts: SkelPart3[], attach: SkelAttach3[] =
       for (let k = 0; k < s.tris * 3; k++) { const v = lod.indices[s.first + k]; if (v !== undefined && v < n) idx.push(v); }
       if (!idx.length) continue;
       tris += idx.length / 3;
-      const mat = await materialImage3(part.pkg, sk.materials[s.mat] ?? 0);
+      const mr = swap ? swap(part.pkg, sk.materials[s.mat] ?? 0) : { pkg: part.pkg, ref: sk.materials[s.mat] ?? 0 };
+      const mat = await materialImage3(mr.pkg, mr.ref);
       if (mat.error) missing.push(`${mat.name}: ${mat.error}`);
       const mname = mat.name ? mat.name.split('.').pop() : 'без материала';
       meshes.push({
