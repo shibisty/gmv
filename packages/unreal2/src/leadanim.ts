@@ -148,7 +148,7 @@ const mirror = (q: number[]): number[] => [q[0]!, -q[1]!, q[2]!, -q[3]!];
  * path, turned by the heading; they are put into one frame (the heading relative to the first frame) and the path starts at
  * the origin across the floor, the height as is.
  */
-export function leadMotion(name: string, c: LeadClip, nodes: readonly SkeletonNode[], scale: number): NodeMotion {
+export function leadMotion(name: string, c: LeadClip, nodes: readonly SkeletonNode[], scale: number, relZ = false): NodeMotion {
   const bind = nodes.map((n) => matToTRS(n.local).q);
   const chan = new Map<number, NodeChannel>();
   const nb = c.rotBones.length, kb = c.keyBones.length;
@@ -168,11 +168,13 @@ export function leadMotion(name: string, c: LeadClip, nodes: readonly SkeletonNo
     const ang = (f: number) => (c.yaw ? ((c.yaw[Math.min(c.frames - 1, Math.max(0, f))]! - c.yaw[0]!) / 32768) * Math.PI : 0);
     if (c.pos) {
       const p = c.pos, pos: Array<[number, number[]]> = [];
+      // props: the path is a place in the scene — also the height is taken from the first frame, over the bind pose's
       let x0 = 0, y0 = 0;
+      const z0 = relZ ? p[2]! - (nodes[0]!.local[14]! / scale) : 0;
       for (let f = 0; f < c.frames; f++) {
         const a = ang(f), x = Math.cos(a) * p[f * 3]! - Math.sin(a) * p[f * 3 + 1]!, y = Math.sin(a) * p[f * 3]! + Math.cos(a) * p[f * 3 + 1]!;
         if (!f) { x0 = x; y0 = y; }
-        pos.push([f, [(x - x0) * scale, -(y - y0) * scale, p[f * 3 + 2]! * scale]]);
+        pos.push([f, [(x - x0) * scale, -(y - y0) * scale, (p[f * 3 + 2]! - z0) * scale]]);
       }
       r.pos = pos;
     }
@@ -191,6 +193,45 @@ export function leadClipFor(mesh: string, clip: string): boolean {
   const c = clip.toLowerCase(), pre = c.split('_')[0]!;
   if (/^(cam|menu|obj|mae|stickycam|map|window|fpp)$/.test(pre)) return false;
   return /^sam/i.test(mesh) ? pre === 'sam' || (/^[mc]\d\d$/.test(pre) && c.includes('sam')) : pre !== 'sam';
+}
+
+/** Body clips by their names (Sam, NPCs, civilians): not read for the props' skeletons. */
+const BODY = /^(sam|npc|male|fem|merc|elite|armerc|thug|coste|civ|cop|cam|menu|mae|stickycam|fpp|multi|h2h|interrogation|fight|trap)_/i;
+const lastBones = new Map<string, Promise<number>>();
+/** The highest bone a clip animates (its masks), from its head; −1 for a body clip (bones 0, 1, 2… of the biped). */
+function lastBone(c: LeadClipEntry): Promise<number> {
+  const key = `${c.blob.name}|${c.blob.size}|${c.off}`;
+  let p = lastBones.get(key);
+  if (!p) {
+    p = c.blob.slice(c.off, c.off + 0x90).arrayBuffer().then((b) => {
+      const u = new Uint8Array(b);
+      if (u.length < 0x84 || u[0] !== 0x41 || u[1] !== 0x6e || u[2] !== 0x44) return -1;
+      const m1 = bitsOf(u, 0x14);
+      if ((m1.length === 23 || m1.length === 24) && m1[0] === 0 && m1[1] === 1 && m1[2] === 2) return -1;
+      return Math.max(-1, ...m1, ...bitsOf(u, 0x30), ...bitsOf(u, 0x4c), ...bitsOf(u, 0x68));
+    }).catch(() => -1);
+    lastBones.set(key, p);
+  }
+  return p;
+}
+
+/**
+ * Clips of a prop's skeleton (vehicles, turrets, breaking walls, the surveillance camera): scene and object clips whose
+ * last bone is the skeleton's last (cars 23 bones → 22), or that name the mesh (a forklift, a turret) and fit in it.
+ */
+export async function leadPropClips(clips: readonly LeadClipEntry[], mesh: string, bones: number): Promise<LeadClipEntry[]> {
+  const words = mesh.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !/^(spec|main|all|body)$/.test(w));
+  const cand = clips.filter((c) => !BODY.test(c.name));
+  const out: LeadClipEntry[] = [];
+  for (let i = 0; i < cand.length; i += 256) {
+    const part = cand.slice(i, i + 256), last = await Promise.all(part.map(lastBone));
+    part.forEach((c, k) => {
+      const b = last[k]!;
+      if (b < 0 || b >= bones) return;
+      if (b === bones - 1 || words.some((w) => c.name.toLowerCase().includes(w))) out.push(c);
+    });
+  }
+  return out;
 }
 
 const bundles = new WeakMap<BlobFile, Promise<LeadClipEntry[]>>();

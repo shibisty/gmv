@@ -260,6 +260,13 @@ export async function leadModel(name: string, meshes: Mesh[], nodes: SkeletonNod
     for (const c of clips) motions.push({ kind: 'node', name: c.name, tps: 15, chan: new Map(), duration: 0, source: 'model',
       load: async () => ({ ...leadMotion(c.name, parseLeadClip(new Uint8Array(await c.blob.slice(c.off, c.off + c.size).arrayBuffer())), nodes, S), source: 'model' }) } as NodeMotion);
     info.push(motions.length ? `Анимаций ${motions.length} (data/AnimationsBundle)` : 'Анимации: откройте папку игры с data/AnimationsBundle');
+  } else if (ctx && nodes.length > 1) {
+    // props with their own skeletons (vehicles, turrets, breaking walls): scene clips that fit the skeleton
+    const { leadClips, leadPropClips, leadMotion, parseLeadClip } = await import('./leadanim');
+    const clips = await leadPropClips(await leadClips(ctx.archives), name, nodes.length);
+    for (const c of clips) motions.push({ kind: 'node', name: c.name, tps: 15, chan: new Map(), duration: 0, source: 'model',
+      load: async () => ({ ...leadMotion(c.name, parseLeadClip(new Uint8Array(await c.blob.slice(c.off, c.off + c.size).arrayBuffer())), nodes, S, true), source: 'model' }) } as NodeMotion);
+    if (motions.length) info.push(`Анимаций ${motions.length} (сцены и предметы из data/AnimationsBundle)`);
   }
   return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
 }
