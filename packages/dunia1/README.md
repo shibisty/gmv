@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Dunia Engine 1 (Far Cry 2; James Cameron's Avatar: The Game; Dunia 2, Far Cry 3 and later, is not supported yet): `.fat/.dat` archives (FAT2 v5, LZO), Avatar `.pak` archives ("PAK!" v4: zlib table with file names, 64 KB LZO chunks), `.xbg` models, `.xbt` textures, `.mab` animations with root motion, character outfits, `.fc2level` levels (Far Cry 2).
+Dunia Engine 1 (Far Cry 2; James Cameron's Avatar: The Game; Dunia 2, Far Cry 3 and later, is not supported yet): `.fat/.dat` archives (FAT2 v5, LZO), Avatar `.pak` archives ("PAK!" v4: zlib table with file names, 64 KB LZO chunks), `.xbg` models, `.xbt` textures, `.mab` animations with root motion, character outfits, levels (Far Cry 2 `.fc2level`, Avatar `.avlevel`).
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -50,7 +50,7 @@ const session = new ViewerSession(createRegistry([farcry2.engine]), farcry2.pres
 | id | What | Files | Status |
 |---|---|---|---|
 | `dunia-xbg` | .xbg model (Far Cry 2, Avatar): skeleton from `.skeleton`, `.mab` animations (Avatar: from `animations/avatar`, `animations/corporation`, `animations/creatures/<creature>`) | `.xbg` + `.mab` animations | 🟡 beta |
-| `dunia-level` | Far Cry 2: level (worlds/<world>/maps/*.fc2level is a 1×1 km map with objects; <world>.fc2level is the whole world) | `.fc2level` | 🟡 beta |
+| `dunia-level` | Level. Far Cry 2: worlds/<world>/maps/*.fc2level is a 1×1 km map with objects, <world>.fc2level is the whole world. Avatar: worlds/<world>/<world>.avlevel — the map from game.xml with terrain (`levels/<map>/generated/sdat/sd<N>.csdat`, version 9), sector objects (`worldsectors/worldsector<N>`, `landmarknear<N>`, `landmarkfar_<N>`) and world objects (`<world>.mapsdata.fcb`, `.omnis.fcb`) | `.fc2level`, `.avlevel` | 🟡 beta |
 
 ## Archives
 
@@ -68,7 +68,7 @@ const session = new ViewerSession(createRegistry([farcry2.engine]), farcry2.pres
 
 ## Not done yet
 
-- Avatar: levels (`worlds/`, `levels/…/worldsectors`), scripted-event animations (`animations/scripted_event`)
+- Avatar: RealTree trees (`.rtx`: the header is as in Far Cry 2, the branch nodes differ) — shown as markers; scripted-event animations (`animations/scripted_event`); terrain atlases (`sdat/atlas*`)
 - Facial animation
 - Havok
 - Exact RealTree trees, sky, terrain layer blending

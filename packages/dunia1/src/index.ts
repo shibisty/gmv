@@ -29,9 +29,9 @@ export const dunia1Engine: EnginePlugin = defineEngine({
     },
     {
       id: 'dunia-level',
-      title: 'Far Cry 2: уровень (worlds/<мир>/maps/*.fc2level — карта 1×1 км с объектами; <мир>.fc2level — весь мир)',
+      title: 'Dunia: уровень (Far Cry 2: worlds/<мир>/maps/*.fc2level — карта 1×1 км с объектами, <мир>.fc2level — весь мир; Avatar: worlds/<мир>/<мир>.avlevel)',
       engine: 'dunia1',
-      extensions: ['fc2level'],
+      extensions: ['fc2level', 'avlevel'],
       status: 'beta',
       sniff: (h) => (String.fromCharCode(...h.subarray(0, 12)) === 'DUNIA-LEVEL\n' ? 1 : 0),
       load: async (main, ctx) => {
@@ -78,8 +78,8 @@ export const dunia1Engine: EnginePlugin = defineEngine({
       group: 'Игры',
       title: 'James Cameron\'s Avatar: The Game (2009)',
       engine: 'dunia1',
-      formats: ['dunia-xbg'],
-      hint: 'Откройте папку игры (или Data_Win32): архивы data.pak и patch.pak подключатся сами, имена файлов хранятся в самих архивах. Модели — graphics/…/*.xbg.',
+      formats: ['dunia-xbg', 'dunia-level'],
+      hint: 'Откройте папку игры (или Data_Win32): архивы data.pak и patch.pak подключатся сами, имена файлов хранятся в самих архивах. Модели — graphics/…/*.xbg, уровни — worlds/<мир>/<мир>.avlevel (карта 1×1 км: ландшафт и объекты).',
       ui: { archives: true, archiveExts: ['pak'], archiveLabel: 'Открыть *.pak…' },
       status: 'beta',
       markers: ['bin/Avatar.exe', 'Data_Win32/data.pak'],

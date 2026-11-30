@@ -544,3 +544,46 @@ describe('Dunia: Avatar: The Game (.pak)', () => {
     expect(mabNamer('graphics\\characters\\_common\\pelvis_ref.skeleton')('graphics/characters/_common/animations/run.mab')).toBe('animations/run.mab');
   });
 });
+
+describe('Dunia: уровни Avatar', () => {
+  /** Avatar sector terrain (version 9): 0x74 more header bytes after the layer numbers. */
+  const avTerrain = (id: number, h: number, water = 2) => {
+    const u = makeTerrain(id, () => h, [0, 1, 255, 255], () => 1, water);
+    const out = new Uint8Array(u.length + 0x74);
+    out.set(u.subarray(0, 0x28)); out.set(u.subarray(0x28), 0x28 + 0x74);
+    new DataView(out.buffer).setUint32(4, 9, true);
+    return out;
+  };
+
+  it('ландшафт версии 9: высоты с 0x2C4, вода с 0xB0', () => {
+    const t = parseTerrainSector(avTerrain(5, 7));
+    expect([t.id, t.height[0], t.height[64 * 65 + 64], t.water]).toEqual([5, 7, 7, 2]);
+  });
+
+  it('сессия: мир из game.xml → worlds/<мир>/<мир>.avlevel; сектора по именам levels/<карта>/…, объекты секторов и mapsdata', async () => {
+    const files = [
+      { path: 'worlds\\tmpla\\generated\\tmpla.game.xml', data: gameXml() },
+      { path: 'worlds\\tmpla\\generated\\entitylibrary.fcb', data: makeFcb({ type: 'Root', kids: [entity('OA.Box', [0, 0, 0], [0, 0, 0], [], [graphic(MODEL)])] }) },
+      { path: 'worlds\\tmpla\\generated\\tmpla.mapsdata.fcb', data: makeFcb({ type: 'Root', kids: [entity('Map_Box', [20, 30, 3], [0, 0, 0], [], [graphic(MODEL)])] }) },
+      { path: 'levels\\t\\generated\\sdat\\sd0.csdat', data: avTerrain(0, 3, 5) },
+      { path: 'levels\\t\\generated\\sdat\\sd1.csdat', data: avTerrain(1, 3) },
+      { path: 'levels\\t\\generated\\worldsectors\\worldsector1.data.fcb', data: makeFcb({ type: 'WorldSector', values: [['Id', fv.u32(1)], ['X', fv.u32(1)], ['Y', fv.u32(0)]], kids: [
+        entity('Box_1', [70, 10, 3], [0, 0, 90], [], [graphic(MODEL)]),
+        entity('Box_2', [80, 10, 3], [0, 0, 0], [[ARCH_KEY, fv.str('OA.Box')]]),
+      ] }) },
+      { path: 'levels\\t\\generated\\worldsectors\\landmarkfar_0.data.fcb', data: makeFcb({ type: 'WorldSector', values: [['Id', fv.u32(0)], ['X', fv.u32(0)], ['Y', fv.u32(0)]], kids: [entity('Far_Rock', [10, 10, 50], [0, 0, 0], [], [graphic(MODEL)])] }) },
+      { path: MODEL, data: makeXbg(MAT) },
+      { path: MAT, data: makeXbm('BOXMAT', 'Generic', { DiffuseTexture1: TEX }) },
+    ];
+    const s = new ViewerSession(createRegistry([dunia1Engine]), 'avatar');
+    await s.addArchives([file(makePak(files), 'data.pak')]);
+    const a = s.archives[0]!;
+    expect(a.entries.map((e) => e.path)).toContain('worlds/tmpla/tmpla.avlevel');
+    const m = (await s.loadModel([a.fileOf(a.lookup('worlds/tmpla/tmpla.avlevel')!)]))!;
+    const info = m.info.join('\n');
+    expect(info).toMatch(/^Avatar: The Game \(Dunia\): tmpla · t/);
+    expect(info).toMatch(/секторов 2 из 2/);
+    expect(m.instances!.placements.map((p) => p.name).sort()).toEqual(['Box_1', 'Box_2', 'Far_Rock', 'Map_Box']);
+    expect(m.meshes.some((x) => x.name.startsWith('Вода'))).toBe(true);
+  });
+});

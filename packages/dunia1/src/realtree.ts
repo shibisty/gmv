@@ -1,5 +1,5 @@
 // RealTree trees and bushes (Far Cry 2): stored in the archive by path hash, no name; inside is the path "…\Realtrees\RT_*.rta".
-// File: u32 size, u32 Havok part size, u32 136 (data start), 0, 0, u32 data size; from 24 the path; from 136 a dump
+// File: u32 size, u32 Havok part size, u32 136 (data start; Avatar .rtx: 138, not decoded), 0, 0, u32 data size; from 24 the path; from 136 a dump
 // of editor memory (pointers are addresses; the base is the smallest pointer − 0x360), after the data a list of materials (.mlm,
 // read as .xbm: "RealtreeTrunk" bark and foliage), then Havok (collision).
 // Header at 0x118: u32, u32, f32, u32 branch levels, u32 nodes, ptr nodes, ptr, u32 branches, ptr, ptr parameters,
@@ -16,30 +16,34 @@ export interface RealTree { path: string; branches: Array<{ pts: number[][]; tip
 export const isRealTree = (u: Uint8Array): boolean => {
   if (u.length < 160) return false;
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
-  if (dv.getUint32(8, true) !== 136) return false;
-  const s = new TextDecoder('latin1').decode(u.subarray(24, 136));
+  // data start: 136 (Far Cry 2 .rtr), 138 (Avatar .rtx)
+  const d = dv.getUint32(8, true);
+  if (d !== 136 && d !== 138) return false;
+  const s = new TextDecoder('latin1').decode(u.subarray(24, d));
   return /realtrees?\\/i.test(s);
 };
 
 export function parseRealTree(u: Uint8Array): RealTree {
   if (!isRealTree(u)) throw new Error('Не RealTree');
-  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), dl = dv.getUint32(20, true);
-  let e = u.indexOf(0, 24); if (e < 0 || e > 136) e = 136;
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), dl = dv.getUint32(20, true), D = dv.getUint32(8, true);
+  // Avatar .rtx: the same header, but the node records differ (not decoded yet)
+  if (D !== 136) throw new Error('RealTree Avatar (.rtx): узлы ветвей пока не разобраны');
+  let e = u.indexOf(0, 24); if (e < 0 || e > D) e = D;
   const path = new TextDecoder('latin1').decode(u.subarray(24, e));
-  const dataEnd = Math.min(u.length, 136 + dl);
+  const dataEnd = Math.min(u.length, D + dl);
   // pointer base: the smallest address pointer in the data − 0x360 (the first structure after the header)
   let minPtr = Infinity;
   const hdr = Array.from({ length: 12 }, (_, i) => dv.getUint32(0x118 + i * 4, true));
   for (const i of [5, 6, 8, 9, 11]) if (hdr[i]! > 0x10000) minPtr = Math.min(minPtr, hdr[i]!);
-  for (let o = 136; o + 4 <= dataEnd; o += 4) { const v = dv.getUint32(o, true); if (v >= 0x01000000 && v < minPtr && (v & 0xffff0000) === (minPtr & 0xffff0000)) minPtr = v; }
+  for (let o = D; o + 4 <= dataEnd; o += 4) { const v = dv.getUint32(o, true); if (v >= 0x01000000 && v < minPtr && (v & 0xffff0000) === (minPtr & 0xffff0000)) minPtr = v; }
   if (!Number.isFinite(minPtr)) throw new Error('RealTree: нет указателей');
-  const base = minPtr - 0x360, off = (p: number) => p - base + 0x88;
+  const base = minPtr - 0x360, off = (p: number) => p - base + D;
   const [nNodes, pNodes, nCards, pCards] = [hdr[4]!, hdr[5]!, hdr[10]!, hdr[11]!];
   const branches: RealTree['branches'] = [];
   let cur: RealTree['branches'][number] | null = null, height = 0;
   for (let r = 0; r < nNodes; r++) {
     const o = off(pNodes) + r * 76;
-    if (o < 136 || o + 76 > dataEnd) break;
+    if (o < D || o + 76 > dataEnd) break;
     const x = dv.getFloat32(o + 52, true), y = dv.getFloat32(o + 56, true), z = dv.getFloat32(o + 60, true), tip = dv.getUint32(o + 64, true), sc = dv.getFloat32(o + 68, true);
     if (tip > 100000 || ![x, y, z, sc].every(Number.isFinite) || Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 1000) break;
     if (!cur || tip > cur.tips[cur.tips.length - 1]!) { cur = { pts: [], tips: [], scale: sc > 0 && sc < 10 ? sc : 1 }; branches.push(cur); }
@@ -49,7 +53,7 @@ export function parseRealTree(u: Uint8Array): RealTree {
   const cards: RealTree['cards'] = [];
   for (let i = 0; i < nCards; i++) {
     const o = off(pCards) + i * 92;
-    if (o < 136 || o + 92 > dataEnd) break;
+    if (o < D || o + 92 > dataEnd) break;
     const f = (k: number) => dv.getFloat32(o + k, true);
     const n = [f(20), f(24), f(28)], a = [f(68), f(72), f(76)];
     if (![...n, ...a].every(Number.isFinite) || Math.hypot(...a) > 50) continue;

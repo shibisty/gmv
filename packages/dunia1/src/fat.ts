@@ -11,7 +11,8 @@ import { crc32 } from '@gmvjs/core/writers/zip';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
-export interface FatEntry { hash: number; size: number; scheme: number; csize: number; off: number }
+/** scheme: 0 = stored, 1 = LZO1X (Far Cry 2 .fat), 2 = Avatar .pak record (chunks: 64 KB pieces, see pak.ts). */
+export interface FatEntry { hash: number; size: number; scheme: number; csize: number; off: number; chunks?: Int32Array }
 
 export function parseFat(u: Uint8Array): FatEntry[] {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
@@ -32,6 +33,7 @@ export function parseFat(u: Uint8Array): FatEntry[] {
 
 /** Unpack a record; head: only the first head bytes (for recognition), without reading the whole record. */
 export async function readFatEntry(dat: BlobFile, e: FatEntry, head = 0): Promise<Uint8Array> {
+  if (e.scheme === 2 && e.chunks) return (await import('./pak')).readPakEntry(dat, { hash: e.hash, size: e.size, off: e.off, chunks: e.chunks }, head);
   if (e.scheme === 0) return readRange(dat, e.off, e.off + (head ? Math.min(head, e.csize) : e.csize));
   if (e.scheme !== 1) throw new Error(`Dunia: схема сжатия ${e.scheme} не поддерживается`);
   if (head) {
@@ -85,11 +87,13 @@ export interface DuniaArchiveApi {
   /** Record by name hash (level collection references are model path hashes) and its name, if known. */
   refByHash(h: number): FatRef | undefined;
   nameOfHash(h: number): string | undefined;
+  /** Avatar: sector files have names (levels/<map>/generated/…): a record by path. */
+  refByPath?(path: string): FatRef | undefined;
 }
 
 /** Marker of a virtual level file (worlds/<world>/….fc2level): followed by JSON with the world and the sector area. */
 export const LEVEL_MARK = 'DUNIA-LEVEL\n';
-export interface LevelSpec { world: string; name: string; x0: number; y0: number; w: number; h: number; terrainOnly?: boolean }
+export interface LevelSpec { world: string; name: string; x0: number; y0: number; w: number; h: number; terrainOnly?: boolean; game?: 'avatar'; map?: string }
 
 /** Far Cry 2 worlds (single player, multiplayer maps, DLC); extended with those found in resource lists. */
 const KNOWN_WORLDS = ['world1', 'world2', 'tmpla', 'mp_02_s_shanty', 'mp_06_m_ranch', 'mp_07_m_dogon', 'mp_08_m_colony', 'mp_10_l_fishingvillage',

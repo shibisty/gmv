@@ -63,10 +63,12 @@ export interface TerrainSector { id: number; min: number; max: number; layers: n
 /** Sector terrain (see the file header). */
 export function parseTerrainSector(u: Uint8Array): TerrainSector {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
-  if (u.length < 0x250 + GRID * GRID * 4 || dv.getUint32(0, true) !== TER_MAGIC) throw new Error('Не ландшафт сектора Far Cry 2');
+  // version 7: Far Cry 2; version 9: Avatar (sdat/sd<N>.csdat) — after the layer numbers 0x74 more bytes (map name, …), the rest is shifted
+  const shift = u.length >= 8 && dv.getUint32(4, true) === 9 ? 0x74 : 0, base = 0x250 + shift;
+  if (u.length < base + GRID * GRID * 4 || dv.getUint32(0, true) !== TER_MAGIC) throw new Error('Не ландшафт сектора Dunia');
   const height = new Float32Array(GRID * GRID), mask = new Uint8Array(GRID * GRID);
-  for (let i = 0; i < GRID * GRID; i++) { height[i] = dv.getUint16(0x250 + i * 4, true) / 128; mask[i] = u[0x250 + i * 4 + 3]!; }
-  const water = dv.getFloat32(0x3c, true);
+  for (let i = 0; i < GRID * GRID; i++) { height[i] = dv.getUint16(base + i * 4, true) / 128; mask[i] = u[base + i * 4 + 3]!; }
+  const water = dv.getFloat32(0x3c + shift, true);
   return { id: dv.getUint32(0x14, true), min: dv.getFloat32(0x1c, true), max: dv.getFloat32(0x20, true), layers: [u[0x24]!, u[0x25]!, u[0x26]!, u[0x27]!], height, mask, water: Number.isFinite(water) && water > 0 ? water : 0 };
 }
 
@@ -444,24 +446,39 @@ export async function loadDuniaLevel(text: string, main: VFile, ctx: LoadContext
   const arc = main.archive ?? ctx.archives.find((a) => duniaApi(a)) ?? null;
   const api = duniaApi(arc);
   const world = api?.duniaWorld(spec.world);
-  if (!arc || !api || !world) throw new Error('Уровень Far Cry 2 открывается из архивов игры (папка Data_Win32)');
+  if (!arc || !api || !world) throw new Error('Уровень Dunia открывается из архивов игры (папка Data_Win32)');
   const desc = worldDescriptor(await api.readRef(world.gameXml));
   const width = desc.countX || spec.x0 + spec.w;
-  const idx = await worldIndex(api, world);
+  const avatar = spec.game === 'avatar' && !!api.refByPath && !!spec.map;
+  // Avatar: sector files have names — levels/<map>/generated/sdat/sd<N>.csdat (terrain), worldsectors/… (objects)
+  const sectorFile = (kind: string, x: number, y: number) => {
+    const n = y * width + x, g = `${spec.map}/generated`; // numbered across the world (the second map of a world starts at 256)
+    return api.refByPath!(kind === 'terrain' ? `${g}/sdat/sd${n}.csdat` : `${g}/worldsectors/${kind}${n}.data.fcb`);
+  };
+  const idx: WorldIndex = avatar ? { files: [], terrain: new Map(), terrainEnd: 0, full: true } : await worldIndex(api, world);
   const sectors = new Map<number, TerrainSector>();
-  const want: FatRef[] = [];
-  for (let y = spec.y0; y < spec.y0 + spec.h; y++) for (let x = spec.x0; x < spec.x0 + spec.w; x++) { const r = idx.terrain.get(y * width + x); if (r) want.push(r); }
-  await mapLimit(want, 8, async (r) => { try { const s = parseTerrainSector(await api.readRef(r)); sectors.set(s.id, s); } catch { /* damaged */ } });
+  const want: FatRef[] = [], wantId: number[] = [];
+  for (let y = spec.y0; y < spec.y0 + spec.h; y++) for (let x = spec.x0; x < spec.x0 + spec.w; x++) { const r = avatar ? sectorFile('terrain', x, y) : idx.terrain.get(y * width + x); if (r) { want.push(r); wantId.push(y * width + x); } }
+  // Avatar files are named by position, so the world sector number comes from the name (the header holds the map's own)
+  await mapLimit(want.map((r, i) => [r, wantId[i]!] as const), 8, async ([r, id]) => { try { const s = parseTerrainSector(await api.readRef(r)); if (avatar) s.id = id; sectors.set(s.id, s); } catch { /* damaged */ } });
   const step = terrainStep(spec.w, spec.h);
   const terrain = terrainMeshes(spec, sectors, width, desc.layers, step);
   const water = waterMesh(spec, sectors, width, step);
   if (water) terrain.push(water);
 
   const B = new LevelBuilder();
-  const info = [`Far Cry 2 (Dunia): ${spec.world} · ${spec.name} — сектора ${spec.x0}…${spec.x0 + spec.w - 1} × ${spec.y0}…${spec.y0 + spec.h - 1} (${spec.w * 64}×${spec.h * 64} м)`,
+  const info = [`${avatar ? 'Avatar: The Game' : 'Far Cry 2'} (Dunia): ${spec.world} · ${spec.name} — сектора ${spec.x0}…${spec.x0 + spec.w - 1} × ${spec.y0}…${spec.y0 + spec.h - 1} (${spec.w * 64}×${spec.h * 64} м)`,
     `Ландшафт: секторов ${sectors.size} из ${spec.w * spec.h}, сетка ${step} м, слоёв ${terrain.length}`];
   let shown = 0;
-  if (!spec.terrainOnly) {
+  if (avatar) {
+    // objects of the map: the mission layers, near landmarks (large rocks, nests) and far ones (floating mountains)
+    const refs: FatRef[] = [];
+    for (let y = spec.y0; y < spec.y0 + spec.h; y++) for (let x = spec.x0; x < spec.x0 + spec.w; x++)
+      for (const k of ['worldsector', 'landmarknear', 'landmarkfar_']) { const r = sectorFile(k, x, y); if (r) refs.push(r); }
+    // world-wide objects outside the sectors: <world>.mapsdata.fcb (map objects) and <world>.omnis.fcb
+    for (const k of ['mapsdata', 'omnis']) { const r = api.refByPath!(`worlds/${world.name}/generated/${world.name}.${k}.fcb`); if (r) refs.push(r); }
+    shown = await placeEntities(arc, api, world.name, refs, B, (s) => info.push(s));
+  } else if (!spec.terrainOnly) {
     const objs = await worldObjects(api, world, idx);
     const refs: FatRef[] = [];
     const inReg = (x: number, y: number) => x >= spec.x0 && x < spec.x0 + spec.w && y >= spec.y0 && y < spec.y0 + spec.h;
@@ -479,7 +496,7 @@ export async function loadDuniaLevel(text: string, main: VFile, ctx: LoadContext
   if (!meshes.length) throw new Error('В области уровня нет секторов');
   if (!shown && !spec.terrainOnly) info.push('Объекты не найдены');
   info.push(water ? `Вода: по уровню сектора (${[...new Set([...sectors.values()].map((x) => x.water).filter(Boolean))].slice(0, 5).join(', ')} м), полупрозрачная плоскость там, где земля ниже` : 'Воды в области нет');
-  info.push('Не показаны: небо; деревья RealTree — приближённо');
+  info.push(avatar ? 'Не показаны: небо; деревья RealTree (.rtx) — только метки' : 'Не показаны: небо; деревья RealTree — приближённо');
   return { meshes, instances: B.scene, skeleton: null, motions: [], bounds: boundsOf(meshes), info, defaultZUp: true };
 }
 
@@ -635,7 +652,7 @@ async function placeEntities(arc: Archive, api: DuniaArchiveApi, worldName: stri
   mark(treeMarks, 'Метки · деревья RealTree (не разобраны)', [0.25, 0.75, 0.2], 1.5, 'realtree');
   note(`Объекты: ${placed} из ${ents.length} с моделью (секторов с объектами ${sectorsWithObjects}, файлов секторов ${sectorRefs.length}; моделей ${[...protos.keys()].length}, треугольников ${B.tris})`);
   if (lodOf.size) note(`Дальний LOD у ${lodOf.size} моделей (ближние LOD всех объектов — ${Math.round(lodNote / 1e6 * 10) / 10} млн треугольников, бюджет ${TRI_BUDGET / 1e6} млн)`);
-  if (collected) note(`Коллекции (трава, кусты, камни, мусор — кисть редактора), LOD${COLLECTION_LOD}: ${placedCol} из ${collected}${thinned ? ` (массовые модели прорежены: всего ${Math.round(colTotal / 1e5) / 10} млн треугольников, бюджет ${COLLECTION_BUDGET / 1e6} млн)` : ''}${realtrees.size ? `; деревья и кусты RealTree (.rtr): моделей ${realtrees.size}, приближённо — ветви трубками по узлам, листва карточками у концов ветвей (сетку игра строит сама)${treeInst ? `, не разобрано ${treeInst} экземпляров` : ''}` : ''}`);
+  if (collected) note(`Коллекции (трава, кусты, камни, мусор — кисть редактора), LOD${COLLECTION_LOD}: ${placedCol} из ${collected}${thinned ? ` (массовые модели прорежены: всего ${Math.round(colTotal / 1e5) / 10} млн треугольников, бюджет ${COLLECTION_BUDGET / 1e6} млн)` : ''}${realtrees.size ? `; деревья и кусты RealTree (.rtr): моделей ${realtrees.size}${rtMeshes.size ? ', приближённо — ветви трубками по узлам, листва карточками у концов ветвей (сетку игра строит сама)' : ''}${treeInst ? `, не разобрано ${treeInst} экземпляров (метки)` : ''}` : ''}`);
   if (noModel) note(`Без модели (логика, точки, звук, частицы, свет): ${noModel}`);
   if (markers.length || treeMarks.length) note(`Метки (скрыты, включаются в списке мешей): частицы ${markers.filter((x) => x.kind === 'particle').length}, свет ${markers.filter((x) => x.kind === 'light').length}, деревья RealTree ${treeMarks.length}`);
   if (skinned) note(`Модели со скелетом (люди, животные) — в bind-позе: ${skinned}`);

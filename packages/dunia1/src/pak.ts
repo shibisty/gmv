@@ -9,7 +9,7 @@ import { lzo1xDecompress } from '@gmvjs/codecs';
 import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
-import { duniaHash } from './fat';
+import { duniaHash, LEVEL_MARK, type DuniaArchiveApi, type DuniaWorld, type FatRef, type LevelSpec } from './fat';
 
 export const PAK_CHUNK = 0x10000;
 
@@ -104,7 +104,7 @@ const SKIP_RE = /^(sound(_[a-z]+)?|shadersobj)\.pak$/i;
 /** Order: data first, localization, the patch last (overrides). */
 const rank = (name: string) => (/^patch\.pak$/i.test(name) ? 3 : /^data\.pak$/i.test(name) ? 0 : 1);
 
-interface AvatarEntry extends ArchiveEntry { pe: PakEntry; file: BlobFile }
+interface AvatarEntry extends ArchiveEntry { pe: PakEntry; file: BlobFile; text?: string; ref?: FatRef }
 
 /** All Avatar .pak files of the selection (or the game folder) as one archive; opened via the first. */
 export async function openAvatarArchive(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive | null> {
@@ -127,15 +127,55 @@ export async function openAvatarArchive(file: BlobFile, siblings: readonly BlobF
     const hd = byHash.get(duniaHash(e.path.replace(/\.xbt$/, '_mip0.xbt')));
     if (hd && hd.pe.size > 0) byHash.set(h, { path: e.path, size: hd.size, pe: hd.pe, file: hd.file });
   }
-  const entries = [...byHash.values()].sort((a, b) => a.path.localeCompare(b.path));
   const byHashOf = (p: string) => byHash.get(duniaHash(p)) ?? null;
-  return createArchive<AvatarEntry>({
+  const refOf = (e: AvatarEntry): FatRef => (e.ref ??= { fe: { hash: e.pe.hash, size: e.pe.size, scheme: 2, csize: pakPackedSize(e.pe), off: e.pe.off, chunks: e.pe.chunks }, dat: e.file });
+  // worlds: worlds/<world>/generated/<world>.game.xml; its maps (levels/<map>.nomad) become virtual level files
+  const worlds = new Map<string, DuniaWorld>();
+  for (const e of byHash.values()) {
+    const m = /^worlds\/([^/]+)\/generated\/([^/]+)\.game\.xml$/.exec(e.path);
+    if (!m || m[1] !== m[2]) continue;
+    const gameXml = refOf(e);
+    worlds.set(m[1]!, { name: m[1]!, gameXml, dat: e.file, end: 0, files: () => [] });
+  }
+  const levelEntries: AvatarEntry[] = [];
+  await Promise.all([...worlds.values()].map(async (w) => {
+    let maps: Array<{ dir: string; x: number; y: number; cx: number; cy: number }> = [];
+    try {
+      const { xmlElements } = await import('./rml');
+      for (const el of xmlElements(await readPakEntry(w.dat, byHash.get(w.gameXml.fe.hash)!.pe))) {
+        if (el.name !== 'Map' || !el.attrs.Name) continue;
+        const dir = el.attrs.Name.replace(/\\/g, '/').toLowerCase().split('/').slice(0, -1).join('/');
+        maps.push({ dir, x: +el.attrs.SectorOffsetX! || 0, y: +el.attrs.SectorOffsetY! || 0, cx: +el.attrs.CountX! || 0, cy: +el.attrs.CountY! || 0 });
+      }
+    } catch { maps = []; }
+    for (const m of maps) {
+      if (m.cx <= 0 || m.cy <= 0 || !/^levels\/[^/]+$/.test(m.dir)) continue;
+      const map = m.dir.slice('levels/'.length);
+      const spec: LevelSpec = { world: w.name, name: map, x0: m.x, y0: m.y, w: m.cx, h: m.cy, game: 'avatar', map: m.dir };
+      const text = LEVEL_MARK + JSON.stringify(spec);
+      const path = maps.length > 1 ? `worlds/${w.name}/${map}.avlevel` : `worlds/${w.name}/${w.name}.avlevel`;
+      levelEntries.push({ path, size: text.length, pe: byHash.get(w.gameXml.fe.hash)!.pe, file: w.dat, text });
+    }
+  }));
+  const levelIndex = new Map(levelEntries.map((e) => [e.path, e]));
+  const entries = [...levelEntries, ...byHash.values()].sort((a, b) => a.path.localeCompare(b.path));
+  const api: DuniaArchiveApi = {
+    duniaWorld: (name) => worlds.get(name.toLowerCase()) ?? null,
+    duniaWorlds: () => [...worlds.values()],
+    datRefs: () => [],
+    readRef: (r, head) => readPakEntry(r.dat, { hash: r.fe.hash, size: r.fe.size, off: r.fe.off, chunks: r.fe.chunks! }, head),
+    refByHash: (h) => { const e = byHash.get(h >>> 0); return e ? refOf(e) : undefined; },
+    nameOfHash: (h) => byHash.get(h >>> 0)?.pe.name,
+    refByPath: (p) => { const e = byHashOf(p); return e ? refOf(e) : undefined; },
+  };
+  const arc = createArchive<AvatarEntry>({
     name: paks.length > 1 ? `${paks[0]!.name} … (${paks.length} .pak)` : file.name,
     kind: 'avatar-pak',
     version: 4,
     entries,
-    lookup: (p) => byHashOf(p),
-    read: (e) => readPakEntry(e.file, e.pe),
+    lookup: (p) => levelIndex.get(p.replace(/\\/g, '/').toLowerCase()) ?? byHashOf(p),
+    read: (e) => (e.text !== undefined ? Promise.resolve(new TextEncoder().encode(e.text)) : readPakEntry(e.file, e.pe)),
     findTexture: (p) => (/\.xbt$/i.test(p) ? byHashOf(p) : null),
   });
+  return Object.assign(arc, api);
 }
