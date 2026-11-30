@@ -5,6 +5,7 @@ import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
+import type { LoadContext } from '@gmvjs/core/plugin';
 import { decodeLeadTexture, leadMaterialTextures, leadTexture, parseLeadMesh, parseLeadSkeleton } from './lead';
 import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
@@ -191,7 +192,7 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
  * SCX_* / SCC_* materials) and the skeleton (big-endian Bone records); the geometry is in `<name>_l3d` (40-byte skinned
  * vertices with per-section bone maps). Animations live in AnimationsBundle — not read yet.
  */
-async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader): Promise<Model> {
+async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadContext): Promise<Model> {
   const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
   if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
   const secs = parseLeadMesh((await pkg.reader(le)).u8);
@@ -208,9 +209,10 @@ async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader): Promise<Mo
     if (list.every(isMat)) mats = list;
   }
   const bonesRaw = parseLeadSkeleton(u8);
-  // bones: world matrices in our space (mirrored Y), local = parent⁻¹ · world, offset = world⁻¹
+  // bones: world matrices in our space (mirrored Y; the stored quaternions are conjugated, as in UE), local = parent⁻¹ · world,
+  // offset = world⁻¹
   const F = (m: ArrayLike<number>) => { const o = Float64Array.from(m); o[1] = -o[1]!; o[4] = -o[4]!; o[6] = -o[6]!; o[9] = -o[9]!; o[13] = -o[13]!; return o; };
-  const world = bonesRaw.map((b) => { const m = F(quatMat([b.q[3]!, b.q[0]!, b.q[1]!, b.q[2]!], b.t)); for (const k of [12, 13, 14]) m[k] = m[k]! * S; return m; });
+  const world = bonesRaw.map((b) => { const m = F(quatMat([b.q[3]!, -b.q[0]!, -b.q[1]!, -b.q[2]!], b.t)); for (const k of [12, 13, 14]) m[k] = m[k]! * S; return m; });
   const nodes: SkeletonNode[] = bonesRaw.map((b, i) => ({ name: b.name, parent: b.parent, local: b.parent >= 0 ? mulCol(rigidInv(world[b.parent]!), world[i]!) : world[i]!, offset: rigidInv(world[i]!) }));
   const missing: string[] = [], meshes: Mesh[] = [];
   let verts = 0, tris = 0;
@@ -230,12 +232,22 @@ async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader): Promise<Mo
     if (!sec.normals) m.nor = computeNormals(m.pos, m.indices);
     meshes.push(m); verts += n; tris += I.length / 3;
   }
-  const info = [`Splinter Cell: Conviction SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic})`, `Секций ${secs.length}, вершин ${verts}, треугольников ${tris}, костей ${nodes.length}`, 'Анимации (AnimationsBundle) пока не читаются'];
+  const info = [`Splinter Cell: Conviction SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic})`, `Секций ${secs.length}, вершин ${verts}, треугольников ${tris}, костей ${nodes.length}`];
   if (missing.length) info.push(`Материалы без текстуры: ${[...new Set(missing)].join('; ')}`);
   if (!nodes.length) return { meshes, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
   const skeleton = new NodeSkeleton(nodes);
   skeleton.pose(null, 0, false);
-  return { meshes, skeleton, motions: [], bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
+  // animations: the clips of data/AnimationsBundle in the opened game folder, read on selection
+  const motions: NodeMotion[] = [];
+  // body clips only for the biped skeleton (bones 0–52: root, hips, spine, arms, legs), not for weapons and cameras
+  if (ctx && nodes.length > 52 && /hips/i.test(nodes[1]!.name)) {
+    const { leadClips, leadClipFor, leadMotion, parseLeadClip } = await import('./leadanim');
+    const clips = (await leadClips(ctx.archives)).filter((c) => leadClipFor(exp.name, c.name));
+    for (const c of clips) motions.push({ kind: 'node', name: c.name, tps: 15, chan: new Map(), duration: 0, source: 'model',
+      load: async () => ({ ...leadMotion(c.name, parseLeadClip(new Uint8Array(await c.blob.slice(c.off, c.off + c.size).arrayBuffer())), nodes, S), source: 'model' }) } as NodeMotion);
+    info.push(motions.length ? `Анимаций ${motions.length} (data/AnimationsBundle)` : 'Анимации: откройте папку игры с data/AnimationsBundle');
+  }
+  return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };
 }
 
 const leadMats = new WeakMap<UPackage, Map<number, Promise<MatInfo>>>();
@@ -320,9 +332,9 @@ interface Bone { name: string; q: number[]; t: number[]; parent: number }
 /** UE rotations (quaternion x, y, z, w; conjugated for non-root bones) into our space with mirrored Y: [w, x, y, z]. */
 const boneQuat = (x: number, y: number, z: number, w: number, root: boolean): number[] => (root ? [w, -x, y, -z] : [w, x, -y, z]);
 
-export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
+export async function loadUe2SkeletalMesh(main: VFile, ctx?: LoadContext): Promise<Model> {
   const { pkg, exp, r } = await exportOf(main);
-  return ue2Skeletal(pkg, exp, r, true);
+  return ue2Skeletal(pkg, exp, r, true, ctx);
 }
 
 const skelCache = new WeakMap<UPackage, Map<UExport, Promise<Mesh[]>>>();
@@ -415,8 +427,8 @@ function ctSkeleton<B>(pkg: UPackage, r: UReader, nPoints: number, bone: (x: URe
   return { bonesRaw: bones.list, animRef, weightIdx, boneInf };
 }
 
-async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean): Promise<Model> {
-  if (pkg.lead) return leadSkeletal(pkg, exp, r);
+async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean, ctx?: LoadContext): Promise<Model> {
+  if (pkg.lead) return leadSkeletal(pkg, exp, r, withAnims ? ctx : undefined);
   const props = readProps(pkg, r);
   skip(r, 25 + 16);
   // ULodMesh

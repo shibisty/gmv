@@ -209,3 +209,84 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     expect(b[1]!.q).toEqual([0, 0, 0, 1]);
   });
 });
+
+describe('Splinter Cell: Conviction animations (AnimationsBundle)', () => {
+  /** A packed rotation: index of the dropped component in the top 2 bits, three 10-bit components from the low bits up. */
+  const pack = (i: number, a: number, b: number, c: number) => ((i << 30) | (Math.round(c / (Math.SQRT1_2 / 511.5) + 511.5) << 20) | (Math.round(b / (Math.SQRT1_2 / 511.5) + 511.5) << 10) | Math.round(a / (Math.SQRT1_2 / 511.5) + 511.5)) >>> 0;
+  /** A clip: bones 0 and 1 every frame (2 frames), bone 2 by keys (2 keys), the path with heading and position. */
+  const clip = () => {
+    const u = new Uint8Array(0x200), dv = new DataView(u.buffer);
+    dv.setUint32(0, 0x1a446e41, true); dv.setUint32(4, 0x107, true);
+    u[0x14] = 0b011; u[0x30] = 0b100;
+    dv.setFloat32(0xa0, 1 / 15, true);
+    const T = (k: number, at: number) => dv.setUint32(0xa4 + k * 4, at / 4, true);
+    // the path at 0xc4: heading (i16), x, y, z (f32), 2 frames each
+    let p = 0xc4;
+    const track = (type: number, ch: number, vals: number[]) => {
+      const size = 12 + vals.length * (type === 4 ? 2 : 4), sz = (size + 3) & ~3;
+      dv.setUint32(p, sz, true); u[p + 4] = type; u[p + 6] = ch; u[p + 7] = 0x3f; dv.setUint16(p + 8, vals.length, true); dv.setUint16(p + 10, 15, true);
+      vals.forEach((v, i) => (type === 4 ? dv.setInt16(p + 12 + i * 2, v, true) : dv.setFloat32(p + 12 + i * 4, v, true)));
+      p += sz;
+    };
+    T(2, p);
+    track(4, 1, [16384, 0]); track(3, 3, [10, 10]); track(3, 4, [0, 0]); track(3, 5, [90, 80]);
+    p += 4;
+    // rotations every frame, frame by frame: 2 bones × 2 frames (frame 1: the hips 90° about Z)
+    T(5, p);
+    dv.setUint32(p, 16 + 16, true); u[p + 4] = 8; u[p + 7] = 0x3e; dv.setUint16(p + 8, 8, true); dv.setUint16(p + 10, 2, true); dv.setUint32(p + 12, 15, true);
+    [pack(0, 0, 0, 0), pack(0, 0, 0, 0), pack(0, 0, 0, 0), pack(0, 0, 0, Math.SQRT1_2)].forEach((w, i) => dv.setUint32(p + 16 + i * 4, w, true));
+    p += 32;
+    // key rotations: bone 2, keys at 0 and 1/15 s
+    T(6, p);
+    dv.setUint32(p, 16 + 8 + 8, true); u[p + 4] = 10; dv.setUint16(p + 8, 2, true); dv.setUint32(p + 12, 4, true);
+    dv.setFloat32(p + 16, 0, true); dv.setFloat32(p + 20, 1 / 15, true);
+    dv.setUint32(p + 24, pack(0, 0, 0, 0), true); dv.setUint32(p + 28, pack(0, 0.5, 0, 0), true);
+    return u;
+  };
+
+  it('packed rotations: the dropped largest component by its index, the others over ±1/√2', async () => {
+    const { leadQuat } = await import('../src/leadanim');
+    const near = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 2));
+    near(leadQuat(0x1ff7fdff), [1, 0, 0, 0]);
+    near(leadQuat(pack(0, 0, 0, Math.SQRT1_2)), [Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+    near(leadQuat(pack(2, 0.6, 0, 0)), [0.6, 0, 0.8, 0]);
+  });
+
+  it('a clip: bone masks, rotations every frame, key rotations and the path', async () => {
+    const { parseLeadClip } = await import('../src/leadanim');
+    const c = parseLeadClip(clip());
+    expect([c.frames, c.fps, c.rotBones, c.keyBones, c.keyTimes.length]).toEqual([2, 15, [0, 1], [2], 2]);
+    expect(Array.from(c.pos!)).toEqual([10, 0, 90, 10, 0, 80]);
+    expect(Array.from(c.yaw!)).toEqual([16384, 0]);
+  });
+
+  it('the bundle directory with names from the debug info; the clip on a skeleton: bind · rotation, the path turned by the heading', async () => {
+    const { leadMotion, parseLeadClip, readLeadBundle } = await import('../src/leadanim');
+    const body = clip(), u = new Uint8Array(0x28 + 8 + 64 + body.length), dv = new DataView(u.buffer);
+    dv.setUint32(0, 1, true); dv.setUint32(4, 2, true); dv.setUint32(12, 0x28, true);
+    dv.setUint32(0x28, 2, true);
+    // a whole clip and its streamed piece (left out)
+    dv.setUint32(0x30, 0x1234, true); dv.setUint32(0x34, 72, true); dv.setUint32(0x38, body.length, true); u.set([0x6d, 0x61, 0x62], 0x3c);
+    dv.setUint32(0x50, 0x5678, true); dv.setUint32(0x54, 72, true); dv.setUint32(0x58, 16, true); u.set([0x4d, 0x61, 0x42], 0x5c);
+    u.set(body, 0x28 + 72);
+    const dbg = new Uint8Array(4 + 164), dd = new DataView(dbg.buffer);
+    dd.setUint32(0, 1, true); dd.setUint32(4, 0x1234, true); dbg.set(new TextEncoder().encode('npc_idle_0.mab'), 8);
+    const list = await readLeadBundle(blob(u, 'Animations.bundle'), blob(dbg, 'Animations.bundleDebugInfo'));
+    expect(list.map((e) => [e.name, e.off, e.size])).toEqual([['npc_idle_0', 0x28 + 72, body.length]]);
+    const bytes = new Uint8Array(await list[0]!.blob.slice(list[0]!.off, list[0]!.off + list[0]!.size).arrayBuffer());
+    const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const nodes = [{ name: 'Root', parent: -1, local: I, offset: I }, { name: 'Hips', parent: 0, local: I, offset: I }, { name: 'Spine', parent: 1, local: I, offset: I }];
+    const m = leadMotion('npc_idle_0', parseLeadClip(bytes), nodes, 0.01);
+    expect([...m.chan.keys()].sort()).toEqual([0, 1, 2]);
+    // frame 1: heading −90° relative: the root turns about Z (mirrored: +90°) and so does the path: (10, 0) → (0, −10), from the start
+    // (−10, −10), mirrored (−10, 10)
+    const r1 = m.chan.get(0)!.rot![1]![1];
+    expect(r1[0]).toBeCloseTo(Math.SQRT1_2, 3); expect(r1[3]).toBeCloseTo(Math.SQRT1_2, 3);
+    const p1 = m.chan.get(0)!.pos![1]![1];
+    expect(p1[0]).toBeCloseTo(-0.1, 4); expect(p1[1]).toBeCloseTo(0.1, 4); expect(p1[2]).toBeCloseTo(0.8, 4);
+    // the hips: 90° about Z in the game, −90° mirrored
+    const h1 = m.chan.get(1)!.rot![1]![1];
+    expect(h1[0]).toBeCloseTo(Math.SQRT1_2, 2); expect(h1[3]).toBeCloseTo(-Math.SQRT1_2, 2);
+    expect(m.chan.get(2)!.rot!.map(([t]) => Math.round(t * 1000) / 1000)).toEqual([0, 1]);
+  });
+});
