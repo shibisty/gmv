@@ -199,8 +199,12 @@ export function leadRecords(u8: Uint8Array, s: number, e: number, depth = 0): Le
 /** The records of a LEAD object: after the (empty) property list, a u32 with the size of the rest. */
 export function leadObjectRecords(u8: Uint8Array): LeadRec[] {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  for (let o = 0; o + 4 <= Math.min(u8.length, 64); o++) if (dv.getUint32(o, true) === u8.length - o - 4 && o + 4 < u8.length) return leadRecords(u8, o + 4, u8.length);
-  throw new Error('LEAD: не найдено начало записей объекта');
+  let err: unknown = null;
+  for (let o = 0; o + 4 <= Math.min(u8.length, 256); o++) {
+    if (dv.getUint32(o, true) !== u8.length - o - 4 || o + 4 >= u8.length) continue;
+    try { return leadRecords(u8, o + 4, u8.length); } catch (e) { err ??= e; } // a coincidence in the properties: the next match
+  }
+  throw err ?? new Error('LEAD: не найдено начало записей объекта');
 }
 
 // name hashes of LeadMesh fields
