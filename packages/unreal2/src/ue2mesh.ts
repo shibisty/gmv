@@ -197,8 +197,11 @@ async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadC
   return leadModel(exp.name, p.meshes, p.nodes, p.info, ctx);
 }
 
-/** A Conviction SkeletalMesh as meshes (bone numbers of its own skeleton) and the skeleton's nodes in our space. */
-export async function leadSkeletalParts(pkg: UPackage, exp: UExport, r: UReader): Promise<{ meshes: Mesh[]; nodes: SkeletonNode[]; info: string[] }> {
+/**
+ * A Conviction SkeletalMesh as meshes (bone numbers of its own skeleton) and the skeleton's nodes in our space. `swap[k]`
+ * replaces the mesh's material k (NPC presets: references in the preset's package).
+ */
+export async function leadSkeletalParts(pkg: UPackage, exp: UExport, r: UReader, swap: Array<{ pkg: UPackage; ref: number } | undefined> = []): Promise<{ meshes: Mesh[]; nodes: SkeletonNode[]; info: string[] }> {
   const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
   if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
   const secs = parseLeadMesh((await pkg.reader(le)).u8);
@@ -224,7 +227,7 @@ export async function leadSkeletalParts(pkg: UPackage, exp: UExport, r: UReader)
   let verts = 0, tris = 0;
   for (let s = 0; s < secs.length; s++) {
     const sec = secs[s]!, n = sec.verts.length / 3;
-    const mi = await leadMaterial(pkg, mats[sec.material] ?? 0, missing);
+    const sw = swap[sec.material], mi = sw ? await leadMaterial(sw.pkg, sw.ref, missing) : await leadMaterial(pkg, mats[sec.material] ?? 0, missing);
     const P: number[] = [], N: number[] = [], U: number[] = [], B: number[] = [], W: number[] = [];
     for (let i = 0; i < n; i++) {
       P.push(sec.verts[i * 3]! * S, -sec.verts[i * 3 + 1]! * S, sec.verts[i * 3 + 2]! * S);

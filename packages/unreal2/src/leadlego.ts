@@ -43,18 +43,22 @@ function bindWorld(nodes: readonly SkeletonNode[]): Float64Array[] {
 export async function loadLeadLego(main: VFile, ctx?: LoadContext): Promise<Model> {
   const { pkg, exp, r } = await exportOf(main);
   const props = readProps(pkg, r);
-  const partList = structArray(pkg, props.get('MeshParts')), parts = partList.map((m) => propObj(m, 'Part')).filter(Boolean);
-  // texture overrides of a part (not applied yet): listed in the details
-  const overrides = partList.flatMap((m) => [...m.values()].filter((p) => p.name.startsWith('TexOverride') && typeof p.value === 'number' && p.value).map((p) => pkg.objPath(p.value as number)));
+  // a part and its material swaps: TexOverride_ids[k] replaces the part's material k (another colour of the clothes, the
+  // arms' skin matching the head); TexOverride / TexOverride_id1 are always empty
+  const partList = structArray(pkg, props.get('MeshParts')).filter((m) => propObj(m, 'Part'));
+  const parts = partList.map((m) => propObj(m, 'Part'));
+  let swaps = 0;
   const atts = structArray(pkg, props.get('Attachments'));
   if (!parts.length) throw new Error(`${exp.name}: в пресете нет деталей (данные объекта не найдены в открытых .umd)`);
   // the skeleton: bones of all parts by name, the first part's bind pose wins (heads differ in the face bones by millimetres)
   const nodes: SkeletonNode[] = [], byName = new Map<string, number>(), meshes: Mesh[] = [], info: string[] = [], names: string[] = [], missing: string[] = [];
-  for (const ref of parts) {
-    const hit = await resolveObj(pkg, ref);
+  for (const m of partList) {
+    const ref = propObj(m, 'Part'), hit = await resolveObj(pkg, ref);
+    const swap: Array<{ pkg: UPackage; ref: number } | undefined> = [];
+    for (const p of m.values()) if (p.name === 'TexOverride_ids' && typeof p.value === 'number' && p.value) { swap[p.index] = { pkg, ref: p.value }; swaps++; }
     if (!hit || hit.exp.className !== 'SkeletalMesh') { missing.push(pkg.objPath(ref)); continue; }
     let part;
-    try { part = await leadSkeletalParts(hit.pkg, hit.exp, await hit.pkg.reader(hit.exp)); }
+    try { part = await leadSkeletalParts(hit.pkg, hit.exp, await hit.pkg.reader(hit.exp), swap); }
     catch (e) { missing.push(`${hit.exp.name} (${(e as Error).message})`); continue; }
     const map = part.nodes.map((n) => {
       let i = byName.get(n.name);
@@ -102,8 +106,7 @@ export async function loadLeadLego(main: VFile, ctx?: LoadContext): Promise<Mode
     }
     attached++;
   }
-  const head = [`Splinter Cell: Conviction NPC в сборе: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)}`, `Детали: ${names.join(', ')}${attached ? `; на костях: ${attached}` : ''}; костей ${nodes.length}`];
+  const head = [`Splinter Cell: Conviction NPC в сборе: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)}`, `Детали: ${names.join(', ')}${attached ? `; на костях: ${attached}` : ''}${swaps ? `; замен материалов: ${swaps}` : ''}; костей ${nodes.length}`];
   if (missing.length) head.push(`Не найдено: ${missing.join('; ')}`);
-  if (overrides.length) head.push(`Замены текстур (не применены): ${overrides.join(', ')}`);
   return leadModel('npc', meshes, nodes, [...head, ...new Set(info)], ctx);
 }
