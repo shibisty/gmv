@@ -6,7 +6,7 @@ import { compose, mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
 import type { LoadContext } from '@gmvjs/core/plugin';
-import { decodeLeadTexture, leadMaterialTextures, leadTexture, parseLeadMesh, parseLeadSkeleton } from './lead';
+import { decodeLeadTexture, leadMaterialTextures, leadObjectData, leadTexture, parseLeadMesh, parseLeadSkeleton } from './lead';
 import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';
@@ -162,7 +162,7 @@ const CT_UV = 1024;
 async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {
   const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
   if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
-  const secs = parseLeadMesh((await pkg.reader(le)).u8);
+  const secs = parseLeadMesh(await leadObjectData(pkg, le));
   // materials: the StaticMesh's Materials (one per section) → SCX material in a texture package → its LeadMaterial
   let mats: number[] = [];
   try { const r = await pkg.reader(exp); mats = structArray(pkg, readProps(pkg, r).get('Materials')).map((m) => propObj(m, 'Material')); } catch { /* stripped */ }
@@ -204,7 +204,7 @@ async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadC
 export async function leadSkeletalParts(pkg: UPackage, exp: UExport, r: UReader, swap: Array<{ pkg: UPackage; ref: number } | undefined> = []): Promise<{ meshes: Mesh[]; nodes: SkeletonNode[]; info: string[] }> {
   const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
   if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
-  const secs = parseLeadMesh((await pkg.reader(le)).u8);
+  const secs = parseLeadMesh(await leadObjectData(pkg, le));
   const u8 = r.u8;
   try { readProps(pkg, r); } catch { r.pos = 0; }
   // the material list: the first count n (1–255) within 512 bytes followed by n references to *_material imports
@@ -293,7 +293,7 @@ function leadMaterial(pkg: UPackage, ref: number, missing: string[]): Promise<Ma
           const base = hit.exp.name.toLowerCase(), names = [`${base}_d_l3d`, `${base}_l3d`, `${base}_diff_l3d`];
           const lt = names.map((n) => hit.pkg.exports.find((e) => e.className === 'LeadTexture' && e.name.toLowerCase() === n)).find(Boolean)
             ?? hit.pkg.exports.find((e) => e.className === 'LeadTexture' && e.name.toLowerCase().startsWith(base) && /_d_l3d$/.test(e.name.toLowerCase()));
-          if (lt) img = await decodeLeadTexture((await hit.pkg.reader(lt)).u8).catch(() => null);
+          if (lt) img = await decodeLeadTexture(await leadObjectData(hit.pkg, lt)).catch(() => null);
         }
         if (!img) return { name, alpha: 'none', twoSided: false, error: 'текстуры нет в открытых .ass' };
         // hair cards cut by the colour map's alpha; glass and blend materials are translucent

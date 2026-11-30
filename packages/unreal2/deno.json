@@ -15,7 +15,8 @@
     "./splinter-cell": "./src/games/splinter-cell.ts",
     "./splinter-cell-ct": "./src/games/splinter-cell-ct.ts",
     "./splinter-cell-da": "./src/games/splinter-cell-da.ts",
-    "./splinter-cell-conviction": "./src/games/splinter-cell-conviction.ts"
+    "./splinter-cell-conviction": "./src/games/splinter-cell-conviction.ts",
+    "./splinter-cell-blacklist": "./src/games/splinter-cell-blacklist.ts"
   },
   "publish": {
     "include": [

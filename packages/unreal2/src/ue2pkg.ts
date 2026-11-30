@@ -74,7 +74,7 @@ export class UReader {
     const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s;
   }
   /** LEAD name table entry: compact length and the characters (no null, no flags). */
-  leadName(): string { const n = this.idx(); this.need(Math.max(0, n)); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n)); this.pos += Math.max(0, n); return s; }
+  leadName(prefixed = false): string { if (prefixed) this.u32(); const n = this.idx(); this.need(Math.max(0, n)); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n)); this.pos += Math.max(0, n); return s; }
   /** FName index (Chaos Theory Versus: followed by a compact hash of the name). */
   nidx(): number { const i = this.idx(); if (hashedNames(this.ver)) this.idx(); return i; }
   /** FString: compact length (negative = UTF-16), null-terminated. */
@@ -149,6 +149,8 @@ export async function unpackSdc(u8: Uint8Array, name = ''): Promise<Uint8Array> 
  * after the first name comes the length of the next one, not a zero.
  */
 export function isLeadPackage(ver: number, lic: number, names: Uint8Array): boolean {
+  // Splinter Cell: Blacklist (v102, licensee 100–116)
+  if (ver === 102 && lic >= 100 && lic <= 130) return true;
   if (ver !== 100 || lic < 80 || lic > 95 || names.length < 2) return false;
   const n = names[0]!;
   return n > 0 && n < 64 && names.length > n + 1 && names[n + 1] !== 0;
@@ -156,6 +158,10 @@ export function isLeadPackage(ver: number, lic: number, names: Uint8Array): bool
 
 /** Splinter Cell: Chaos Theory packages (v100, licensee ≥ 83) have one more i32 before the package flags. */
 const scxHeader = (ver: number, lic: number): boolean => ver === 100 && lic >= 83;
+/** LEAD packages (Conviction v100 lic 80–95, Blacklist v102) have the same extra i32 before the flags. */
+const leadHeader = (ver: number, lic: number): boolean => (ver === 100 && lic >= 80) || (ver === 102 && lic >= 100 && lic <= 130);
+/** Blacklist, licensee ≥ 115: every name of the table is preceded by a u32 (0). */
+const leadNamePrefix = (ver: number, lic: number): boolean => ver === 102 && lic >= 115;
 /**
  * Package version: some Chaos Theory packages carry another number in the version field (442, 382, 483…) while their
  * header is the v100 one, recognised by the 0x0FF0ADDE tag after the table offsets.
@@ -181,7 +187,7 @@ export class UPackage {
   static fromBytes(data: Uint8Array, fileName = ''): UPackage {
     const p = new UPackage(fileName, async (o, e) => data.subarray(o, e));
     // LEAD packages (licensee 80–95, Conviction presets 81) also carry the extra i32
-    if (data.length >= 64) { const dv = new DataView(data.buffer, data.byteOffset, 64), x = scxHeader(pkgVersion(dv), dv.getUint16(6, true)) || (pkgVersion(dv) === 100 && dv.getUint16(6, true) >= 80) ? 4 : 0, no = dv.getInt32(16 + x, true); if (no > 0 && no < data.length) p.lead = isLeadPackage(pkgVersion(dv), dv.getUint16(6, true), data.subarray(no, no + 256)); }
+    if (data.length >= 64) { const dv = new DataView(data.buffer, data.byteOffset, 64), x = scxHeader(pkgVersion(dv), dv.getUint16(6, true)) || leadHeader(pkgVersion(dv), dv.getUint16(6, true)) ? 4 : 0, no = dv.getInt32(16 + x, true); if (no > 0 && no < data.length) p.lead = isLeadPackage(pkgVersion(dv), dv.getUint16(6, true), data.subarray(no, no + 256)); }
     p.parseTables(data, 0, data, 0, data.length);
     return p;
   }
@@ -201,7 +207,7 @@ export class UPackage {
     let names = await read(no, nEnd);
     if (!p.lead) p.lead = isLeadPackage(ver, lic, names);
     for (let k = 0; k < 6; k++) {
-      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(p.lead ? r.leadName() : r.name(ver, lic, no)); break; }
+      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(p.lead ? r.leadName(leadNamePrefix(ver, lic)) : r.name(ver, lic, no)); break; }
       catch (e) { if (nEnd >= size) throw e; nEnd = Math.min(size, no + (nEnd - no) * 4); names = await read(no, nEnd); }
     }
     const t0 = Math.min(io, eo), tail = await read(t0, size);
@@ -218,7 +224,7 @@ export class UPackage {
     if (this.ver < 60 || (this.ver > 140 && !hashedNames(this.ver))) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if ([nn, en, inn].some((n) => n < 0 || n > 4_000_000) || [no, eo, io].some((o) => o < 0 || o > size)) throw new Error(`${this.fileName}: повреждённый заголовок пакета`);
-    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(this.lead ? r.leadName() : r.name(this.ver, this.lic)); }
+    if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(this.lead ? r.leadName(leadNamePrefix(this.ver, this.lic)) : r.name(this.ver, this.lic)); }
     const t = new UReader(tail);
     t.pos = io - tailOff;
     // Chaos Theory Versus (v175): every name reference in the tables carries a compact hash of the name after it
@@ -228,7 +234,9 @@ export class UPackage {
     for (let i = 0; i < inn; i++) this.imports.push({ classPackage: nm(), className: nm(), outer: t.i32(), name: nm() });
     t.pos = eo - tailOff;
     for (let i = 0; i < en; i++) {
-      const classIndex = t.idx(), superIndex = t.idx(), outer = t.i32(), name = nm(), flags = t.u32(), sz = t.idx(), offset = sz > 0 ? t.idx() : 0;
+      const classIndex = t.idx(), superIndex = t.idx(), outer = t.i32(), name = nm(), flags = t.u32();
+      if (this.lead && this.ver === 102) t.u32(); // Blacklist: one more u32 (0) after the flags
+      const sz = t.idx(), offset = sz > 0 ? t.idx() : 0;
       this.exports.push({ classIndex, superIndex, outer, name, flags, size: sz, offset, className: '' });
     }
     for (const e of this.exports) e.className = e.classIndex === 0 ? 'Class' : this.objName(e.classIndex);

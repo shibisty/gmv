@@ -2,7 +2,7 @@
 // containers, LEAD package tables and a LeadMesh read as a StaticMesh.
 import { describe, expect, it } from 'vitest';
 import { lzxDecompress, xmemDecompress } from '../src/lzx';
-import { isEpck, parseLeadSkeleton, leadMaterialTextures, leadObjectRecords, leadTexture, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
+import { isEpck, parseLeadSkeleton, leadHash, leadMaterialTextures, leadObjectRecords, leadTexture, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
 import { readProps, UPackage, UReader } from '../src/ue2pkg';
 import { loadUe2StaticMesh } from '../src/ue2mesh';
 import { W } from '@gmvjs/test-utils/ue2';
@@ -63,25 +63,29 @@ function leadMesh(): Uint8Array {
   return cat(u32(0), u32(body.length), body);
 }
 
-/** LEAD package: v100/90, the extra i32 before the flags, u32 names in the tables, names without nulls and flags. */
-function leadPackage(lic = 90): Uint8Array {
+/**
+ * LEAD package: v100/90, the extra i32 before the flags, u32 names in the tables, names without nulls and flags.
+ * Blacklist (v102): one more u32 after an export's flags; from licensee 115 a u32 before every name. `stub` replaces
+ * the LeadMesh's bytes (Blacklist keeps the geometry in the .ass).
+ */
+function leadPackage(lic = 90, ver = 100, stub?: Uint8Array): Uint8Array {
   const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'StaticMesh', 'LeadMesh', 'Tri', 'Tri_l3d', 'All', 'CollisionShape', 'Group', 'Tag', 'DrawScale', 'Location', 'Vector', 'Matrix', 'Plane', 'XPlane', 'YPlane', 'ZPlane', 'WPlane', 'X', 'Y', 'Z', 'W'];
   const ni = (s: string) => names.indexOf(s);
-  const mesh = leadMesh(), sm = new W().i32(0).u;
+  const mesh = stub ?? leadMesh(), sm = new W().i32(0).u;
   const w = new W();
-  w.i32(0x9e2a83c1).u16(100).u16(lic).i32(0).i32(1);
+  w.i32(0x9e2a83c1).u16(ver).u16(lic).i32(0).i32(1);
   const hdr = w.b.length;
   w.i32(0).i32(0).i32(0).i32(0).i32(0).i32(0); // tables, patched below
   while (w.b.length < 64) w.u8(0);
   const no = w.b.length;
-  for (const n of names) w.idx(n.length).bytes([...n].map((c) => c.charCodeAt(0)));
+  for (const n of names) { if (ver === 102 && lic >= 115) w.i32(0); w.idx(n.length).bytes([...n].map((c) => c.charCodeAt(0))); }
   const offSm = w.b.length; w.bytes(sm);
   const offMesh = w.b.length; w.bytes(mesh);
   const io = w.b.length;
   const imp: Array<[string, string, number, number]> = [['Core', 'Package', 0, ni('Engine')], ['Core', 'Class', -1, ni('StaticMesh')], ['Core', 'Class', -1, ni('LeadMesh')], ['Core', 'Class', -1, ni('CollisionShape')]];
   for (const [p, c, o, n] of imp) w.i32(ni(p)).i32(ni(c)).i32(o).i32(n);
   const eo = w.b.length;
-  const exp = (cls: number, outer: number, name: number, size: number, off: number) => { w.idx(cls).idx(0).i32(outer).i32(name).i32(0x00050000).idx(size); if (size > 0) w.idx(off); };
+  const exp = (cls: number, outer: number, name: number, size: number, off: number) => { w.idx(cls).idx(0).i32(outer).i32(name).i32(0x00050000); if (ver === 102) w.i32(0); w.idx(size); if (size > 0) w.idx(off); };
   exp(-4, 0, ni('All'), 0, 0); // an empty object
   exp(-2, 0, ni('Tri'), sm.length, offSm);
   exp(-3, 0, ni('Tri_l3d'), mesh.length, offMesh);
@@ -93,7 +97,7 @@ function leadPackage(lic = 90): Uint8Array {
 }
 
 /** EPCK container with stored pages; files: [path, size, chunks [offset in the file, bytes]]. */
-function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>): Uint8Array {
+function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>, xor = 0xb7): Uint8Array {
   const s = new W().str('PC_TEST').idx(files.length);
   files.forEach(([p, size], i) => s.i32(0x1000 + i).str(p.slice(p.lastIndexOf('\\') + 1)).str(p).idx(size));
   let packed = 0;
@@ -101,7 +105,7 @@ function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>): Uint
   s.idx(files.length);
   files.forEach(([, , chunks], i) => {
     s.i32(0x1000 + i).idx(chunks.length);
-    for (const [orig, bytes] of chunks) { s.idx(orig).idx(packed).idx(bytes.length); packed += bytes.length; for (const b of bytes) data.push(b ^ 0xb7); }
+    for (const [orig, bytes] of chunks) { s.idx(orig).idx(packed).idx(bytes.length); packed += bytes.length; for (const b of bytes) data.push(b ^ xor); }
   });
   const start = Math.ceil(s.b.length / 0x20000) * 0x20000;
   while (s.b.length < start) s.u8(0);
@@ -349,5 +353,40 @@ describe('Splinter Cell: Conviction animations (AnimationsBundle)', () => {
     expect((await leadPropClips(clips, 'sk_policecar_01', 23, 'CAR_0_Root')).map((c) => c.name)).toEqual(['m07_lincm_se231_spec_carcrash_car_1']);
     expect((await leadPropClips(clips, 'sk_hummer_01', 23, 'CAR_0_Root')).map((c) => c.name)).toEqual(['m07_lincm_se231_spec_carcrash_car_1', 'm00_sexx_hummerexit_dooropenings_1']);
     expect((await leadPropClips(clips, 'sk_c00_forklift_01', 9, 'Cust100_0_Root')).map((c) => c.name)).toEqual(['c04_modzo_se195_spec_forklift']);
+  });
+});
+
+describe('Splinter Cell: Blacklist (LEAD, packages v102)', () => {
+  it('resource ids: CRC-32 (MSB first, initial 0, final ~0) of the lower-case object path', () => {
+    expect(leadHash('pk-adv_01-objects.all.adv_01_misroomshelf_02_l3d')).toBe(0x36a14a54);
+    expect(leadHash('')).toBe(0xffffffff);
+  });
+
+  it('package tables: a u32 before every name (licensee ≥ 115), one more u32 after the export flags', async () => {
+    for (const lic of [113, 116]) {
+      const u = leadPackage(lic, 102);
+      const pkg = await UPackage.open(async (s, e) => u.subarray(s, e), u.length, 'test.usx', { lead: true });
+      expect([pkg.ver, pkg.lic, pkg.names[8]]).toEqual([102, lic, 'Tri_l3d']);
+      expect(pkg.exports.map((e) => `${e.className}:${e.name}`)).toEqual(['CollisionShape:All', 'StaticMesh:Tri', 'LeadMesh:Tri_l3d', 'CollisionShape:CollisionShape_26']);
+      expect(UPackage.fromBytes(u, 'test.usx').lead).toBe(true);
+    }
+  });
+
+  it('a plain (not XORed) container; the LeadMesh is a stub and its geometry comes from the .ass by the object path', async () => {
+    const stub = new W().i32(0).i32(5).u8(1).u8(0).u;
+    const u = leadPackage(116, 102, stub), mesh = leadMesh();
+    const umd = blob(epck([['staticmeshes\\bltest.usx', u.length, [[0, u]]]], 0), 'S_TEST_Global_00_strm.umd');
+    expect((await readLeadUmd(umd)).xor).toBe(0);
+    // .ass version 7: the meshes' list 0x5f463ef9 [id, absolute offset, size]
+    const pad = new Uint8Array(9);
+    const item = (id: number, off: number, size: number) => { const x = cat(rec(0x76169c9b, 8, u32(id)), rec(0x9ededad3, 8, u32(off)), rec(0xf12b7ed1, 8, u32(size))); return cat(u32(x.length), x); };
+    const listLen = rec(0x5f463ef9, 2, cat(u32(1), item(0, 0, 0))).length, at = 8 + listLen + pad.length;
+    const list = rec(0x5f463ef9, 2, cat(u32(1), item(leadHash('bltest.tri_l3d'), at, mesh.length)));
+    const ass = blob(epckStream(cat(u32(7), u32(list.length), list, pad, mesh)), 'S_TEST_Global_00_strm_m.ass');
+    const a = await openLeadUmd(umd, [umd, ass]);
+    expect(a.entries.map((e) => e.path)).toEqual(['bltest/tri.ue2sm']);
+    const m = await loadUe2StaticMesh(a.fileOf(a.entries[0]!));
+    expect(m.meshes[0]!.vertexCount).toBe(3);
+    expect([...m.meshes[0]!.pos.slice(3, 6)]).toEqual([1, -0, 0]);
   });
 });

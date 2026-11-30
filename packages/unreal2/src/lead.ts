@@ -13,7 +13,7 @@
 import { readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 import { xmemDecompress } from './lzx';
-import { UPackage, UReader } from './ue2pkg';
+import { UPackage, UReader, type UExport } from './ue2pkg';
 
 export const EPCK_MAGIC = 0x4b435045;
 export const isEpck = (h: Uint8Array): boolean => h.length >= 4 && h[0] === 0x45 && h[1] === 0x50 && h[2] === 0x43 && h[3] === 0x4b;
@@ -89,7 +89,7 @@ export class Epck {
 
 export interface LeadChunk { orig: number; packed: number; size: number }
 export interface LeadFile { id: number; name: string; size: number; chunks: LeadChunk[] }
-export interface LeadUmd { file: BlobFile; epck: Epck; tag: string; files: LeadFile[]; dataStart: number }
+export interface LeadUmd { file: BlobFile; epck: Epck; tag: string; files: LeadFile[]; dataStart: number; /** byte key of the file data (Conviction 0xB7, Blacklist none) */ xor: number }
 
 /** Directory of an EPCK .umd (read from the start of the unpacked stream). */
 export async function readLeadUmd(file: BlobFile): Promise<LeadUmd> {
@@ -112,7 +112,11 @@ export async function readLeadUmd(file: BlobFile): Promise<LeadUmd> {
       }
       const dataStart = Math.ceil(r.pos / 0x20000) * 0x20000;
       for (const f of files) f.chunks.sort((a, b) => a.orig - b.orig);
-      return { file, epck, tag, files, dataStart };
+      const umd: LeadUmd = { file, epck, tag, files, dataStart, xor: 0xb7 };
+      // the key: the first package whose head is here starts with the UE magic, plain or XORed
+      const pk = files.find((f) => /\.(u|usx|ukx|utx|unr|ulx)$/i.test(f.name) && f.chunks[0]?.orig === 0);
+      if (pk) { const at = dataStart + pk.chunks[0]!.packed, h = await epck.read(at, at + 4); if (h[0] === 0xc1 && h[1] === 0x83 && h[2] === 0x2a && h[3] === 0x9e) umd.xor = 0; }
+      return umd;
     } catch (e) {
       if (n >= epck.size || !(e instanceof RangeError || /за концом|need|границ/i.test(String(e)))) throw e;
     }
@@ -152,7 +156,7 @@ export async function readVirtual(v: { sources: Source[] }, s: number, e: number
       if (hi <= lo) continue;
       const at = src.umd.dataStart + c.packed + (lo - c.orig);
       const d = await src.umd.epck.read(at, at + (hi - lo));
-      for (let i = 0; i < d.length; i++) out[lo - s + i] = d[i]! ^ 0xb7;
+      for (let i = 0; i < d.length; i++) out[lo - s + i] = d[i]! ^ src.umd.xor;
     }
   }
   return out;
@@ -324,15 +328,48 @@ async function registerAss(file: BlobFile): Promise<void> {
   const h = await epck.read(0, 8), dv = new DataView(h.buffer, h.byteOffset, 8), total = dv.getUint32(4, true);
   if (total > epck.size - 8) throw new Error('.ass: неверный размер каталога');
   const dir = await epck.read(8, 8 + total), dd = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
-  const list = leadRecords(dir, 0, dir.length).find((r) => r.name === 0x0b9c9184);
-  let off = 8 + total;
-  for (const it of list?.items ?? []) {
-    const id = it.find((r) => r.name === 0x76169c9b), sz = it.find((r) => r.name === 0xf12b7ed1);
-    if (!id || !sz) break;
-    const size = dd.getUint32(sz.off, true), key = dd.getUint32(id.off, true);
-    if (!assRes.has(key)) assRes.set(key, { epck, off, size });
-    off += size;
+  const recs = leadRecords(dir, 0, dir.length);
+  // Conviction (version 5): textures only, in data order after the directory (offsets = running sum of the sizes);
+  // Blacklist (version 7): the textures' list and the meshes' list 0x5f463ef9 carry absolute offsets 0x9ededad3
+  for (const name of [0x0b9c9184, 0x5f463ef9]) {
+    let off = 8 + total;
+    for (const it of recs.find((r) => r.name === name)?.items ?? []) {
+      const id = it.find((r) => r.name === 0x76169c9b), sz = it.find((r) => r.name === 0xf12b7ed1), at = it.find((r) => r.name === 0x9ededad3);
+      if (!id || !sz) break;
+      const size = dd.getUint32(sz.off, true), key = dd.getUint32(id.off, true);
+      if (at) off = dd.getUint32(at.off, true);
+      if (!assRes.has(key)) assRes.set(key, { epck, off, size });
+      off += size;
+    }
   }
+}
+
+/**
+ * Blacklist: ids of the .ass resources are CRC-32 (MSB first, polynomial 0x04C11DB7, initial 0, final xor ~0) of the
+ * object's lower-case path "package.group.name" (LeadMesh and LeadTexture objects; their bytes in the .umd are stubs).
+ */
+const CRC_TAB = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i << 24; for (let k = 0; k < 8; k++) c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1; t[i] = c >>> 0; }
+  return t;
+})();
+export function leadHash(s: string): number {
+  let c = 0;
+  for (let i = 0; i < s.length; i++) c = ((c << 8) ^ CRC_TAB[((c >>> 24) ^ s.charCodeAt(i)) & 0xff]!) >>> 0;
+  return (c ^ 0xffffffff) >>> 0;
+}
+/** Resource id of an export (by its path in the package). */
+export function leadObjectId(pkg: UPackage, exp: UExport): number {
+  const base = pkg.fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');
+  return leadHash(`${base}.${pkg.objPath(pkg.exports.indexOf(exp) + 1)}`.toLowerCase());
+}
+/** True if the opened .ass containers hold the export's data. */
+export function hasLeadResource(pkg: UPackage, exp: UExport): boolean { return assRes.has(leadObjectId(pkg, exp)); }
+/** The export's data: its .ass resource (Blacklist), else the object's bytes in the package. */
+export async function leadObjectData(pkg: UPackage, exp: UExport): Promise<Uint8Array> {
+  const res = assRes.get(leadObjectId(pkg, exp));
+  if (res) return res.epck.read(res.off, res.off + res.size);
+  return (await pkg.reader(exp)).u8;
 }
 function leadAss(file: BlobFile): Promise<void> {
   let p = assFiles.get(file);
@@ -410,7 +447,7 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
   const { packageArchive } = await import('./ue2archive');
   const others = siblings.filter((f) => f !== file && /\.umd$/i.test(f.name));
   // the shared container first: it holds the headers of most packages
-  others.sort((a, b) => +!/^conviction\.umd$/i.test(a.name) - +!/^conviction\.umd$/i.test(b.name));
+  others.sort((a, b) => +!/^(conviction|blacklist)\.umd$/i.test(a.name) - +!/^(conviction|blacklist)\.umd$/i.test(b.name));
   for (const f of others) {
     try { const h = await readRange(f, 0, 4); if (isEpck(h)) await leadUmd(f); } catch { /* not ours */ }
   }
@@ -439,7 +476,7 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
       if (kind !== 'sm' && kind !== 'skm') return false;
       const l = byName.get(`${e.name.toLowerCase()}_l3d`);
       const le = l === undefined ? null : pkg.exports[l]!;
-      return !!le && le.size > 0 && coveredVirtual(v, le.offset, le.offset + le.size);
+      return !!le && le.size > 0 && (coveredVirtual(v, le.offset, le.offset + le.size) || hasLeadResource(pkg, le));
     });
     for (const e of inner.entries) entries.push({ path: e.path, size: e.size, inner, e });
   }
