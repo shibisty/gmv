@@ -17,7 +17,7 @@ A package is named after the engine, not the publisher or series: `@gmvjs/4a` (M
 - the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/atmosfear`, `@gmvjs/goldsrc`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
 - the engine has no name: the package is named after the format, `@gmvjs/fce` (NFS III / High Stakes).
 
-Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK).
+Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. An engine branch that shares the package format stays in its family's package: Unreal Engine 1 games and Ubisoft's LEAD (Splinter Cell: Conviction, Blacklist) are presets of `@gmvjs/unreal2`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK).
 
 ```sh
 npm i @gmvjs/core @gmvjs/renderer @gmvjs/xray-v1             # npm
@@ -63,12 +63,12 @@ viewer.start();
 | [`@gmvjs/goldsrc`](packages/goldsrc/README.md) | `cs16` — Counter-Strike 1.6; `hl1` — Half-Life 1 (BSP v30 maps with WAD textures, MDL) | core |
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
-| [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake`, `quake2` | core |
-| [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3`, `rtcw`, `et` | core, idtech2 |
-| [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3`, `quake4` | core |
-| [`@gmvjs/unreal1`](packages/unreal1/README.md) | `ue1` — via PSK export | core, unreal2 |
-| [`@gmvjs/unreal2`](packages/unreal2/README.md) | `lineage2` — native; `ue2` — via PSK export | core |
-| [`@gmvjs/unreal3`](packages/unreal3/README.md) | `ue3` — via PSK export | core, unreal2 |
+| [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake` — Quake (BSP maps, MDL); `quake2` — Quake II (BSP maps, MD2) | core |
+| [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` — Quake III Arena; `rtcw` — Return to Castle Wolfenstein; `et` — Wolfenstein: Enemy Territory (BSP maps, MD3 / MDC) | core, idtech2 |
+| [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3` — Doom 3; `quake4` — Quake 4 (.proc levels, MD5 models and animations) | core |
+| [`@gmvjs/unreal1`](packages/unreal1/README.md) | `ue1` — via PSK export (Unreal and UT99 are read natively by `@gmvjs/unreal2`) | core, unreal2 |
+| [`@gmvjs/unreal2`](packages/unreal2/README.md) | native: `lineage2` — Lineage II; `ut2004` — Unreal Tournament 2004; `unreal2-awakening` — Unreal II: The Awakening; `splinter-cell`, `splinter-cell-ct`, `splinter-cell-da` — Splinter Cell, Chaos Theory, Double Agent (multiplayer); `splinter-cell-conviction`, `splinter-cell-blacklist` — Conviction and Blacklist (Ubisoft LEAD, a UE 2.5 branch: EPCK containers, Xbox 360 LZX); `unreal-gold`, `ut99` — Unreal Gold and UT99 (Unreal Engine 1); `ue2` — other UE2 games via PSK export | core |
+| [`@gmvjs/unreal3`](packages/unreal3/README.md) | `ut3` — Unreal Tournament 3 (native); `ue3` — other UE3 games via PSK export | core, unreal2 |
 | [`@gmvjs/unreal4`](packages/unreal4/README.md) | `ue4` — via PSK export | core, unreal2 |
 | [`@gmvjs/unreal5`](packages/unreal5/README.md) | `ue5` — via PSK export | core, unreal2 |
 | [`@gmvjs/cryengine1`](packages/cryengine1/README.md) | `farcry` | core |
@@ -84,8 +84,8 @@ viewer.start();
 | [`@gmvjs/eagl4`](packages/eagl4/README.md) | `nfsw` — NFS World | core |
 | [`@gmvjs/spintires`](packages/spintires/README.md) | `snowrunner`, `mudrunner` | core |
 | [`@gmvjs/torque3d`](packages/torque3d/README.md) | `beamng` — BeamNG.drive | core, collada |
-| [`@gmvjs/hpl1`](packages/hpl1/README.md) | `penumbra` | core, hpl2, collada, assimp |
-| [`@gmvjs/hpl2`](packages/hpl2/README.md) | `amnesia`, `amfp` | core, collada, assimp |
+| [`@gmvjs/hpl1`](packages/hpl1/README.md) | `penumbra` — Penumbra: Overture / Black Plague / Requiem | core, hpl2, collada, assimp |
+| [`@gmvjs/hpl2`](packages/hpl2/README.md) | `amnesia` — Amnesia: The Dark Descent; `amfp` — Amnesia: A Machine for Pigs | core, collada, assimp |
 | [`@gmvjs/iw`](packages/iw/README.md) | `cod` — Call of Duty via Cast export | core |
 
 ```mermaid
