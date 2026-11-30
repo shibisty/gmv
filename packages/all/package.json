@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/all",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "gmv: every engine and a build for <script>",
   "keywords": [
     "gmv",
@@ -71,9 +71,9 @@
     "@gmvjs/source2": "^0.1.2",
     "@gmvjs/spintires": "^0.1.2",
     "@gmvjs/torque3d": "^0.1.2",
-    "@gmvjs/unreal1": "^0.1.2",
-    "@gmvjs/unreal2": "^0.1.2",
-    "@gmvjs/unreal3": "^0.1.2",
+    "@gmvjs/unreal1": "^0.1.3",
+    "@gmvjs/unreal2": "^0.1.3",
+    "@gmvjs/unreal3": "^0.1.3",
     "@gmvjs/unreal4": "^0.1.2",
     "@gmvjs/unreal5": "^0.1.2",
     "@gmvjs/vostok": "^0.1.2",

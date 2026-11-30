@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/unreal3",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: Unreal Engine 3 — Unreal Tournament 3 natively, other games via PSK export",
   "keywords": [
     "gmv",
@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@gmvjs/core": "^0.1.2",
-    "@gmvjs/unreal2": "^0.1.2",
+    "@gmvjs/unreal2": "^0.1.3",
     "@gmvjs/codecs": "^0.1.2"
   },
   "devDependencies": {
