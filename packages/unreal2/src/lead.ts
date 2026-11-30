@@ -209,9 +209,11 @@ export function leadRecords(u8: Uint8Array, s: number, e: number, depth = 0): Le
 export function leadObjectRecords(u8: Uint8Array): LeadRec[] {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   let err: unknown = null;
+  // the records run to the end of the object, or stop a few bytes short of it (character meshes keep 4 more bytes)
   for (let o = 0; o + 4 <= Math.min(u8.length, 256); o++) {
-    if (dv.getUint32(o, true) !== u8.length - o - 4 || o + 4 >= u8.length) continue;
-    try { return leadRecords(u8, o + 4, u8.length); } catch (e) { err ??= e; } // a coincidence in the properties: the next match
+    const size = dv.getUint32(o, true), end = o + 4 + size;
+    if (size < 16 || end > u8.length || u8.length - end > 16) continue;
+    try { return leadRecords(u8, o + 4, end); } catch (e) { err ??= e; } // a coincidence in the properties: the next match
   }
   throw err ?? new Error('LEAD: не найдено начало записей объекта');
 }
@@ -339,8 +341,23 @@ export function leadTexture(id: number): Promise<{ width: number; height: number
   p = (async () => {
     const res = assRes.get(id);
     if (!res) return null;
-    const u8 = await res.epck.read(res.off, res.off + res.size), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-    const recs = leadRecords(u8, 0, u8.length), val = (h: number) => { const r = recs.find((x) => x.name === h); return r && r.size >= 4 ? dv.getUint32(r.off, true) : 0; };
+    return decodeLeadTexture(await res.epck.read(res.off, res.off + res.size));
+  })();
+  texCache.set(id, p);
+  return p;
+}
+
+/**
+ * A texture resource (records type, format, mips, sizes, pixels) — from an .ass, or inside a LeadTexture object
+ * (character containers PEC-*.umd have no .ass: their textures are LeadTexture objects with the same records).
+ */
+export async function decodeLeadTexture(u8: Uint8Array): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
+  {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let start = 0;
+    while (start + 8 <= u8.length && dv.getUint32(start + 4, true) !== H_TYPE) start++;
+    if (start + 8 > u8.length) return null;
+    const recs = leadRecords(u8, start, u8.length), val = (h: number) => { const r = recs.find((x) => x.name === h); return r && r.size >= 4 ? dv.getUint32(r.off, true) : 0; };
     const type = val(H_TYPE), fmt = val(H_FORMAT), w = val(H_W), h = val(H_H), data = recs.find((r) => r.name === H_DATA);
     if (!data || type !== 1 || !w || !h) return null;
     const { decodeDXT } = await import('@gmvjs/core/images/dds');
@@ -361,9 +378,7 @@ export function leadTexture(id: number): Promise<{ width: number; height: number
       return { width: w, height: h, rgba };
     }
     return null;
-  })();
-  texCache.set(id, p);
-  return p;
+  }
 }
 
 /** Texture refs of a LeadMaterial (`<material>_l3d`): the colour map is the reference 0xbd7d8f02 (0x95e5753d normal, 0x089c34b5 specular). */

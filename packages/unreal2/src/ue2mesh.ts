@@ -5,7 +5,7 @@ import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol, quatMat, rigidInv } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
-import { leadMaterialTextures, leadTexture, parseLeadMesh, parseLeadSkeleton } from './lead';
+import { decodeLeadTexture, leadMaterialTextures, leadTexture, parseLeadMesh, parseLeadSkeleton } from './lead';
 import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';
@@ -254,7 +254,14 @@ function leadMaterial(pkg: UPackage, ref: number, missing: string[]): Promise<Ma
       if (!lm) return { name, alpha: 'none', twoSided: false, error: 'нет LeadMaterial' };
       try {
         const t = leadMaterialTextures((await hit.pkg.reader(lm)).u8);
-        const img = t.diffuse ? await leadTexture(t.diffuse) : null;
+        let img = t.diffuse ? await leadTexture(t.diffuse) : null;
+        if (!img) {
+          // not in an .ass (character containers): the LeadTexture objects of the material's package, by name
+          const base = hit.exp.name.toLowerCase(), names = [`${base}_d_l3d`, `${base}_l3d`, `${base}_diff_l3d`];
+          const lt = names.map((n) => hit.pkg.exports.find((e) => e.className === 'LeadTexture' && e.name.toLowerCase() === n)).find(Boolean)
+            ?? hit.pkg.exports.find((e) => e.className === 'LeadTexture' && e.name.toLowerCase().startsWith(base) && /_d_l3d$/.test(e.name.toLowerCase()));
+          if (lt) img = await decodeLeadTexture((await hit.pkg.reader(lt)).u8).catch(() => null);
+        }
         if (!img) return { name, alpha: 'none', twoSided: false, error: 'текстуры нет в открытых .ass' };
         // hair cards cut by the colour map's alpha; glass and blend materials are translucent
         const cls = hit.exp.className, alpha = /hair/i.test(cls) ? 'test' : /glass|blend/i.test(cls) ? 'blend' : 'none';
