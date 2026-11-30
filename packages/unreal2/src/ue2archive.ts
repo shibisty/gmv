@@ -3,7 +3,7 @@
 // References between packages (a mesh from .usx → a material from .utx) are resolved against the session's open packages (by package name).
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
-import { packageRanges, UPackage, type UExport } from './ue2pkg';
+import { isSdc, packageRanges, unpackSdc, UPackage, type UExport } from './ue2pkg';
 import { UE1_MESH_CLASSES } from './ue1mesh';
 import { decodeUeTexture, resolveMaterial, TEXTURE_CLASSES, type ObjResolver } from './ue2tex';
 
@@ -82,8 +82,9 @@ export function findMaterialMatching(re: RegExp): { pkg: UPackage; ref: number }
 
 export async function openUe2Package(file: BlobFile): Promise<Ue2Archive> {
   const head = await readRange(file, 0, Math.min(file.size, 128));
-  const rr = packageRanges((s, e) => readRange(file, s, e), head, file.name);
-  const pkg = await UPackage.open(rr.read, rr.size(file.size), file.name);
+  let pkg: UPackage;
+  if (isSdc(head)) pkg = UPackage.fromBytes(await unpackSdc(new Uint8Array(await file.arrayBuffer()), file.name), file.name); // Versus .utc
+  else { const rr = packageRanges((s, e) => readRange(file, s, e), head, file.name); pkg = await UPackage.open(rr.read, rr.size(file.size), file.name); }
   const pname = packageName(file.name);
   opened.set(pname, pkg);
   const entries: Ue2Entry[] = [];

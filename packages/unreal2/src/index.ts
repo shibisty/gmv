@@ -27,16 +27,19 @@ export function pskFormat(engine: string): FormatPlugin {
   };
 }
 
+/** Chaos Theory Versus compressed package (.sdc map, .utc textures): [u32 unpacked, u32 packed] + a zlib stream. */
+const sdcHead = (h: Uint8Array): boolean => h.length >= 10 && h[8] === 0x78 && ((h[8]! << 8) | h[9]!) % 31 === 0 && u32le(h, 4) > 0 && u32le(h, 0) >= u32le(h, 4);
+
 export const unreal2Engine: EnginePlugin = defineEngine({
   id: 'unreal2',
   title: 'Unreal Engine 1–2',
   i18n: { en: EN },
   archives: [
     {
-      id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u'],
-      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && ((h[4]! | (h[5]! << 8)) <= 200 || u32le(h, 40) === 0x0ff0adde)) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) ? 1 : 0),
+      id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой; Chaos Theory Versus .utc)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u', 'utc'],
+      sniff: (h, name) => ((u32le(h, 0) === 0x9e2a83c1 && ((h[4]! | (h[5]! << 8)) <= 200 || u32le(h, 40) === 0x0ff0adde)) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) || (/\.utc$/i.test(name ?? '') && sdcHead(h)) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the header and tables are read, objects on selection
-      openFromFolder: (_h, name) => /\.(usx|utx|ukx|u)$/i.test(name),
+      openFromFolder: (_h, name) => /\.(usx|utx|ukx|u|utc)$/i.test(name),
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),
     },
     {
@@ -53,8 +56,8 @@ export const unreal2Engine: EnginePlugin = defineEngine({
       load: async (main) => (await import('./ue2mesh')).loadUe2StaticMesh(main),
     },
     {
-      id: 'ue2-map', title: 'Unreal Engine 2: карта (.unr, .ut2, .un2, .scl — ландшафт и StaticMesh)', engine: 'unreal2', extensions: ['unr', 'ut2', 'un2', 'scl'], status: 'beta',
-      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) < 300) || /^L\0i\0n\0e\0a\0g\0e\x002\0/.test(String.fromCharCode(...h.subarray(0, 16))) ? 1 : 0),
+      id: 'ue2-map', title: 'Unreal Engine 2: карта (.unr, .ut2, .un2, .scl, .sdc — ландшафт и StaticMesh)', engine: 'unreal2', extensions: ['unr', 'ut2', 'un2', 'scl', 'sdc'], status: 'beta',
+      sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) < 300) || /^L\0i\0n\0e\0a\0g\0e\x002\0/.test(String.fromCharCode(...h.subarray(0, 16))) || sdcHead(h) ? 1 : 0),
       load: async (main) => (await import('./ue2map')).loadUe2Map(main),
     },
     {

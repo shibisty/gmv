@@ -12,7 +12,7 @@ import { resolveObj } from './ue2archive';
 import { classDefaults } from './ue1class';
 import { ue1FrameParts, UE1_MESH_CLASSES } from './ue1mesh';
 import { material, staticMeshParts, ue2SkeletalStatic } from './ue2mesh';
-import { decodeL2, propNum, propObj, readProps, skipStateFrame, UPackage, UReader, type UExport, type UProp } from './ue2pkg';
+import { decodeL2, isSdc, unpackSdc, propNum, propObj, readProps, skipStateFrame, UPackage, UReader, type UExport, type UProp } from './ue2pkg';
 import { decodeUeTexture, readUeTextureMip, TEXF } from './ue2tex';
 
 const S = 0.01;
@@ -253,7 +253,8 @@ async function ue1Actor(pkg: UPackage, e: UExport, B: LevelBuilder, protos: Map<
 }
 
 export async function loadUe2Map(main: VFile): Promise<Model> {
-  const data = decodeL2(new Uint8Array(await main.arrayBuffer()), main.name);
+  const raw = new Uint8Array(await main.arrayBuffer());
+  const data = isSdc(raw) ? await unpackSdc(raw, main.name) : decodeL2(raw, main.name);
   const pkg = UPackage.fromBytes(data, main.name);
   const info: string[] = [`Карта Unreal Engine 2: ${main.name} (пакет v${pkg.ver}/${pkg.lic})`];
   const ground: Mesh[] = [];

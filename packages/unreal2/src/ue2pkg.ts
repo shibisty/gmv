@@ -30,6 +30,8 @@ export function decodeL2(u: Uint8Array, name = ''): Uint8Array {
 export class UReader {
   dv: DataView;
   pos = 0;
+  /** File offset of u8[0] (Chaos Theory Versus strings are XORed with the low byte of their offset). */
+  base = 0;
   constructor(public u8: Uint8Array, public ver = 0, public lic = 0) { this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
   need(n: number): void { if (this.pos + n > this.u8.length || n < 0) throw new Error(`Unreal: чтение за концом данных (${this.pos}+${n} > ${this.u8.length})`); }
   u8v(): number { this.need(1); return this.u8[this.pos++]!; }
@@ -53,15 +55,29 @@ export class UReader {
   /** Null-terminated string (names of packages before version 64). */
   cstr(): string { let e = this.pos; while (e < this.u8.length && this.u8[e]) e++; if (e >= this.u8.length) this.need(e - this.pos + 1); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, e)); this.pos = e + 1; return s; }
   /** Name table entry: before version 64 a null-terminated string, then a compact-length FString; flags follow. */
-  name(ver: number, lic = 0): string {
+  name(ver: number, lic = 0, base = 0): string {
+    // Chaos Theory Versus (v175): name characters XOR the low byte of their file offset (base = file offset of u8[0])
+    if (ver === 175) {
+      const n = this.idx(); this.need(Math.max(0, n));
+      let s = '';
+      for (let i = 0; i < n - 1; i++) s += String.fromCharCode(this.u8[this.pos + i]! ^ ((base + this.pos + i) & 0xff));
+      this.pos += Math.max(0, n); this.u32(); return s;
+    }
     // Splinter Cell: Chaos Theory (v100, licensee ≥ 85): a byte length, the characters and a null
     if (ver === 100 && lic >= 85) { const n = this.u8v(); this.need(n + 1); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n)); this.pos += n + 1; this.u32(); return s; }
     const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s;
   }
+  /** FName index (Chaos Theory Versus: followed by a compact hash of the name). */
+  nidx(): number { const i = this.idx(); if (this.ver === 175) this.idx(); return i; }
   /** FString: compact length (negative = UTF-16), null-terminated. */
   str(): string {
     const n = this.idx();
     if (!n) return '';
+    if (n > 0 && this.ver === 175) {
+      this.need(n); let s = '';
+      for (let i = 0; i < n - 1; i++) s += String.fromCharCode(this.u8[this.pos + i]! ^ ((this.base + this.pos + i) & 0xff));
+      this.pos += n; return s;
+    }
     if (n > 0) { this.need(n); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n - 1)); this.pos += n; return s; }
     const m = -n; this.need(m * 2);
     let s = '';
@@ -99,6 +115,27 @@ export function packageRanges(read: (off: number, end: number) => Promise<Uint8A
   };
 }
 
+/**
+ * Chaos Theory Versus compressed packages (`Maps/*.sdc`, `Textures/*-i.utc`): zlib chunks, each [u32 unpacked size,
+ * u32 packed size, zlib stream]. True for such a header (no package signature, a zlib stream at offset 8).
+ */
+export const isSdc = (h: Uint8Array): boolean => h.length >= 10 && !(h[0] === 0xc1 && h[1] === 0x83 && h[2] === 0x2a && h[3] === 0x9e) && h[8] === 0x78 && ((h[8]! << 8) | h[9]!) % 31 === 0;
+export async function unpackSdc(u8: Uint8Array, name = ''): Promise<Uint8Array> {
+  const { inflateZlib } = await import('@gmvjs/core/codecs/zlib');
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), parts: Uint8Array[] = [];
+  let p = 0, total = 0;
+  while (p + 8 <= u8.length) {
+    const us = dv.getUint32(p, true), cs = dv.getUint32(p + 4, true);
+    if (p + 8 + cs > u8.length) throw new Error(`${name}: повреждённый сжатый пакет`);
+    const d = await inflateZlib(u8.subarray(p + 8, p + 8 + cs));
+    if (d.length !== us) throw new Error(`${name}: неверный размер сжатого блока`);
+    parts.push(d); total += d.length; p += 8 + cs;
+  }
+  const out = new Uint8Array(total); let o = 0;
+  for (const d of parts) { out.set(d, o); o += d.length; }
+  return out;
+}
+
 /** Splinter Cell: Chaos Theory packages (v100, licensee ≥ 83) have one more i32 before the package flags. */
 const scxHeader = (ver: number, lic: number): boolean => ver === 100 && lic >= 83;
 /**
@@ -116,6 +153,8 @@ export class UPackage {
   names: string[] = [];
   imports: UImport[] = [];
   exports: UExport[] = [];
+  /** Chaos Theory Versus: the hash written after each name reference, as seen in the tables (to check property lists). */
+  readonly nameHash = new Map<number, number>();
   private constructor(public readonly fileName: string, private readonly readRange: RangeReader) {}
 
   /** The whole package in memory (decrypted). */
@@ -138,7 +177,7 @@ export class UPackage {
     let nEnd = Math.min(size, no + Math.max(4096, nn * 48));
     let names = await read(no, nEnd);
     for (let k = 0; k < 6; k++) {
-      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(r.name(ver, lic)); break; }
+      try { p.names = []; const r = new UReader(names); for (let i = 0; i < nn; i++) p.names.push(r.name(ver, lic, no)); break; }
       catch (e) { if (nEnd >= size) throw e; nEnd = Math.min(size, no + (nEnd - no) * 4); names = await read(no, nEnd); }
     }
     const t0 = Math.min(io, eo), tail = await read(t0, size);
@@ -152,16 +191,18 @@ export class UPackage {
     r.u16(); this.ver = pkgVersion(r.dv); this.lic = r.u16();
     if (scxHeader(this.ver, this.lic)) r.u32();
     this.flags = r.u32();
-    if (this.ver < 60 || this.ver > 140) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
+    if (this.ver < 60 || (this.ver > 140 && this.ver !== 175)) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if ([nn, en, inn].some((n) => n < 0 || n > 4_000_000) || [no, eo, io].some((o) => o < 0 || o > size)) throw new Error(`${this.fileName}: повреждённый заголовок пакета`);
     if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(r.name(this.ver, this.lic)); }
     const t = new UReader(tail);
     t.pos = io - tailOff;
-    for (let i = 0; i < inn; i++) this.imports.push({ classPackage: this.names[t.idx()] ?? '', className: this.names[t.idx()] ?? '', outer: t.i32(), name: this.names[t.idx()] ?? '' });
+    // Chaos Theory Versus (v175): every name reference in the tables carries a compact hash of the name after it
+    const nm = this.ver === 175 ? () => { const i = t.idx(); this.nameHash.set(i, t.idx()); return this.names[i] ?? ''; } : () => this.names[t.idx()] ?? '';
+    for (let i = 0; i < inn; i++) this.imports.push({ classPackage: nm(), className: nm(), outer: t.i32(), name: nm() });
     t.pos = eo - tailOff;
     for (let i = 0; i < en; i++) {
-      const classIndex = t.idx(), superIndex = t.idx(), outer = t.i32(), name = this.names[t.idx()] ?? '', flags = t.u32(), sz = t.idx(), offset = sz > 0 ? t.idx() : 0;
+      const classIndex = t.idx(), superIndex = t.idx(), outer = t.i32(), name = nm(), flags = t.u32(), sz = t.idx(), offset = sz > 0 ? t.idx() : 0;
       this.exports.push({ classIndex, superIndex, outer, name, flags, size: sz, offset, className: '' });
     }
     for (const e of this.exports) e.className = e.classIndex === 0 ? 'Class' : this.objName(e.classIndex);
@@ -181,8 +222,8 @@ export class UPackage {
   /** Object class by reference. */
   objClass(ref: number): string { return ref > 0 ? this.exports[ref - 1]?.className ?? '' : ref < 0 ? this.imports[-ref - 1]?.className ?? '' : ''; }
   /** Only the start of an object (up to n bytes), for quick checks. */
-  async readerHead(e: UExport, n: number): Promise<UReader> { return new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + Math.min(e.size, n)) : new Uint8Array(0), this.ver, this.lic); }
-  async reader(e: UExport): Promise<UReader> { return new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + e.size) : new Uint8Array(0), this.ver, this.lic); }
+  async readerHead(e: UExport, n: number): Promise<UReader> { const r = new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + Math.min(e.size, n)) : new Uint8Array(0), this.ver, this.lic); r.base = e.offset; return r; }
+  async reader(e: UExport): Promise<UReader> { const r = new UReader(e.size > 0 ? await this.readRange(e.offset, e.offset + e.size) : new Uint8Array(0), this.ver, this.lic); r.base = e.offset; return r; }
   name(i: number): string { return this.names[i] ?? `name#${i}`; }
   /** Lineage II package (version 123, licensee 16–36): its own fields in materials and animations. */
   /** Unreal II: The Awakening (ver 110, Legend licensee versions). */
@@ -194,13 +235,14 @@ export class UPackage {
   get sct(): boolean { return this.ver === 100 && this.lic >= 83; }
 }
 
-export type UPropValue = number | boolean | string | number[] | { struct: string; data: Uint8Array } | { array: Uint8Array };
+export type UPropValue = number | boolean | string | number[] | { struct: string; data: Uint8Array; props?: Map<string, UProp> } | { array: Uint8Array };
 export interface UProp { name: string; type: number; index: number; value: UPropValue }
 
 const PT = { BYTE: 1, INT: 2, BOOL: 3, FLOAT: 4, OBJECT: 5, NAME: 6, STRING: 7, CLASS: 8, ARRAY: 9, STRUCT: 10, VECTOR: 11, ROTATOR: 12, STR: 13, MAP: 14, FIXED: 15 } as const;
 
 /** Object properties (tagged UE2) up to "None". Objects as package references, names as strings. */
 export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
+  if (pkg.ver === 175) return readProps175(pkg, r);
   const out = new Map<string, UProp>();
   for (let guard = 0; guard < 4096; guard++) {
     const name = pkg.name(r.idx());
@@ -233,6 +275,108 @@ export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
     if (type !== PT.BOOL) r.pos = end;
     out.set(index ? `${name}[${index}]` : name, { name, type, index, value });
   }
+  return out;
+}
+
+/**
+ * Chaos Theory Versus (v175) properties: every name (property names, struct names, name values) is followed by a
+ * compact hash that the stored sizes do not count, and structs are tagged lists too (Vector = X, Y, Z, None). So the
+ * lists are parsed rather than skipped by size; Vector / Rotator / Color / Plane structs are packed back into the binary
+ * form the readers expect; arrays keep their bytes (with the hashes) up to the real end found by parsing their elements.
+ */
+function readProps175(pkg: UPackage, r: UReader, depth = 0): Map<string, UProp> {
+  const out = new Map<string, UProp>();
+  const fname = (x: UReader): string => {
+    const i = x.idx(), h = x.idx(), known = i === 0 ? 0 : pkg.nameHash.get(i); // None is always written with 0
+    if (i < 0 || i >= pkg.names.length || (known !== undefined && known !== h)) throw new Error(`v175: неверное имя ${i}/${h} @${x.pos}`);
+    return pkg.names[i]!;
+  };
+  for (let guard = 0; guard < 4096; guard++) {
+    const name = fname(r);
+    if (name === 'None') break;
+    const info = r.u8v(), type = info & 15, sz = (info >> 4) & 7, isArr = !!(info & 0x80);
+    const struct = type === PT.STRUCT ? fname(r) : '';
+    let size: number;
+    switch (sz) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = r.u8v(); break; case 6: size = r.u16(); break; default: size = r.i32(); }
+    let index = 0;
+    if (isArr && type !== PT.BOOL) {
+      const b = r.u8v();
+      index = b < 128 ? b : b < 192 ? ((b & 0x7f) << 8) | r.u8v() : ((b & 0x3f) << 24) | (r.u8v() << 16) | (r.u8v() << 8) | r.u8v();
+    }
+    const start = r.pos;
+    let value: UPropValue;
+    switch (type) {
+      case PT.BOOL: value = isArr; break;
+      case PT.NAME: value = fname(r); break;
+      // object references are compact indices whose stored size can be short (the tables were renumbered)
+      case PT.OBJECT: case PT.CLASS: value = size ? r.idx() : 0; break;
+      case PT.STRUCT: {
+        // a fixed size code (Vector 12, Color 4…) means a binary struct; otherwise a tagged list (even Plane, PointRegion)
+        let sub: Map<string, UProp> | null = null;
+        if (sz >= 5 && depth < 8) {
+          try { sub = readProps175(pkg, r, depth + 1); } catch { sub = null; r.pos = start; }
+        }
+        if (sub) value = { struct, data: packStruct(struct, sub), props: sub } as UPropValue;
+        else { r.need(size); value = { struct, data: r.u8.subarray(start, start + size) }; r.pos = start + size; }
+        break;
+      }
+      case PT.ARRAY: {
+        // the element type is not in the tag: tagged structs, plain values of the stored size, or names (each with a
+        // hash the size does not count); the reading after which the next property name is valid wins
+        const sizeEnd = start + size;
+        const tryEnd = (fn: (t: UReader) => void): number => {
+          try { const t = new UReader(r.u8, r.ver, r.lic); t.base = r.base; t.pos = start; fn(t); return t.pos; } catch { return -1; }
+        };
+        const nextOk = (o: number): boolean => {
+          if (o < 0 || o > r.u8.length) return false;
+          if (o === r.u8.length) return depth === 0;
+          try { const t = new UReader(r.u8, r.ver, r.lic); t.pos = o; fname(t); return true; } catch { return false; }
+        };
+        const count = (t: UReader) => { const n = t.idx(); if (n < 0 || n > 100000) throw new Error('n'); return n; };
+        const cands = [
+          tryEnd((t) => { const n = count(t); if (!n) throw new Error('empty'); for (let k = 0; k < n; k++) readProps175(pkg, t, depth + 1); }),
+          sizeEnd,
+          tryEnd((t) => { const n = count(t); for (let k = 0; k < n; k++) fname(t); }),
+        ];
+        const end = cands.find((c) => c >= sizeEnd && nextOk(c)) ?? sizeEnd;
+        r.need(end - start);
+        value = { array: r.u8.subarray(start, end) };
+        r.pos = end;
+        break;
+      }
+      default: {
+        const sub = new UReader(r.u8.subarray(start, start + size), r.ver, r.lic); sub.base = r.base + start;
+        switch (type) {
+          case PT.BYTE: value = size >= 1 ? sub.u8v() : 0; break;
+          case PT.INT: value = size >= 4 ? sub.i32() : 0; break;
+          case PT.FLOAT: value = size >= 4 ? sub.f32() : 0; break;
+          case PT.OBJECT: case PT.CLASS: value = size ? sub.idx() : 0; break;
+          case PT.STR: case PT.STRING: value = size ? sub.str() : ''; break;
+          case PT.VECTOR: value = size >= 12 ? sub.vec() : [0, 0, 0]; break;
+          case PT.ROTATOR: value = size >= 12 ? [sub.i32(), sub.i32(), sub.i32()] : [0, 0, 0]; break;
+          default: value = { array: sub.u8 };
+        }
+        r.need(size); r.pos = start + size;
+      }
+    }
+    out.set(index ? `${name}[${index}]` : name, { name, type, index, value });
+  }
+  return out;
+}
+
+/** A tagged struct of v175 packed into its binary form (Vector, Rotator, Color, Plane, Scale…), as far as known. */
+function packStruct(struct: string, p: Map<string, UProp>): Uint8Array {
+  const f = (k: string) => { const v = p.get(k)?.value; return typeof v === 'number' ? v : 0; };
+  const fields: Record<string, Array<[string, 'f' | 'i' | 'b']>> = {
+    Vector: [['X', 'f'], ['Y', 'f'], ['Z', 'f']], Rotator: [['Pitch', 'i'], ['Yaw', 'i'], ['Roll', 'i']],
+    Plane: [['X', 'f'], ['Y', 'f'], ['Z', 'f'], ['W', 'f']], Color: [['B', 'b'], ['G', 'b'], ['R', 'b'], ['A', 'b']],
+    Range: [['Min', 'f'], ['Max', 'f']], IntPoint: [['X', 'i'], ['Y', 'i']],
+  };
+  const list = fields[struct];
+  if (!list) return new Uint8Array(0);
+  const out = new Uint8Array(list.reduce((n, [, t]) => n + (t === 'b' ? 1 : 4), 0)), dv = new DataView(out.buffer);
+  let o = 0;
+  for (const [k, t] of list) { if (t === 'f') dv.setFloat32(o, f(k), true); else if (t === 'i') dv.setInt32(o, f(k), true); else dv.setUint8(o, f(k)); o += t === 'b' ? 1 : 4; }
   return out;
 }
 

@@ -99,7 +99,7 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
   skip(r, 25 + 16); // BoundingBox, BoundingSphere
   if (pkg.sc || pkg.sct) return scStaticMesh(pkg, r, skins, skinPkg);
   const sections = r.arr((x) => { x.i32(); return { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; }, 4096);
-  skip(r, 25); // BoundingBox again
+  if (pkg.ver !== 175) skip(r, 25); // BoundingBox again (not in Chaos Theory Versus)
   const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
   r.arr((x) => x.bytes(4)); r.i32(); // colors
   r.arr((x) => x.bytes(4)); r.i32(); // alpha
@@ -308,7 +308,7 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
   } else if (version >= 2) r.i32(); // Splinter Cell writes the version once more
   // USkeletalMesh
   const scPoints = r.arr((x) => x.vec());
-  const bone = (x: UReader) => { const name = pkg.name(x.idx()); x.u32(); const q = [x.f32(), x.f32(), x.f32(), x.f32()], t = x.vec(); x.f32(); x.vec(); x.i32(); const parent = x.i32(); return { name, q, t, parent }; };
+  const bone = (x: UReader) => { const name = pkg.name(x.nidx()); x.u32(); const q = [x.f32(), x.f32(), x.f32(), x.f32()], t = x.vec(); x.f32(); x.vec(); x.i32(); const parent = x.i32(); return { name, q, t, parent }; };
   let bonesRaw: Array<ReturnType<typeof bone>>, animRef: number;
   let weightIdx: Array<{ verts: number[]; start: number }>, boneInf: Array<{ w: number; b: number }>;
   if (pkg.sct) ({ bonesRaw, animRef, weightIdx, boneInf } = ctSkeleton(pkg, r, scPoints.length, bone));
@@ -325,7 +325,8 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
     points = scPoints; wedges = scWedges; tris = scFaces;
     weightIdx.forEach((wi, k) => { let at = wi.start; for (const v of wi.verts) for (let j = 0; j <= k; j++) { const bi = boneInf[at++]; if (bi) infl.push({ wt: bi.w / 65535, p: v, b: bi.b }); } });
   } else {
-    r.arr((x) => x.idx()); r.arr((x) => x.idx()); r.arr((x) => x.bytes(48));
+    r.arr((x) => x.nidx()); r.arr((x) => x.nidx()); r.arr((x) => x.bytes(48)); // AttachAliases, AttachBoneNames, AttachCoords
+    if (pkg.ver === 175) { r.arr((x) => x.bytes(16)); r.arr((x) => x.bytes(16)); r.arr((x) => x.bytes(12)); } // Versus: (bone, offset) points, collision capsules (bone, bone, radius, id), spheres
     lods = r.arr((x) => readLod(x), 16);
     r.idx();
     points = lazy(r, (x) => x.vec());
@@ -548,7 +549,7 @@ async function animBones(pkg: UPackage, exp: UExport): Promise<string[]> {
     try {
       const r = await pkg.readerHead(exp, n);
       readProps(pkg, r); r.i32();
-      return r.arr((x) => { const nm = pkg.name(x.idx()); x.u32(); x.i32(); return nm; }, 1024);
+      return r.arr((x) => { const nm = pkg.name(x.nidx()); x.u32(); x.i32(); return nm; }, 1024);
     } catch (e) { if (n >= exp.size) throw e; }
   }
 }
@@ -628,7 +629,7 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
     const r = await pkg.reader(exp);
     readProps(pkg, r);
     const version = r.i32();
-    const bones = r.arr((x) => { const n = pkg.name(x.idx()); x.u32(); x.i32(); return n; }, 1024);
+    const bones = r.arr((x) => { const n = pkg.name(x.nidx()); x.u32(); x.i32(); return n; }, 1024);
     const sc = pkg.sc;
     const q16 = (y: UReader) => [y.i16() / 32767, y.i16() / 32767, y.i16() / 32767, y.i16() / 32767];
     const track = (x: UReader): Track => {
@@ -639,8 +640,8 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
     let moves = pkg.sct ? ctMoves(r) : r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
     const seqs = r.arr((x) => {
       if (pkg.ver >= 115) x.f32();
-      const name = pkg.name(x.idx());
-      x.arr((y) => y.idx());
+      const name = pkg.name(x.nidx());
+      x.arr((y) => y.nidx());
       x.i32();
       const frames = x.i32();
       x.arr((y) => { y.f32(); y.idx(); if (sc || pkg.sct) y.idx(); if (pkg.sct) y.idx(); if (pkg.ver >= 112) y.idx(); });
