@@ -1,6 +1,6 @@
 // Unreal II Golem (.gem): object store, a model with two bones, weights, UV and a material, packed rotation keys.
 import { describe, expect, it } from 'vitest';
-import { gemQuat, loadGem, parseGem } from '../src/gem';
+import { gemAttachments, gemParams, gemQuat, loadGem, parseGem } from '../src/gem';
 
 /** Packs an axis/angle rotation as Golem does: 3 sign bits, x 10 bits, y 11 bits (z = 2046 − x − y), angle 16 bits. */
 function packRot(axis: [number, number, number], angle: number): number[] {
@@ -94,5 +94,22 @@ describe('Golem .gem', () => {
     expect(ch.rot[1]![1][0]).toBeCloseTo(0, 3); // bind 90° · key 90° about Z = 180°
     expect(ch.pos[1]![1][0]).toBeCloseTo(0, 4);
     expect(ch.pos[1]![1][1]).toBeCloseTo(12, 4);
+  });
+});
+
+describe('Golem character blueprints', () => {
+  const obj = (name: string, props: Record<string, unknown[]>) => ({ cls: 'GemBlueprint', name, props: new Map(Object.entries(props)) });
+  // MercJapMedium layout: heads from a common blueprint at 10, a held helmet at 20 that needs HoldHelmet
+  const g = { externals: [], objects: [
+    obj('Common_Head', { AttachBlueprint: [-3, -4], AttachNode: ['Merc Head', 'Merc Head'], AttachAxes: ['zxy', 'zxy'], AttachParamCondition: ['Head = Black', 'Head = Scar'] }),
+    obj('Common_Misc', { AttachNode: ['Merc L Finger2Nub'], AttachParamCondition: ['HoldHelmet = True'] }),
+    obj('Merc', { Model: [5], CommonBlueprint: [0, 1], CommonBlueprintBaseIndex: [10, 20], AttachBlueprint: [...Array(20).fill(null), -9],
+      DefaultParams: ['Head = (Black | Scar)'] }),
+  ] } as never;
+  const bp = (g as { objects: Array<{ props: Map<string, unknown[]> }> }).objects[2] as never;
+  it('lays common blueprints at their base index and filters by parameters', () => {
+    expect(gemParams(bp).get('Head')).toEqual(['Black', 'Scar']);
+    expect(gemAttachments(g, bp, new Map([['head', 'Black']]))).toEqual([{ bp: -3, node: 'Merc Head', axes: 'zxy', cond: 'Head = Black' }]);
+    expect(gemAttachments(g, bp, new Map([['head', 'Scar'], ['holdhelmet', 'True']])).map((a) => [a.bp, a.node])).toEqual([[-4, 'Merc Head'], [-9, 'Merc L Finger2Nub']]);
   });
 });

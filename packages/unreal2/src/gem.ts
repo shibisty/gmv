@@ -11,7 +11,8 @@ export const GEM_MAGIC = 0x4d45474c; // "LGEM"
 
 export type GemValue = number | string;
 export interface GemObject { index: number; name: string; cls: string; data: DataView; props: Map<string, GemValue[]> }
-export interface GemFile { strings: string[]; objects: GemObject[] }
+/** externals: objects of other .gem files referenced by name (table B: name, class); a reference −2 − k means externals[k]. */
+export interface GemFile { strings: string[]; objects: GemObject[]; externals: Array<{ name: string; cls: string }> }
 
 const T_INT = 1, T_FLOAT = 2, T_STRING = 3, T_OBJECT = 4;
 
@@ -46,7 +47,9 @@ export function parseGem(buf: ArrayBuffer | Uint8Array): GemFile {
     }
     objects.push({ index: i, name: str(w(0)), cls: str(w(1)), data: new DataView(u8.buffer, u8.byteOffset + off, size), props });
   }
-  return { strings, objects };
+  const externals: GemFile['externals'] = [], bCount = h(7), bOff = h(8);
+  for (let i = 0; i < bCount && bOff + i * 16 + 8 <= u8.length; i++) externals.push({ name: str(dv.getUint32(bOff + i * 16, true)), cls: str(dv.getUint32(bOff + i * 16 + 4, true)) });
+  return { strings, objects, externals };
 }
 
 const num = (o: GemObject | undefined, k: string) => { const v = o?.props.get(k)?.[0]; return typeof v === 'number' ? v : 0; };
@@ -240,6 +243,120 @@ async function sharedMotions(archives: readonly Archive[], main: VFile, bones: G
   return out;
 }
 
+/**
+ * Axes of AttachAxes ("zxy"): the parent's axis k is the attached part's axis spec[k] (a permutation; chosen by the
+ * head of MarineLight on "Merc Head": the other reading tilts the face back).
+ */
+function axesMat(spec: string): Float64Array {
+  const M = new Float64Array(16);
+  M[15] = 1;
+  for (let k = 0; k < 3; k++) M['xyz'.indexOf((spec[k] ?? 'xyz'[k]!).toLowerCase()) * 4 + k] = 1;
+  return M;
+}
+
+type Attach = { bp: number; node: string; axes: string; cond: string };
+/**
+ * Attachments of a character blueprint: CommonBlueprint lists are laid in from CommonBlueprintBaseIndex, the blueprint's
+ * own non-empty entries override them; entries whose AttachParamCondition ("Head = Black") fails are dropped.
+ */
+export function gemAttachments(g: GemFile, bp: GemObject, params: ReadonlyMap<string, string>, depth = 0): Attach[] {
+  const out: Array<Attach | undefined> = [];
+  const lay = (o: GemObject, base: number, d: number): void => {
+    const common = o.props.get('CommonBlueprint') ?? [], bases = o.props.get('CommonBlueprintBaseIndex') ?? [];
+    if (d < 4) common.forEach((c, j) => { if (typeof c === 'number' && c >= 0 && g.objects[c]) lay(g.objects[c]!, base + (Number(bases[j]) || 0), d + 1); });
+    const bps = o.props.get('AttachBlueprint') ?? [], nodes = o.props.get('AttachNode') ?? [], axes = o.props.get('AttachAxes') ?? [], cond = o.props.get('AttachParamCondition') ?? [];
+    const n = Math.max(bps.length, nodes.length, cond.length);
+    for (let k = 0; k < n; k++) {
+      const prev = out[base + k] ?? { bp: -1, node: '', axes: 'xyz', cond: '' };
+      out[base + k] = {
+        bp: typeof bps[k] === 'number' ? bps[k] as number : prev.bp, node: nodes[k] != null ? String(nodes[k]) : prev.node,
+        axes: axes[k] != null ? String(axes[k]) : prev.axes, cond: cond[k] != null ? String(cond[k]) : prev.cond,
+      };
+    }
+  };
+  lay(bp, 0, depth);
+  return out.filter((a): a is Attach => !!a && a.bp <= -2 && paramOk(a.cond, params));
+}
+function paramOk(cond: string, params: ReadonlyMap<string, string>): boolean {
+  if (!cond.trim()) return true;
+  const m = /^\s*(\w+)\s*=\s*(\w+)\s*$/.exec(cond);
+  return m ? (params.get(m[1]!.toLowerCase()) ?? '').toLowerCase() === m[2]!.toLowerCase() : true;
+}
+/** DefaultParams ("Head = (Black | Scar)"): every parameter with its alternatives; the first is the default. */
+export function gemParams(bp: GemObject): Map<string, string[]> {
+  const r = new Map<string, string[]>();
+  for (const s of bp.props.get('DefaultParams') ?? []) {
+    for (const m of String(s).matchAll(/(\w+)\s*=\s*(\([^)]*\)|\w+)/g)) r.set(m[1]!, m[2]!.replace(/[()]/g, '').split('|').map((x) => x.trim()).filter(Boolean));
+  }
+  return r;
+}
+
+const gemCache = new WeakMap<Archive, Map<string, Promise<GemFile | null>>>();
+/** A blueprint by name among the .gem files of the main file's folder (then of all open archives). */
+async function findBlueprint(archives: readonly Archive[], main: VFile, name: string): Promise<{ g: GemFile; bp: GemObject } | null> {
+  const want = name.toLowerCase(), dir = (main.path ?? '').toLowerCase().replace(/[^/]*$/, '');
+  const cands = archives.flatMap((a) => a.entries.filter((e) => /\.gem$/i.test(e.path)).map((e) => ({ a, e })))
+    .sort((x, y) => Number(!x.e.path.toLowerCase().startsWith(dir)) - Number(!y.e.path.toLowerCase().startsWith(dir)));
+  for (const { a, e } of cands.slice(0, 300)) {
+    let c = gemCache.get(a);
+    if (!c) gemCache.set(a, (c = new Map()));
+    let v = c.get(e.path);
+    if (!v) { v = a.read(e).then((b) => parseGem(b)).catch(() => null); c.set(e.path, v); }
+    const g = await v;
+    const bp = g?.objects.find((o) => o.cls === 'GemBlueprint' && o.name.toLowerCase() === want);
+    if (g && bp) return { g, bp };
+  }
+  return null;
+}
+
+/**
+ * Parts of a character blueprint: every AttachBlueprint (an external reference) at its AttachNode. The part's own
+ * skeleton is hung under that bone, turned by AttachAxes; its model is skinned to its own bones (faces, eyelids, lamps).
+ */
+async function attachParts(g: GemFile, list: readonly Attach[], main: VFile, archives: readonly Archive[], bones: GemBone[], base: NodeSkeleton, info: string[]): Promise<{ skeleton: NodeSkeleton; meshes: Mesh[] } | null> {
+  const subs = list.map((a) => a.bp), nodes = list.map((a) => a.node || undefined), axes = list.map((a) => a.axes);
+  const all: SkeletonNode[] = [...base.nodes], world: Float64Array[] = all.map((_, i) => rigidInv(all[i]!.offset!));
+  const meshes: Mesh[] = [];
+  for (let i = 0; i < subs.length; i++) {
+    const v = subs[i];
+    if (typeof v !== 'number' || v > -2) continue;
+    const ext = g.externals[-2 - v];
+    if (!ext) continue;
+    const hit = await findBlueprint(archives, main, ext.name);
+    if (!hit) { info.push(`${ext.name}: не найден`); continue; }
+    const model = ref(hit.g, hit.bp, 'Model'), points = ref(hit.g, model, 'BonePoints'), hierarchy = ref(hit.g, points, 'BoneHierarchy');
+    // AttachScriptMimic parts (Izarian armour, hair, heads) are skinned straight to the character's own hierarchy
+    const mimic = !hierarchy && !!points && num(points, 'BoneCount') === bones.length;
+    const at = bones.findIndex((b) => b.name.toLowerCase() === String(nodes[i] ?? '').toLowerCase());
+    if (!model || (!hierarchy && !mimic)) { info.push(`${ext.name}: нет модели`); continue; }
+    if (!mimic && at < 0) { if (nodes[i]) info.push(`${ext.name}: нет кости ${nodes[i]}`); continue; }
+    const pb = hierarchy ? gemBones(hit.g, hierarchy) : bones, off = mimic ? 0 : all.length, A = axesMat(String(axes[i] ?? 'xyz')), own: Float64Array[] = [];
+    if (!mimic) pb.forEach((b, k) => {
+      const raw = quatMat(bindQ(b), b.t, b.s), inner = b.parent >= 0 && b.parent < k;
+      own[k] = inner ? mulCol(own[b.parent]!, raw) : raw;
+      const parent = inner ? b.parent + off : at, local = inner ? raw : mulCol(A, raw);
+      world.push(mulCol(world[parent]!, local));
+      // the skin offset is the bind pose of the part in its own file: its vertices are stored there
+      all.push({ name: `${ext.name}/${b.name}`, parent, local, offset: rigidInv(own[k]!) });
+    });
+    const gm = gemMesh(hit.g, model), nv = gm.vPoint.length, pos = new Float32Array(nv * 3), bone = new Float32Array(nv * 4), weight = new Float32Array(nv * 4);
+    for (let k = 0; k < nv; k++) {
+      const p = gm.vPoint[k]! * 3;
+      pos[k * 3] = gm.points[p]!; pos[k * 3 + 1] = gm.points[p + 1]!; pos[k * 3 + 2] = gm.points[p + 2]!;
+      const l = (gm.weights[gm.vPoint[k]!] ?? []).filter(([b]) => b < pb.length).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = l.reduce((s2, x) => s2 + x[1], 0) || 1;
+      l.forEach(([b, w], j) => { bone[k * 4 + j] = b + off; weight[k * 4 + j] = w / sum; });
+      if (!l.length) { bone[k * 4] = off; weight[k * 4] = 1; }
+    }
+    for (const [m, idx] of [...gm.byMat].sort((a, b) => a[0] - b[0])) {
+      const tex = gm.textures[m] || gm.matNames[m] || `material ${m}`;
+      meshes.push({ name: `${ext.name} · ${tex}`, texture: tex, shader: '', vertexCount: nv, pos, nor: computeNormals(pos, idx), uv: gm.uv, bone, weight, indices: makeIndices(nv, idx), skinned: true });
+    }
+    info.push(mimic ? `${ext.name} по скелету` : `${ext.name} на ${nodes[i]}`);
+  }
+  if (!meshes.length) return null;
+  return { skeleton: new NodeSkeleton(all), meshes };
+}
+
 export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<string, string>>; archives?: readonly Archive[] }): Promise<Model> {
   const g = parseGem(new Uint8Array(await main.arrayBuffer()));
   // weapons, turrets, ships: blueprints with StaticMesh parts on the skeleton take precedence over the bare model
@@ -252,7 +369,12 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
     if (g.objects.some((o) => o.cls === 'GemBoneFrames')) throw new MotionOnlyError(`${main.name}: только анимации — откройте сначала модель персонажа`);
     throw new Error(`${main.name}: в файле нет моделей (только скрипты)`);
   }
-  const pick = models.find((m) => m.name === ctx?.options?.model) ?? models[0]!;
+  // characters: blueprints with a model and other blueprints (heads, helmets) from neighbouring .gem files attached to bones
+  const chars = g.objects.filter((o) => o.cls === 'GemBlueprint' && ref(g, o, 'Model') && gemAttachments(g, o, new Map([...gemParams(o)].map(([k, v]) => [k.toLowerCase(), v[0]!]))).length);
+  const charBp = chars.length ? chars.find((b) => b.name === ctx?.options?.character) ?? (ctx?.options?.character === 'none' ? undefined : chars[0]) : undefined;
+  const params = charBp ? gemParams(charBp) : new Map<string, string[]>();
+  const chosen = new Map([...params].map(([k, v]) => { const o = ctx?.options?.[`param.${k}`]; return [k.toLowerCase(), o && v.includes(o) ? o : v[0]!]; }));
+  const pick = charBp ? ref(g, charBp, 'Model')! : models.find((m) => m.name === ctx?.options?.model) ?? models[0]!;
   const gm = gemMesh(g, pick), nv = gm.vPoint.length, pos = new Float32Array(nv * 3);
   for (let i = 0; i < nv; i++) { const p = gm.vPoint[i]! * 3; pos[i * 3] = gm.points[p]!; pos[i * 3 + 1] = gm.points[p + 1]!; pos[i * 3 + 2] = gm.points[p + 2]!; }
   // skeleton: local = T·R·S of each hierarchy bone, skin offset = inverse bind world
@@ -279,6 +401,11 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
     meshes.push({ name: `${gm.matNames[m] || `material ${m}`} · ${tex}`, texture: tex, shader: '', vertexCount: nv, pos, nor: computeNormals(pos, idx), uv: gm.uv,
       bone, weight, indices: makeIndices(nv, idx), skinned: !!skeleton });
   }
+  const attachInfo: string[] = [];
+  if (charBp && skeleton && ctx?.archives) {
+    const extra = await attachParts(g, gemAttachments(g, charBp, chosen), main, ctx.archives, bones, skeleton, attachInfo);
+    if (extra) { skeleton = extra.skeleton; meshes.push(...extra.meshes); }
+  }
   if (!meshes.length) throw new Error(`${pick.name}: нет граней`);
   const motions = skeleton ? gemMotions(g, bones, gm.hierarchy) : [];
   if (skeleton && !motions.length && ctx?.archives) motions.push(...await sharedMotions(ctx.archives, main, bones));
@@ -288,6 +415,7 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
     info.push(`Костей: ${bones.length}, анимаций: ${motions.length}${shared.length ? ` (общие: ${shared.join(', ')})` : ''}`);
   }
   if (models.length > 1) info.push(`Моделей в файле: ${models.length}`);
+  if (charBp) info.push(`Персонаж ${charBp.name}${attachInfo.length ? `: ${attachInfo.join('; ')}` : ''}`);
   return {
     meshes, skeleton, motions, bounds: skeleton ? skinnedBounds(skeleton, meshes) : boundsOf([{ pos }]), flipZ: false, info,
     ...(skeleton ? { loadMotions: async (file: VFile) => {
@@ -296,6 +424,9 @@ export async function loadGem(main: VFile, ctx?: { options?: Readonly<Record<str
       if (!list.length) throw new Error(`${file.name}: нет анимаций для этого скелета`);
       return list.map((m) => ({ ...m, source: file.name }));
     } } : {}),
-    ...(models.length > 1 ? { options: [{ id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name }] } : {}),
+    ...(chars.length ? { options: [{ id: 'character', label: 'Персонаж', values: [{ id: 'none', label: 'только модели файла' }, ...chars.map((b) => ({ id: b.name, label: b.name }))], value: charBp?.name ?? 'none' },
+      ...[...params].filter(([, v]) => v.length > 1).map(([k, v]) => ({ id: `param.${k}`, label: k, values: v.map((x) => ({ id: x, label: x })), value: chosen.get(k.toLowerCase())! })),
+      ...(models.length > 1 && !charBp ? [{ id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name }] : [])] }
+      : models.length > 1 ? { options: [{ id: 'model', label: 'Модель', values: models.map((m) => ({ id: m.name, label: m.name })), value: pick.name }] } : {}),
   };
 }
