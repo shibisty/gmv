@@ -50,8 +50,8 @@ const nodeUe2 = (extra: number, tail = 20, head = 16 + 8 + 1): NodeReader => (r)
   return { iVertPool, iSurf, numVerts };
 };
 
-/** Chaos Theory surface: as Splinter Cell, then 52 more bytes (lighting: an i32, scales, a run of 0xFF). */
-const surfCt = (r: UReader): BspSurf => { const s = surfSc(r); r.bytes(52); return s; };
+/** Chaos Theory surface: as Splinter Cell, then 2 × i32, 4 indices, 4 floats (0.9, 1000, 1, 1), 20 bytes, i32. */
+const surfCt = (r: UReader): BspSurf => { const s = surfSc(r); r.bytes(8); for (let k = 0; k < 4; k++) r.idx(); r.bytes(16 + 20 + 4); return s; };
 
 /** Splinter Cell surface: one more index before iBrushPoly, the plane, no LightMapScale. */
 const surfSc = (r: UReader): BspSurf => {

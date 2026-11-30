@@ -30,8 +30,8 @@ export const EN: EngineTexts = {
       "archiveLabel": "Open packages…"
     },
     "splinter-cell-ct": {
-      "title": "Splinter Cell: Chaos Theory (Unreal Engine 2.5) — static meshes and maps",
-      "hint": "Open “Game folder” (the Chaos Theory folder with Data and System): the single-player packages live in the System/dynamic-pc.umd container and are attached automatically. Static meshes are StaticMesh objects (packed vertices, triangle strips), SCX_* materials with their base texture; maps are Data/Maps/*.scl.",
+      "title": "Splinter Cell: Chaos Theory (Unreal Engine 2.5) — characters, static meshes and maps",
+      "hint": "Open “Game folder” (the Chaos Theory folder with Data and System): the single-player packages live in the System/dynamic-pc.umd container and are attached automatically. Static meshes are StaticMesh objects (packed vertices, triangle strips), SCX_* materials with their base texture; characters and vehicles are SkeletalMesh objects in the bind pose (Chaos Theory animations are not read yet); maps Data/Maps/*.scl show the BSP, static meshes and actors.",
       "archiveLabel": "Open packages…"
     },
     "unreal2-awakening": {

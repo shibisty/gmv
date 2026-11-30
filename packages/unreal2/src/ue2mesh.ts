@@ -236,6 +236,50 @@ export async function ue2SkeletalStatic(pkg: UPackage, exp: UExport, skins: numb
   return out;
 }
 
+/**
+ * Chaos Theory SkeletalMesh after Points: data not yet understood (per-point lists, collision volumes…), then
+ * BoneInfluences (u16 weight, u16 bone), WeightIndices (vertices with k + 1 bones, start) and the RefSkeleton, then the
+ * Animation reference. The skeleton is found as the first offset where a whole bone list parses (unit quaternions,
+ * parents before children); the weights as the offset from which both arrays end exactly at the skeleton.
+ */
+function ctSkeleton<B>(pkg: UPackage, r: UReader, nPoints: number, bone: (x: UReader) => B & { q: number[]; parent: number; name: string }) {
+  const from = r.pos;
+  const tryBones = (o: number): { list: B[]; end: number } | null => {
+    r.pos = o;
+    try {
+      const n = r.idx();
+      if (n < 1 || n > 512) return null;
+      const list: B[] = [];
+      for (let i = 0; i < n; i++) {
+        const b = bone(r);
+        if (Math.abs(Math.hypot(b.q[0]!, b.q[1]!, b.q[2]!, b.q[3]!) - 1) > 0.01 || (i > 0 && (b.parent < 0 || b.parent >= i))) return null;
+        list.push(b);
+      }
+      return { list, end: r.pos };
+    } catch { return null; }
+  };
+  let at = -1, bones: { list: B[]; end: number } | null = null;
+  for (let o = from; o < r.u8.length - 60 && !bones; o++) { bones = tryBones(o); if (bones) at = o; }
+  if (!bones) throw new Error('Chaos Theory: скелет меша не найден');
+  // the weight arrays end right at the skeleton
+  let weightIdx: Array<{ verts: number[]; start: number }> = [], boneInf: Array<{ w: number; b: number }> = [];
+  for (let o = from; o < at; o++) {
+    r.pos = o;
+    try {
+      const bi = r.arr((x) => ({ w: x.u16(), b: x.u16() }));
+      const wi = r.arr((x) => ({ verts: x.arr((y) => y.u16()), start: x.i32() }));
+      if (r.pos !== at || !wi.length) continue;
+      let total = 0;
+      wi.forEach((w, k) => { total += w.verts.length * (k + 1); });
+      if (total !== bi.length || wi.some((w) => w.verts.some((v) => v >= nPoints))) continue;
+      weightIdx = wi; boneInf = bi; break;
+    } catch { /* not here */ }
+  }
+  r.pos = bones.end;
+  const animRef = r.idx();
+  return { bonesRaw: bones.list, animRef, weightIdx, boneInf };
+}
+
 async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean): Promise<Model> {
   const props = readProps(pkg, r);
   skip(r, 25 + 16);
@@ -243,7 +287,7 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
   const version = r.i32();
   r.i32(); // VertexCount
   r.arr((x) => x.u32());
-  const sc = pkg.sc;
+  const sc = pkg.sc || pkg.sct;
   if (version <= 1 && !sc) throw new Error(`${exp.name}: старая версия меша ${version}`);
   if (sc) r.arr((x) => x.bytes(38)); // obsolete FMeshTri2
   const textures = r.arr((x) => x.idx(), 4096);
@@ -264,11 +308,17 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
   } else if (version >= 2) r.i32(); // Splinter Cell writes the version once more
   // USkeletalMesh
   const scPoints = r.arr((x) => x.vec());
-  const bonesRaw = r.arr((x) => { const name = pkg.name(x.idx()); x.u32(); const q = [x.f32(), x.f32(), x.f32(), x.f32()], t = x.vec(); x.f32(); x.vec(); x.i32(); const parent = x.i32(); return { name, q, t, parent }; }, 1024);
-  const animRef = r.idx();
-  r.i32();
-  const weightIdx = r.arr((x) => ({ verts: x.arr((y) => y.u16()), start: x.i32() }));
-  const boneInf = r.arr((x) => ({ w: x.u16(), b: x.u16() }));
+  const bone = (x: UReader) => { const name = pkg.name(x.idx()); x.u32(); const q = [x.f32(), x.f32(), x.f32(), x.f32()], t = x.vec(); x.f32(); x.vec(); x.i32(); const parent = x.i32(); return { name, q, t, parent }; };
+  let bonesRaw: Array<ReturnType<typeof bone>>, animRef: number;
+  let weightIdx: Array<{ verts: number[]; start: number }>, boneInf: Array<{ w: number; b: number }>;
+  if (pkg.sct) ({ bonesRaw, animRef, weightIdx, boneInf } = ctSkeleton(pkg, r, scPoints.length, bone));
+  else {
+    bonesRaw = r.arr(bone, 1024);
+    animRef = r.idx();
+    r.i32();
+    weightIdx = r.arr((x) => ({ verts: x.arr((y) => y.u16()), start: x.i32() }));
+    boneInf = r.arr((x) => ({ w: x.u16(), b: x.u16() }));
+  }
   let lods: Lod[] = [], points: number[][] = [], wedges: Array<{ v: number; u: number; w: number }> = [], tris: Array<{ w: number[]; m: number }> = [], infl: Array<{ wt: number; p: number; b: number }> = [];
   if (sc) {
     // Splinter Cell: the LOD mesh faces and wedges with UE1.5-style influences (VWeightIndex k: vertices with k + 1 bones)
