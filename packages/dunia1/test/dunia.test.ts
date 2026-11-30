@@ -587,3 +587,65 @@ describe('Dunia: уровни Avatar', () => {
     expect(m.meshes.some((x) => x.name.startsWith('Вода'))).toBe(true);
   });
 });
+
+import { kitCharacters, parseKit, selectKitParts } from '../src/kit';
+import { mabMaxBone } from '../src/xbg';
+
+describe('Dunia: .mab — счёт ключей и порядок переносов', () => {
+  it('в заголовках K интервалов (K + 1 ключей); переносы записаны по ключам (все дорожки ключа подряд); блоки поворотов до K + 1', () => {
+    const rot = Array.from({ length: 9 }, (_, k) => [Math.cos(k * 0.05), 0, 0, Math.sin(k * 0.05)]);
+    const u = makeMab({ keys: 9, duration: 0.8, rotKeys: [[2, rot]], posKeys: [[0, Array.from({ length: 9 }, (_, k) => [0, 0, 1 + k / 10])], [5, Array.from({ length: 9 }, (_, k) => [0.4 + k / 100, 0, 0])]] });
+    const a = parseMab(u);
+    expect(a.keys).toBe(9);
+    expect(a.rate).toBeCloseTo(10, 5);
+    expect(a.posKeys.get(0)![8]![2]).toBeCloseTo(1.8, 5);
+    expect(a.posKeys.get(5)![0]![0]).toBeCloseTo(0.4, 5);
+    expect(a.posKeys.get(5)![8]![0]).toBeCloseTo(0.48, 5);
+    // the ninth key lives in a second block of 8
+    expect(a.rotKeys.get(2)!.length).toBe(9);
+    expect(a.rotKeys.get(2)![8]![3]).toBeCloseTo(Math.sin(0.4), 3);
+    expect(mabMaxBone(u)).toBe(5);
+    expect(mabMaxBone(makeMab({ keys: 2, duration: 0.1, rotKeys: [[124, [[1, 0, 0, 0], [1, 0, 0, 0]]]] }))).toBe(124);
+  });
+});
+
+describe('Dunia: киты персонажей Avatar', () => {
+  const part = (mesh: string, extra: Array<{ name: string; attrs: Record<string, string> }> = []) => ({ name: 'part', attrs: { meshName: mesh, fileName: `graphics\\av_Characters\\T\\_Kit\\T_M\\${mesh}.glm`, id: mesh }, kids: [{ name: 'weight', attrs: { value: '1' } }, ...extra] });
+  const req = (tag: string) => ({ name: 'criteria', attrs: { tag, criteria: 'required' } });
+  const exc = (tag: string) => ({ name: 'criteria', attrs: { tag, criteria: 'exclude' } });
+  const kitData = makeRml({ name: 'hidDescriptor', kids: [{ name: 'component', attrs: { class: 'GraphicKitComponent' }, kids: [
+    { name: 'slot', attrs: { name: 'HEAD' }, kids: [part('Head_A', [req('head_a'), exc('navi')]), part('Head_B', [req('head_b')])] },
+    { name: 'slot', attrs: { name: 'SHIRT' }, kids: [part('Mid_01', [{ name: 'tag', attrs: { name: 'shirt' } }, exc('mid02')]), part('Mid_02', [req('mid02')])] },
+    { name: 'slot', attrs: { name: 'ARMS' }, kids: [part('Body', [exc('shirt')])] },
+    { name: 'slot', attrs: { name: 'GEAR' }, kids: [part('Slaver', [req('slaver')])] },
+    { name: 'resource', attrs: { fileName: 'graphics\\av_Characters\\T\\_Kit\\T_M.xbg' } },
+  ] }] });
+
+  it('кит: слоты по порядку, «нужные» и «исключающие» теги, теги выбранной детали; голова не остаётся пустой', () => {
+    const kit = parseKit(kitData);
+    expect(kit.slots.map((s) => s.name)).toEqual(['HEAD', 'SHIRT', 'ARMS', 'GEAR']);
+    expect(kit.slots[0]!.parts[0]!.file).toBe('graphics\\av_Characters\\T\\_Kit\\T_M\\Head_A.xbg');
+    expect(selectKitParts(kit, []).map((p) => p.mesh)).toEqual(['Head_A', 'Mid_01']);
+    expect(selectKitParts(kit, ['HEAD_B', 'mid02', 'slaver']).map((p) => p.mesh)).toEqual(['Head_B', 'Mid_02', 'Body', 'Slaver']);
+  });
+
+  it('библиотека архетипов → персонажи characters/<кит>/<архетип>.avchar; сборка деталей в одну модель', async () => {
+    const KIT_PATH = 0x2a7bca49, KIT_DATA = 0xa137e136, TAG_LIST = 0xcf8e3b18, TAG = 0x89a264be, TAG_NAME = 0x9b35862a;
+    const ent = (name: string, tags: string[]) => ({ type: 'Entity', values: [['hidName', fv.str(name)]] as Array<[string, Uint8Array]>, kids: [{ type: 'Components', kids: [
+      { type: 0x049c7d70, values: [[KIT_PATH, fv.str('graphics\\av_characters\\t\\_kit\\t_m.xml')], [KIT_DATA, kitData]] as Array<[number, Uint8Array]> },
+      { type: 'CGraphicKitComponent', kids: [{ type: TAG_LIST, kids: tags.map((t) => ({ type: TAG, values: [[TAG_NAME, fv.str(t)]] as Array<[number, Uint8Array]> })) }] },
+    ] }] });
+    const prop = { type: 'Entity', values: [['hidName', fv.str('Prop.Box')]] as Array<[string, Uint8Array]> };
+    const lib = makeFcb({ type: 'Root', kids: [{ type: 'Group', kids: [ent('Npc.Plain', []), ent('Npc/Slaver', ['head_b', 'slaver'])] }, prop] } as never);
+    const chars = kitCharacters(lib);
+    expect(chars.map((c) => [c.name, c.parts.map((p) => p.mesh).join('+')])).toEqual([['Npc.Plain', 'Head_A+Mid_01'], ['Npc/Slaver', 'Head_B+Mid_01+Slaver']]);
+    const parts = ['Head_A', 'Mid_01', 'Head_B', 'Slaver'].map((m) => ({ path: `graphics\\av_Characters\\T\\_Kit\\T_M\\${m}.xbg`, data: makeXbg(MAT) }));
+    const s = new ViewerSession(createRegistry([dunia1Engine]), 'avatar');
+    await s.addArchives([file(makePak([{ path: 'worlds\\w\\generated\\entitylibrary_full.fcb', data: lib }, ...parts, { path: MAT, data: makeXbm('M', 'Generic', { DiffuseTexture1: TEX }) }]), 'data.pak')]);
+    const a = s.archives[0]!;
+    expect(a.entries.filter((e) => e.path.endsWith('.avchar')).map((e) => e.path).sort()).toEqual(['characters/t_m/npc.plain.avchar', 'characters/t_m/npc_slaver.avchar']);
+    const m = (await s.loadModel([a.fileOf(a.lookup('characters/t_m/npc_slaver.avchar')!)]))!;
+    expect(m.meshes.map((x) => x.name.split(' · ')[0])).toEqual(['Head_B', 'Mid_01', 'Slaver']);
+    expect(m.info.join('\n')).toMatch(/Детали: HEAD — Head_B; SHIRT — Mid_01; GEAR — Slaver/);
+  });
+});

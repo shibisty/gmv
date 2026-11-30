@@ -157,6 +157,22 @@ export async function openAvatarArchive(file: BlobFile, siblings: readonly BlobF
       levelEntries.push({ path, size: text.length, pe: byHash.get(w.gameXml.fe.hash)!.pe, file: w.dat, text });
     }
   }));
+  // assembled characters: archetypes with a character/creature kit in the entity library (one library is enough)
+  const libs = [...byHash.values()].filter((e) => /^worlds\/[^/]+\/generated\/entitylibrary_full\.fcb$/.test(e.path)).sort((a, b) => a.path.localeCompare(b.path));
+  if (libs[0]) {
+    try {
+      const { kitCharacters, KIT_MARK } = await import('./kit');
+      const seen = new Set<string>();
+      for (const c of kitCharacters(await readPakEntry(libs[0].file, libs[0].pe))) {
+        const kit = c.kit.split('\\').pop()!.replace(/\.xml$/i, '').toLowerCase();
+        const path = `characters/${kit}/${c.name.replace(/[\\/:*?"<>|]/g, '_').toLowerCase()}.avchar`;
+        if (seen.has(path)) continue;
+        seen.add(path);
+        const text = KIT_MARK + JSON.stringify(c);
+        levelEntries.push({ path, size: text.length, pe: libs[0].pe, file: libs[0].file, text });
+      }
+    } catch { /* no characters */ }
+  }
   const levelIndex = new Map(levelEntries.map((e) => [e.path, e]));
   const entries = [...levelEntries, ...byHash.values()].sort((a, b) => a.path.localeCompare(b.path));
   const api: DuniaArchiveApi = {

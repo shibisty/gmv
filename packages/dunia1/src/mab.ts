@@ -1,15 +1,16 @@
 // Dunia (Far Cry 2) .mab animations, worked out from game files (header and quaternion packing as in the notes of
 // PY-DuniaAnimationExtractor for Far Cry 3; the Far Cry 2 section layout, bone masks and key blocks from samples).
-//   0x00: u8 0x4c (Far Cry 2), u8 0, u8 version (2 = 15 keys/s, 3 = 30), u8 0; u32 CRC; 8 bytes.
+//   0x00: u8 0x4c (Far Cry 2, Avatar), u8 0, u8 version (1, 2 = 15 keys/s, 3 = 30; the rate really comes from the duration), u8 0; u32 CRC; 8 bytes.
+//   Key counts K in the section headers are intervals: every track holds K + 1 keys, from 0 to the duration.
 //   0x10: four 160-bit bone masks (5 × u32): 0 = constant rotation, 1 = animated rotation,
 //         2 = constant translation, 3 = animated translation. The bit number is the bone number in the model's O2BM list.
 //   0x84: f32 duration (s); 0x88: 10 × u32 section offsets (from 0x10): 0 = keyed root translation, 1 = keyed root
 //         rotation, 2 = constant rotations, 3 = keyed rotations, 4 = constant translations, 5 = keyed translations,
 //         then events (PlaySound…) and the rest.
-//   Root: u16 1, u16 keys, u32; then keys (6-byte quaternion / f32×3).
+//   Root: u16 1, u16 K, u32; then K + 1 keys (6-byte quaternion / f32×3).
 //   Constants: u32 n, u32 0, n × (6-byte quaternion / f32×3), for the mask's bones in bit order.
-//   Keyed translations: u16 tracks, u16 keys, u32; per track, all keys as f32×3.
-//   Keyed rotations: u16 tracks, u16 keys, u32; u32 block offsets (8 keys each; the last is the end);
+//   Keyed translations: u16 tracks, u16 K, u32; K + 1 keys, each with every track's f32×3 in mask order (key-major).
+//   Keyed rotations: u16 tracks, u16 K, u32; u32 block offsets (8 of the K + 1 keys each; the last is the end);
 //     block: the block's first key for every track (6 bytes), a mask byte per track (bit k = key 8·b+1+k is present),
 //     alignment to 2, then each track's keys per its mask. Missing keys are interpolated.
 //   6-byte quaternion: three u16, component = (v & 0x7fff) · 4.315969e-5 − 0.7071068, the fourth comes from the norm;
@@ -57,22 +58,23 @@ export function parseMab(u: Uint8Array): MabAnim {
   const v3 = (o: number) => [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)];
   const check = (o: number, n: number) => { if (o + n > u.length) throw new Error('.mab: раздел за концом файла'); };
   if (!sec[3]) throw new Error('.mab: нет поворотов по ключам');
-  const nb = dv.getUint16(sec[3], true), keys = dv.getUint16(sec[3] + 2, true);
+  // the header holds the number of intervals: every track has keys = header + 1 samples, from 0 to the duration
+  const nb = dv.getUint16(sec[3], true), keys = dv.getUint16(sec[3] + 2, true) + 1;
   if (nb !== masks[1]!.length) throw new Error(`.mab: дорожек ${nb}, а в маске ${masks[1]!.length}`);
-  // keys per second: from the duration (close to 15/30 is rounded), without it from the version (2 = 15, 3 = 30)
+  // keys per second: from the duration (close to 15/30 is rounded), without it from the version (1, 2 = 15, 3 = 30)
   const raw = duration > 0 && keys > 1 ? (keys - 1) / duration : version >= 3 ? 30 : 15;
   const rate = [15, 30].find((r) => Math.abs(raw - r) < r * 0.02) ?? raw;
   const anim: MabAnim = { version, duration, rate, keys, rootRot: null, rootPos: null, constRot: new Map(), rotKeys: new Map(), constPos: new Map(), posKeys: new Map() };
   // root
-  if (sec[1]) { const n = dv.getUint16(sec[1] + 2, true); check(sec[1] + 8, n * 6); anim.rootRot = Array.from({ length: n }, (_, k) => q6(sec[1]! + 8 + k * 6)); }
-  if (sec[0]) { const n = dv.getUint16(sec[0] + 2, true); check(sec[0] + 8, n * 12); anim.rootPos = Array.from({ length: n }, (_, k) => v3(sec[0]! + 8 + k * 12)); }
+  if (sec[1]) { const n = dv.getUint16(sec[1] + 2, true) + 1; check(sec[1] + 8, n * 6); anim.rootRot = Array.from({ length: n }, (_, k) => q6(sec[1]! + 8 + k * 6)); }
+  if (sec[0]) { const n = dv.getUint16(sec[0] + 2, true) + 1; check(sec[0] + 8, n * 12); anim.rootPos = Array.from({ length: n }, (_, k) => v3(sec[0]! + 8 + k * 12)); }
   // constants
   if (sec[2]) { const n = dv.getUint32(sec[2], true); check(sec[2] + 8, n * 6); masks[0]!.slice(0, n).forEach((b, i) => anim.constRot.set(b, q6(sec[2]! + 8 + i * 6))); }
   if (sec[4]) { const n = dv.getUint32(sec[4], true); check(sec[4] + 8, n * 12); masks[2]!.slice(0, n).forEach((b, i) => anim.constPos.set(b, v3(sec[4]! + 8 + i * 12))); }
   if (sec[5]) {
-    const nt = dv.getUint16(sec[5], true), nk = dv.getUint16(sec[5] + 2, true);
+    const nt = dv.getUint16(sec[5], true), nk = dv.getUint16(sec[5] + 2, true) + 1;
     check(sec[5] + 8, nt * nk * 12);
-    masks[3]!.slice(0, nt).forEach((b, t) => anim.posKeys.set(b, Array.from({ length: nk }, (_, k) => v3(sec[5]! + 8 + (t * nk + k) * 12))));
+    masks[3]!.slice(0, nt).forEach((b, t) => anim.posKeys.set(b, Array.from({ length: nk }, (_, k) => v3(sec[5]! + 8 + (k * nt + t) * 12))));
   }
   // keyed rotations: blocks of 8
   const nblk = nb ? Math.ceil(keys / 8) : 0; // without animated rotations (constant poses only) there are no blocks

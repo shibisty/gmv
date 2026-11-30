@@ -24,7 +24,7 @@ import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol, rigidInv } from '@gmvjs/core/math';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
-import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
+import type { Archive, ArchiveEntry, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { buildMabMotion, matQuat, parseMab, parseSkeleton, type DuniaSkelBone } from './mab';
 
 interface Chunk { tag: string; at: number; size: number; data: number; dsize: number; kids: Chunk[] }
@@ -217,14 +217,14 @@ export function o2bmNodes(x: Xbg): { nodes: number[]; frame: Float64Array } {
   const id: Float64Array = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   if (!O.length) return { nodes: [], frame: id };
   const dist = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[12]! - b[12]!, a[13]! - b[13]!, a[14]! - b[14]!) + Math.hypot(...[0, 1, 2, 4, 5, 6, 8, 9, 10].map((k) => a[k]! - b[k]!));
-  const match = (T: ArrayLike<number>, limit: number) => {
+  const match = (T: ArrayLike<number>, limit: number, hard = false) => {
     const out: number[] = [];
     for (const o of O) {
       const w = mulCol(T, o);
       let bj = -1, bd = 0.02;
       N.forEach((n, j) => { const d = dist(n, w); if (d < bd) { bd = d; bj = j; } });
       out.push(bj);
-      if (out.length >= limit && out.every((v) => v < 0)) break;
+      if (out.length >= limit && (hard || out.every((v) => v < 0))) break;
     }
     return out;
   };
@@ -235,8 +235,9 @@ export function o2bmNodes(x: Xbg): { nodes: number[]; frame: Float64Array } {
   if (best.n < O.length) {
     N.forEach((n, c) => {
       const T = mulCol(n, rigidInv(O[0]!));
-      const probe = match(T, 8);
-      if (probe.length < O.length && probe.every((v) => v < 0)) return;
+      const probe = match(T, 8, true);
+      // the right frame matches most of the first bones; a full match only for such candidates (Avatar rigs: 160 nodes)
+      if (probe.length < O.length && probe.filter((v) => v >= 0).length < Math.min(4, probe.length)) return;
       const nodes = probe.length === O.length ? probe : match(T, O.length), k = nodes.filter((j) => j >= 0).length;
       if (k > best.n) best = { n: k, nodes, frame: T };
     });
@@ -396,43 +397,108 @@ export function bakeBindPose(x: Xbg, meshes: Mesh[]): Mesh[] {
 
 export async function loadXbg(main: VFile, ctx: LoadContext): Promise<Model> {
   const arc = main.archive ?? ctx.archives.find((a) => a.kind === 'dunia-fat' || a.kind === 'avatar-pak') ?? null;
-  const { x, lod, meshes, skinned, missing } = await xbgMeshes(new Uint8Array(await main.arrayBuffer()), arc);
-  const kitHidden = kitHiddenParts(meshes.map((m) => m.name.split(' · ')[0]!));
-  for (const m of meshes) if (kitHidden.has(m.name.split(' · ')[0]!)) m.defaultHidden = true;
-  let skeleton: NodeSkeleton | null = null, skel: { path: string; bones: DuniaSkelBone[] } | null = null;
-  let frame: Float64Array | null = null;
-  if (skinned && x.nodes.length) {
-    frame = x.o2bm.length ? o2bmNodes(x).frame : null;
-    let sn = xbgSkeletonNodes(x.nodes, frame ?? undefined);
-    // animation skeleton: helper bone hierarchy and bone numbers in .mab
-    const mp = main.path ?? main.name;
-    for (const c of arc ? skeletonCandidates(mp, x.nodes.some((n) => n.name === 'Pelvis')) : []) {
-      const e = arc!.lookup(c);
-      if (!e || !e.size) continue;
-      try { skel = { path: c, bones: parseSkeleton(await arc!.read(e)) }; break; } catch { /* not a skeleton */ }
+  return buildXbgModel(arc, [{ path: main.path ?? main.name, name: main.name, u: new Uint8Array(await main.arrayBuffer()) }], `${arc?.kind === 'avatar-pak' ? 'Avatar: The Game' : 'Far Cry 2'} (Dunia): ${main.name}`);
+}
+
+export interface XbgPartInput { path: string; name: string; u: Uint8Array }
+
+/**
+ * A model from one .xbg or from several parts on one skeleton (Avatar kits): bones are joined by name, the first part's bind
+ * pose wins; a later part whose vertex frame differs (offset of a shared bone) is moved into the first part's frame.
+ */
+export async function buildXbgModel(arc: Archive | null, inputs: XbgPartInput[], title: string, extraInfo: string[] = []): Promise<Model> {
+  const matCache = new Map<string, Promise<XbmMaterial | null>>();
+  const single = inputs.length === 1;
+  const nodes: SkeletonNode[] = [], byName = new Map<string, number>(), meshes: Mesh[] = [], missing: string[] = [];
+  let skinnedAny = false, skel: { path: string; bones: DuniaSkelBone[] } | null = null, firstX: Xbg | null = null, firstLod: XbgLod | null = null;
+  for (const inp of inputs) {
+    const r = await xbgMeshes(inp.u, arc, matCache);
+    firstX ??= r.x; firstLod ??= r.lod;
+    missing.push(...r.missing);
+    const partTag = single ? '' : `${inp.name.replace(/\.xbg$/i, '')} · `;
+    if (r.skinned && r.x.nodes.length) {
+      skinnedAny = true;
+      const frame = r.x.o2bm.length ? o2bmNodes(r.x).frame : undefined;
+      const sn = xbgSkeletonNodes(r.x.nodes, frame);
+      // the vertex frame of this part relative to the joined skeleton: offset(joined)⁻¹ · offset(part) of a shared bone
+      let fix: Float64Array | null = null;
+      for (let i = 0; i < sn.length && !fix; i++) {
+        const j = byName.get(sn[i]!.name.toLowerCase());
+        if (j !== undefined) {
+          const F = mulCol(rigidInv(nodes[j]!.offset!), sn[i]!.offset!);
+          if ([0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14].some((k) => Math.abs(F[k]! - (k % 5 === 0 ? 1 : 0)) > 1e-3)) fix = F;
+          else break;
+        }
+      }
+      const map = sn.map((n) => {
+        const k = n.name.toLowerCase();
+        let i = byName.get(k);
+        if (i === undefined) { i = nodes.length; byName.set(k, i); nodes.push({ ...n, parent: n.parent >= 0 ? byName.get(sn[n.parent]!.name.toLowerCase()) ?? -1 : -1 }); }
+        return i;
+      });
+      for (const m of r.meshes) {
+        if (m.skinned) m.bone = m.bone.map((b) => map[b] ?? 0);
+        if (fix) transformMesh(m, fix);
+        m.name = partTag + m.name;
+        meshes.push(m);
+      }
+      if (!skel && arc) {
+        for (const c of skeletonCandidates(inp.path, r.x.nodes.some((n) => n.name === 'Pelvis'))) {
+          const e = arc.lookup(c);
+          if (!e || !e.size) continue;
+          try { skel = { path: c, bones: parseSkeleton(await arc.read(e)) }; break; } catch { /* not a skeleton */ }
+        }
+      }
+    } else {
+      for (const m of r.meshes) { m.name = partTag + m.name; meshes.push(m); }
     }
+  }
+  const x = firstX!, lod = firstLod!;
+  if (single) {
+    const kitHidden = kitHiddenParts(meshes.map((m) => m.name.split(' · ')[0]!));
+    for (const m of meshes) if (kitHidden.has(m.name.split(' · ')[0]!)) m.defaultHidden = true;
+    if (kitHidden.size) extraInfo = [...extraInfo, `Кит персонажа: показан один вариант на слот, скрыто частей ${kitHidden.size} (включаются в списке мешей)`];
+  }
+  let skeleton: NodeSkeleton | null = null;
+  if (skinnedAny) {
+    let sn = nodes;
     if (skel) {
       const bones = skel.bones;
       sn = reparentNodes(sn, new Map(bones.filter((b) => b.parent >= 0).map((b) => [b.name.toLowerCase(), bones[b.parent]!.name.toLowerCase()])));
     }
     skeleton = new NodeSkeleton(sn);
   }
-  const info = [
-    `${arc?.kind === 'avatar-pak' ? 'Avatar: The Game' : 'Far Cry 2'} (Dunia): ${main.name}`,
-    `LOD: ${x.lods.length} (показан ${x.lods.indexOf(lod) ? `${x.lods.indexOf(lod) + 1}-й` : "ближний"}, до ${lod.dist} м), примитивов ${lod.prims.length}, вершин ${lod.buffers.reduce((s2, b) => s2 + b.vcount, 0)}${skinned ? ', скин' : ''}`,
-    `Узлов: ${x.nodes.length}, частей: ${new Set(lod.prims.map((p) => p.part)).size}, материалов: ${x.materials.length}`,
-  ];
-  if (kitHidden.size) info.push(`Кит персонажа: показан один вариант на слот, скрыто частей ${kitHidden.size} (включаются в списке мешей)`);
-  if (missing.length) info.push(`Не найдены материалы: ${missing.slice(0, 3).map((m) => m.split('\\').pop()).join(', ')}${missing.length > 3 ? '…' : ''}`);
+  const info = [title];
+  if (single) {
+    info.push(
+      `LOD: ${x.lods.length} (показан ${x.lods.indexOf(lod) ? `${x.lods.indexOf(lod) + 1}-й` : 'ближний'}, до ${lod.dist} м), примитивов ${lod.prims.length}, вершин ${lod.buffers.reduce((s2, b) => s2 + b.vcount, 0)}${skinnedAny ? ', скин' : ''}`,
+      `Узлов: ${x.nodes.length}, частей: ${new Set(lod.prims.map((p) => p.part)).size}, материалов: ${x.materials.length}`,
+    );
+  }
+  info.push(...extraInfo);
+  const miss = [...new Set(missing)];
+  if (miss.length) info.push(`Не найдены материалы: ${miss.slice(0, 3).map((m) => m.split('\\').pop()).join(', ')}${miss.length > 3 ? '…' : ''}`);
   if (skel) info.push(`Скелет анимаций: ${skel.path.split('\\').slice(-2).join('\\')} (${skel.bones.length} костей)`);
   const model: Model = { meshes, skeleton, motions: [], bounds: skeleton ? skinnedBounds(skeleton, meshes) : boundsOf(meshes), info, defaultZUp: true };
-  if (skeleton && skel) attachMabMotions(model, skeleton, x, skel);
+  if (skeleton && skel) attachMabMotions(model, skeleton, skeleton.nodes.map((n) => n.name), skel);
   return model;
 }
 
-/** .mab animations for the model: bones by name from .skeleton, the pelvis mapped from the animation frame (Z up, ground) into the parent node's space. */
-function attachMabMotions(model: Model, sk: NodeSkeleton, x: Xbg, skel: { path: string; bones: DuniaSkelBone[] }): void {
-  const byName = new Map(x.nodes.map((n, i) => [n.name.toLowerCase(), i]));
+/** Positions and normals of a mesh through a rigid transform (column-major 4×4). */
+function transformMesh(m: Mesh, X: ArrayLike<number>): void {
+  const P = m.pos, N = m.nor;
+  for (let i = 0; i < m.vertexCount; i++) {
+    const x = P[i * 3]!, y = P[i * 3 + 1]!, z = P[i * 3 + 2]!;
+    P[i * 3] = X[0]! * x + X[4]! * y + X[8]! * z + X[12]!; P[i * 3 + 1] = X[1]! * x + X[5]! * y + X[9]! * z + X[13]!; P[i * 3 + 2] = X[2]! * x + X[6]! * y + X[10]! * z + X[14]!;
+    if (N.length) {
+      const a = N[i * 3]!, b = N[i * 3 + 1]!, c = N[i * 3 + 2]!;
+      N[i * 3] = X[0]! * a + X[4]! * b + X[8]! * c; N[i * 3 + 1] = X[1]! * a + X[5]! * b + X[9]! * c; N[i * 3 + 2] = X[2]! * a + X[6]! * b + X[10]! * c;
+    }
+  }
+}
+
+function attachMabMotions(model: Model, sk: NodeSkeleton, nodeNames: readonly string[], skel: { path: string; bones: DuniaSkelBone[] }): void {
+  const byName = new Map(nodeNames.map((n, i) => [n.toLowerCase(), i]));
   const bones = skel.bones.map((b) => byName.get(b.name.toLowerCase()) ?? -1);
   // node world bind poses (by the skeleton hierarchy)
   const world: Float64Array[] = [];
@@ -447,7 +513,7 @@ function attachMabMotions(model: Model, sk: NodeSkeleton, x: Xbg, skel: { path: 
     // root pose in the animation frame comes from the model (for humans the pelvis bone in .skeleton sits at the origin)
     if (!root) root = { bone: i, rot: matQuat(world[n]!), pos: [world[n]![12]!, world[n]![13]!, world[n]![14]!] };
   });
-  model.meta = { ...model.meta, duniaSkeleton: skel.path };
+  model.meta = { ...model.meta, duniaSkeleton: skel.path, duniaSkeletonBones: skel.bones.length };
   model.loadMotions = async (file) => {
     const u = new Uint8Array(await file.arrayBuffer());
     return [buildMabMotion(file.name.replace(/\.mab$/i, ''), parseMab(u), bones, fix, root)];
@@ -491,3 +557,53 @@ export function listMabMotions(model: Model, archive: Archive): NodeMotion[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+
+/** Highest bone number used by a .mab (its four bone masks at 0x10), −1 if none. */
+export function mabMaxBone(u: Uint8Array): number {
+  if (u.length < 0x60) return -1;
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+  let m = -1;
+  for (let k = 0; k < 4; k++) for (let w = 0; w < 5; w++) { const v = dv.getUint32(0x10 + k * 20 + w * 4, true); if (v) m = Math.max(m, w * 32 + 31 - Math.clz32(v)); }
+  return m;
+}
+
+const SCRIPTED = 'animations/scripted_event/';
+const scriptedCache = new WeakMap<Archive, Promise<Array<{ e: ArchiveEntry; max: number; name: string }>>>();
+/** Cut-scene clips of every rig in one folder: their highest bone number, read once per archive. */
+function scriptedClips(archive: Archive) {
+  let p = scriptedCache.get(archive);
+  if (!p) {
+    p = Promise.all(archive.entries.filter((e) => e.path.startsWith(SCRIPTED) && e.path.endsWith('.mab')).map(async (e) => {
+      let max = -1;
+      try { max = mabMaxBone(await archive.read(e)); } catch { /* damaged */ }
+      return { e, max, name: e.path.slice(e.path.lastIndexOf('/') + 1) };
+    }));
+    scriptedCache.set(archive, p);
+  }
+  return p;
+}
+
+/**
+ * Avatar cut-scene clips (animations/scripted_event) for the model's rig. The folder mixes the rigs, so a clip goes by its
+ * highest bone and name: a creature gets the clips named after it; the avatar/Na'vi rig (140 bones) those up to bone 100
+ * and above; the RDA rig (93) those from bone 60 to 99 without a creature in the name (vehicles, doors and props are left out).
+ */
+export async function listScriptedMotions(model: Model, archive: Archive): Promise<NodeMotion[]> {
+  const sp = (model.meta?.duniaSkeleton as string | undefined)?.replace(/\\/g, '/').toLowerCase();
+  const bones = model.meta?.duniaSkeletonBones as number | undefined;
+  if (!sp || !bones || !model.loadMotions || !archive.entries.some((e) => e.path.startsWith(SCRIPTED))) return [];
+  const parts = sp.split('/');
+  const creature = parts[1] === 'av_creatures' ? parts[2] ?? null : null;
+  const creatures = new Set(archive.entries.filter((e) => e.path.startsWith('graphics/av_creatures/')).map((e) => e.path.split('/')[2]!));
+  const named = (n: string) => [...creatures].some((c) => n.includes(c));
+  const fits = (c: { max: number; name: string }) => {
+    if (c.max < 0 || c.max >= bones) return false;
+    if (creature) return c.name.includes(creature);
+    if (parts[1] !== 'av_characters' || named(c.name)) return false;
+    return bones > 100 ? c.max >= 100 : c.max >= 60 && c.max < 100;
+  };
+  return (await scriptedClips(archive)).filter(fits).map(({ e }) => ({
+    kind: 'node', name: e.path.slice('animations/'.length).replace(/\.mab$/, ''), tps: 30, chan: new Map(), duration: 0,
+    load: async () => (await model.loadMotions!(archive.fileOf(e)))[0]!,
+  } as NodeMotion));
+}

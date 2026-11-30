@@ -23,7 +23,8 @@ export const dunia1Engine: EnginePlugin = defineEngine({
       afterLoad: async (ctx) => {
         const arc = ctx.main.archive;
         if (!arc || !ctx.model.loadMotions) return;
-        const list = (await import('./xbg')).listMabMotions(ctx.model, arc);
+        const xbg = await import('./xbg');
+        const list = [...xbg.listMabMotions(ctx.model, arc), ...(await xbg.listScriptedMotions(ctx.model, arc))];
         if (list.length) ctx.addMotions(list, 'animations');
       },
     },
@@ -37,6 +38,26 @@ export const dunia1Engine: EnginePlugin = defineEngine({
       load: async (main, ctx) => {
         const text = new TextDecoder().decode(await main.arrayBuffer());
         return (await import('./level')).loadDuniaLevel(text, main, ctx);
+      },
+    },
+    {
+      id: 'dunia-kit',
+      title: 'Avatar: персонаж в сборе (characters/<кит>/<архетип>.avchar — детали кита по тегам архетипа)',
+      engine: 'dunia1',
+      extensions: ['avchar'],
+      motionExtensions: ['mab'],
+      status: 'beta',
+      sniff: (h) => (String.fromCharCode(...h.subarray(0, 10)) === 'DUNIA-KIT\n' ? 1 : 0),
+      load: async (main, ctx) => {
+        const text = new TextDecoder().decode(await main.arrayBuffer());
+        return (await import('./kit')).loadKitCharacter(text, main, ctx);
+      },
+      afterLoad: async (ctx) => {
+        const arc = ctx.main.archive;
+        if (!arc || !ctx.model.loadMotions) return;
+        const xbg = await import('./xbg');
+        const list = [...xbg.listMabMotions(ctx.model, arc), ...(await xbg.listScriptedMotions(ctx.model, arc))];
+        if (list.length) ctx.addMotions(list, 'animations');
       },
     },
   ],
@@ -67,8 +88,8 @@ export const dunia1Engine: EnginePlugin = defineEngine({
       group: 'Игры',
       title: 'Far Cry 2 (2008)',
       engine: 'dunia1',
-      formats: ['dunia-xbg', 'dunia-level'],
-      hint: 'Откройте папку игры (или Data_Win32): архивы .fat/.dat подключатся сами, имена файлов берутся из списков ресурсов игры. Модели — graphics/…/*.xbg, уровни — worlds/<мир>/maps/*.fc2level (карта 1×1 км: ландшафт и объекты) и worlds/<мир>/<мир>.fc2level (весь мир — ландшафт).',
+      formats: ['dunia-xbg', 'dunia-kit', 'dunia-level'],
+      hint: 'Откройте папку игры (или Data_Win32): архивы .fat/.dat подключатся сами, имена файлов берутся из списков ресурсов игры. Модели — graphics/…/*.xbg, персонажи и существа в сборе — characters/<кит>/<архетип>.avchar (детали кита по тегам архетипа, со скелетом и анимациями), уровни — worlds/<мир>/maps/*.fc2level (карта 1×1 км: ландшафт и объекты) и worlds/<мир>/<мир>.fc2level (весь мир — ландшафт).',
       ui,
       status: 'beta',
       markers: ['common.fat', 'worlds.fat'],
@@ -78,8 +99,8 @@ export const dunia1Engine: EnginePlugin = defineEngine({
       group: 'Игры',
       title: 'James Cameron\'s Avatar: The Game (2009)',
       engine: 'dunia1',
-      formats: ['dunia-xbg', 'dunia-level'],
-      hint: 'Откройте папку игры (или Data_Win32): архивы data.pak и patch.pak подключатся сами, имена файлов хранятся в самих архивах. Модели — graphics/…/*.xbg, уровни — worlds/<мир>/<мир>.avlevel (карта 1×1 км: ландшафт и объекты).',
+      formats: ['dunia-xbg', 'dunia-kit', 'dunia-level'],
+      hint: 'Откройте папку игры (или Data_Win32): архивы data.pak и patch.pak подключатся сами, имена файлов хранятся в самих архивах. Модели — graphics/…/*.xbg, персонажи и существа в сборе — characters/<кит>/<архетип>.avchar (детали кита по тегам архетипа, со скелетом и анимациями), уровни — worlds/<мир>/<мир>.avlevel (карта 1×1 км: ландшафт и объекты).',
       ui: { archives: true, archiveExts: ['pak'], archiveLabel: 'Открыть *.pak…' },
       status: 'beta',
       markers: ['bin/Avatar.exe', 'Data_Win32/data.pak'],

@@ -128,6 +128,7 @@ export function packQuat(q: number[]): [number, number, number] {
 }
 
 export interface MabSpec {
+  /** samples per track (the file stores keys − 1) */
   keys: number; duration: number;
   constRot?: Array<[number, number[]]>; rotKeys?: Array<[number, Array<number[] | null>]>;
   constPos?: Array<[number, number[]]>; posKeys?: Array<[number, number[][]]>;
@@ -146,12 +147,12 @@ export function makeMab(s: MabSpec): Uint8Array {
   const offs: number[] = new Array(10).fill(0);
   const sec = (i: number, write: () => void) => { b.align(16); offs[i] = b.length - 0x10; write(); };
   const q6 = (q: number[]) => { for (const v of packQuat(q)) b.u16(v); };
-  if (s.rootPos) sec(0, () => { b.u16(0).u16(s.rootPos!.length).u32(0); for (const v of s.rootPos!) b.f32s(...v); });
-  if (s.rootRot) sec(1, () => { b.u16(0).u16(s.rootRot!.length).u32(0); for (const q of s.rootRot!) q6(q); });
+  if (s.rootPos) sec(0, () => { b.u16(0).u16(s.rootPos!.length - 1).u32(0); for (const v of s.rootPos!) b.f32s(...v); });
+  if (s.rootRot) sec(1, () => { b.u16(0).u16(s.rootRot!.length - 1).u32(0); for (const q of s.rootRot!) q6(q); });
   sec(2, () => { b.u32(cr.length).u32(0); for (const [, q] of cr) q6(q); });
   sec(3, () => {
     const start = b.length, nb = rk.length, nblk = nb ? Math.ceil(s.keys / 8) : 0;
-    b.u16(nb).u16(s.keys).u32(0);
+    b.u16(nb).u16(s.keys - 1).u32(0);
     const tbl = b.length; b.zeros((nblk + 1) * 4);
     for (let bi = 0; bi < nblk; bi++) {
       b.patchU32(tbl + bi * 4, b.length - start);
@@ -164,7 +165,7 @@ export function makeMab(s: MabSpec): Uint8Array {
     b.patchU32(tbl + nblk * 4, b.length - start);
   });
   sec(4, () => { b.u32(cp.length).u32(0); for (const [, v] of cp) b.f32s(...v); });
-  sec(5, () => { b.u16(pk.length).u16(s.keys).u32(0); for (const [, list] of pk) for (const v of list) b.f32s(...v); });
+  sec(5, () => { b.u16(pk.length).u16(s.keys - 1).u32(0); for (let k = 0; k < s.keys; k++) for (const [, list] of pk) b.f32s(...list[k]!); });
   b.align(16);
   offs.forEach((o, i) => b.patchU32(offAt + i * 4, o));
   return b.toU8();
