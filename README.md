@@ -14,7 +14,7 @@ A package is named after the engine, not the publisher or series: `@gmvjs/4a` (M
 
 - the number is part of the engine's name: written together, `@gmvjs/unreal2`, `@gmvjs/idtech3`, `@gmvjs/cryengine1`, `@gmvjs/source2`, `@gmvjs/hpl2`, `@gmvjs/real-virtuality4`, `@gmvjs/creation1`, `@gmvjs/dunia1`, `@gmvjs/eagl4`;
 - the number is a product version rather than part of the name: with `-v`, `@gmvjs/xray-v1` (X-Ray 1.0–1.6), `@gmvjs/renderware-v3` (RenderWare 3.x);
-- the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/atmosfear`, `@gmvjs/silenthill`, `@gmvjs/segarally`, `@gmvjs/goldsrc`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
+- the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/atmosfear`, `@gmvjs/silenthill`, `@gmvjs/segarally`, `@gmvjs/black`, `@gmvjs/goldsrc`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
 - the engine has no name: the package is named after the format, `@gmvjs/fce` (NFS III / High Stakes).
 
 Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. An engine branch that shares the package format stays in its family's package: Unreal Engine 1 games and Ubisoft's LEAD (Splinter Cell: Conviction, Blacklist) are presets of `@gmvjs/unreal2`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK).
@@ -80,6 +80,7 @@ viewer.start();
 | [`@gmvjs/atmosfear`](packages/atmosfear/README.md) | `cryostasis` — Cryostasis: Sleep of Reason | core |
 | [`@gmvjs/silenthill`](packages/silenthill/README.md) | `silent-hill-1` — Silent Hill (PlayStation), from the CD image | core |
 | [`@gmvjs/segarally`](packages/segarally/README.md) | `sega-rally` — Sega Rally Championship (PC), from the CD image | core |
+| [`@gmvjs/black`](packages/black/README.md) | `black` — Black (PS2), levels from the DVD image | core |
 | [`@gmvjs/j2me`](packages/j2me/README.md) | `j2me` — Java ME mobile games (jar / jad, M3G, Mascot Capsule) | core |
 | [`@gmvjs/lithtech`](packages/lithtech/README.md) | `fear-online` | core |
 | [`@gmvjs/fce`](packages/fce/README.md) | `nfs3` — NFS III / High Stakes | core |
@@ -131,7 +132,7 @@ gmv/
     core/  renderer/  codecs/  collada/  assimp/  all/  test-utils/
     xray-v1/  4a/  vostok/  gamebryo/  creation1/  renderware-v3/  rage/  goldsrc/  source1/  source2/
     idtech2/  idtech3/  idtech4/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
-    real-virtuality3/  real-virtuality4/  enfusion/  atmosfear/  silenthill/  segarally/  j2me/  lithtech/  fce/  eagl4/  spintires/  torque3d/
+    real-virtuality3/  real-virtuality4/  enfusion/  atmosfear/  silenthill/  segarally/  black/  j2me/  lithtech/  fce/  eagl4/  spintires/  torque3d/
     hpl1/  hpl2/  iw/
   scripts/             build-package.mjs (one package), build-packages.mjs (all, by dependency),
                        publish-packages.mjs (npm), jsr-config.mjs (deno.json for JSR)

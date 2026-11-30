@@ -1,0 +1,58 @@
+{
+  "name": "@gmvjs/black",
+  "version": "0.1.0",
+  "description": "gmv: Black (Criterion, PS2) — levels from the DVD image: PS2 GS textures (swizzled, CLUT), VIF geometry, lightmaps, props",
+  "keywords": [
+    "gmv",
+    "black",
+    "criterion",
+    "renderware",
+    "ps2",
+    "vif",
+    "gs"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/black#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/black"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./black": {
+      "gmv-source": "./src/games/black.ts",
+      "types": "./dist/games/black.d.ts",
+      "import": "./dist/games/black.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.6"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -42,6 +42,7 @@
     "./packages/renderer",
     "./packages/renderware-v3",
     "./packages/segarally",
+    "./packages/black",
     "./packages/silenthill",
     "./packages/source1",
     "./packages/source2",

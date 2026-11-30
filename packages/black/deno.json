@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/black",
+  "version": "0.1.0",
+  "description": "gmv: Black (Criterion, PS2) — levels from the DVD image: PS2 GS textures (swizzled, CLUT), VIF geometry, lightmaps, props",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./black": "./src/games/black.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}
