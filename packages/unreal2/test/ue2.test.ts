@@ -1,9 +1,9 @@
 // Unreal Engine 2 (Lineage II): decryption, package tables, an RGBA8 texture with the Lineage material tail (licensee ≥ 16),
 // Shader → base texture, a StaticMesh from another package with a material via import.
 import { describe, expect, it } from 'vitest';
-import { decodeL2, l2Version, UPackage } from '../src/ue2pkg';
+import { decodeL2, l2Version, UPackage, UReader } from '../src/ue2pkg';
 import { openUe2Package, unpackRgba } from '../src/ue2archive';
-import { loadUe2StaticMesh } from '../src/ue2mesh';
+import { ctQuat, loadUe2StaticMesh } from '../src/ue2mesh';
 import { l2Encrypt, makeUe2Package, props, W } from '@gmvjs/test-utils/ue2';
 
 const blob = (u: Uint8Array, name: string) => Object.assign(new Blob([u.slice().buffer]), { name });
@@ -152,5 +152,20 @@ describe('Splinter Cell: Chaos Theory', () => {
     const foot = new W().i32(UMD_MAGIC | 0).i32(body.length).i32(body.length + dir.u.length + 20).i32(1).i32(0);
     const all = new Uint8Array([...body, ...dir.u, ...foot.u]);
     expect(await readUmdDirectory(new Blob([all]))).toEqual([{ name: 'Data\\A.utx', offset: 0, size: 4 }, { name: 'Data\\Maps\\B.ini', offset: 4, size: 6 }]);
+  });
+});
+
+describe('Chaos Theory quaternions', () => {
+  const q = (hex: string, packed: boolean) => ctQuat(new UReader(Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)))), packed).map((v) => Math.round(v * 1000) / 1000);
+  it('4 bytes: the largest component index in the top 2 bits, then three 10-bit components', () => {
+    // a wrist bone: Y largest, a twist about Z
+    expect(q('ffddf65f', true)).toEqual([0, 0.995, -0.1, 0]);
+    // the same with Z largest
+    expect(q('ffddf69f', true)).toEqual([0, -0.1, 0.995, 0]);
+  });
+  it('6 bytes: index in the high bits of the first two words, 15-bit components', () => {
+    // W largest, a finger bent about Z
+    const v = q('ffbfffbfe150', false);
+    expect(v[0]).toBe(0); expect(v[1]).toBe(0); expect(v[2]).toBeCloseTo(0.187, 2); expect(v[3]).toBeCloseTo(0.982, 2);
   });
 });

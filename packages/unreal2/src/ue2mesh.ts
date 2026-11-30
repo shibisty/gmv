@@ -5,7 +5,7 @@ import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
-import { findMaterialByName, findMaterialMatching, resolveObj, ue2PackageOf } from './ue2archive';
+import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';
 
@@ -446,12 +446,36 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
       } catch { /* not a bone set */ }
     }
   const animInfo: string[] = [];
-  for (const s of sets) {
-    try {
-      const a = await readAnimation(s.pkg, s.exp);
-      for (const seq of a.seqs) motions.push(toMotion(seq, a.bones, boneIdx, bones, s.exp.name, sets.length > 1));
-      animInfo.push(`${s.exp.name}: ${a.seqs.length}`);
-    } catch (e) { animInfo.push(`${s.exp.name}: ошибка — ${(e as Error).message}`); }
+  const addSets = async (list: Array<{ pkg: UPackage; exp: UExport }>, many: boolean) => {
+    for (const s of list) {
+      try {
+        const a = await readAnimation(s.pkg, s.exp);
+        for (const seq of a.seqs) motions.push(toMotion(seq, a.bones, boneIdx, bones, s.exp.name, many));
+        animInfo.push(`${s.exp.name}: ${a.seqs.length}`);
+      } catch (e) { animInfo.push(`${s.exp.name}: ошибка — ${(e as Error).message}`); }
+    }
+  };
+  await addSets(sets, sets.length > 1);
+  // Chaos Theory: the characters' animations live in shared packages (NPC.ukx, CoopAnims.ukx…) chosen by the pawn
+  // classes; without them, the opened packages' sets with the same skeleton, the largest first
+  if (withAnims && pkg.sct && !motions.length) {
+    const more: Array<{ pkg: UPackage; exp: UExport; exact: boolean; len: number }> = [];
+    for (const other of openedPackages().values()) {
+      if (other === pkg) continue;
+      for (const e of other.exports) {
+        if (e.className !== 'MeshAnimation') continue;
+        try {
+          const names = await animBones(other, e);
+          const hit = names.filter((n) => boneIdx.has(n.toLowerCase())).length;
+          if (names.length >= 8 && Math.abs(names.length - bones.length) <= 4 && hit >= names.length * 0.9) more.push({ pkg: other, exp: e, exact: hit === names.length && names.length === bones.length, len: names.length });
+        } catch { /* not a bone set */ }
+      }
+    }
+    // the same skeleton if there is one (not Sam's 61 bones for a 64-bone guard)
+    const sameLen = more.filter((m) => m.len === bones.length);
+    const best = more.some((m) => m.exact) ? more.filter((m) => m.exact) : sameLen.length ? sameLen : more;
+    best.sort((a, b) => b.exp.size - a.exp.size);
+    await addSets(best, true);
   }
   const info = [
     `Unreal Engine 2 SkeletalMesh: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)} (пакет v${pkg.ver}/${pkg.lic}, меш v${version})`,
@@ -524,6 +548,43 @@ async function animBones(pkg: UPackage, exp: UExport): Promise<string[]> {
 }
 interface Track { quat: number[][]; pos: number[][]; time: number[] }
 interface Seq { name: string; frames: number; rate: number; trackTime: number; tracks: Track[] }
+/** Chaos Theory quaternion, "smallest three": the largest component (index in 2 bits) is restored, the others ±1/√2. */
+export function ctQuat(r: UReader, packed: boolean): number[] {
+  let idx: number, c: number[];
+  if (packed) { const v = r.u32(); idx = v >>> 30; c = [(v >>> 20) & 1023, (v >>> 10) & 1023, v & 1023].map((x) => ((x - 511) / 511) * Math.SQRT1_2); } else {
+    const w = [r.u16(), r.u16(), r.u16()]; idx = ((w[1]! >> 15) << 1) | (w[0]! >> 15); c = w.map((x) => (((x & 0x7fff) - 16383) / 16383) * Math.SQRT1_2);
+  }
+  const q = [0, 0, 0, 0];
+  q[idx] = Math.sqrt(Math.max(0, 1 - c[0]! * c[0]! - c[1]! * c[1]! - c[2]! * c[2]!));
+  for (let i = 0, j = 0; i < 4; i++) if (i !== idx) q[i] = c[j++]!;
+  return q;
+}
+
+/**
+ * Chaos Theory moves: TrackTime, the first bone, flags (1: 4-byte quaternions instead of 6, 2: float positions instead
+ * of int16 / 100) and the bone tracks — key times as bytes, quaternion and position byte counts — then the root
+ * track and the root motion tracks (6-byte quaternions, float positions) that are skipped.
+ */
+function ctMoves(r: UReader): Array<{ trackTime: number; tracks: Track[] }> {
+  const track = (x: UReader, packed: boolean, floats: boolean): Track => {
+    const n = x.u16(), qb = x.u16(), pb = x.u16(), end = x.pos + n + qb + pb, qs = packed ? 4 : 6, ps = floats ? 12 : 6;
+    if (qb % qs || pb % ps) throw new Error(`Chaos Theory: неверная дорожка анимации (${n}/${qb}/${pb})`);
+    const time = Array.from(x.bytes(n));
+    const quat = Array.from({ length: qb / qs }, () => ctQuat(x, packed));
+    const pos = Array.from({ length: pb / ps }, () => (floats ? x.vec() : [x.i16() / 100, x.i16() / 100, x.i16() / 100]));
+    x.pos = end;
+    return { quat, pos, time };
+  };
+  return r.arr((x) => {
+    const trackTime = x.f32(), first = x.i32(), flags = x.u32();
+    const tracks: Track[] = Array.from({ length: Math.max(0, first) }, () => ({ quat: [], pos: [], time: [] }));
+    tracks.push(...x.arr((y) => track(y, (flags & 1) !== 0, (flags & 2) !== 0), 1024));
+    track(x, false, true);
+    for (let k = x.u8v(); k > 0; k--) track(x, false, true);
+    return { trackTime, tracks };
+  }, 100000);
+}
+
 const animCache = new WeakMap<UExport, Promise<{ bones: string[]; seqs: Seq[] }>>();
 
 /**
@@ -569,16 +630,17 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
       if (sc && pkg.lic >= 13) { const quat = x.arr(q16), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
       x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time };
     };
-    let moves = r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
+    let moves = pkg.sct ? ctMoves(r) : r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
     const seqs = r.arr((x) => {
       if (pkg.ver >= 115) x.f32();
       const name = pkg.name(x.idx());
       x.arr((y) => y.idx());
       x.i32();
       const frames = x.i32();
-      x.arr((y) => { y.f32(); y.idx(); if (sc) y.idx(); if (pkg.ver >= 112) y.idx(); });
+      x.arr((y) => { y.f32(); y.idx(); if (sc || pkg.sct) y.idx(); if (pkg.sct) y.idx(); if (pkg.ver >= 112) y.idx(); });
       const rate = x.f32();
-      if (sc) x.u8v();
+      if (sc || pkg.sct) x.u8v();
+      if (pkg.sct) { x.i32(); x.u8v(); for (let k = 0; k < 2; k++) x.arr((y) => { y.idx(); y.f32(); y.f32(); y.i32(); }); }
       if (pkg.l2) { x.i32(); x.i32(); x.i32(); x.idx(); } // Lineage II
       return { name, frames, rate };
     }, 100000);
@@ -596,14 +658,17 @@ function toMotion(seq: Seq, animBones: string[], boneIdx: Map<string, number>, b
     const root = bi === 0, n = Math.max(t.quat.length, t.pos.length, 1);
     const times = t.time.length >= n ? t.time.map((x) => x * k) : Array.from({ length: n }, (_, i) => (i * frames) / n);
     const rot: Array<[number, number[]]> = [], pos: Array<[number, number[]]> = [];
-    for (let i = 0; i < n; i++) {
+    // a constant channel keeps one key (Chaos Theory characters: thousands of sequences)
+    for (let i = 0; i < (t.quat.length > 1 ? n : 1); i++) {
       const q = t.quat[Math.min(i, t.quat.length - 1)]!;
       rot.push([times[i]!, boneQuat(q[0]!, q[1]!, q[2]!, q[3]!, root)]);
+    }
+    for (let i = 0; i < (t.pos.length > 1 ? n : 1); i++) {
       const p = t.pos.length ? t.pos[Math.min(i, t.pos.length - 1)]! : null;
       pos.push([times[i]!, p ? [p[0]! * S, -p[1]! * S, p[2]! * S] : bones[bi]!.t]);
     }
     // looping: the last key blends into the first by the end of the sequence
-    if (n > 1 && times[n - 1]! < frames) { rot.push([frames, rot[0]![1]]); pos.push([frames, pos[0]![1]]); }
+    if (n > 1 && times[n - 1]! < frames) { if (rot.length > 1) rot.push([frames, rot[0]![1]]); if (pos.length > 1) pos.push([frames, pos[0]![1]]); }
     chan.set(bi + 1, { pos, rot, scl: null });
   });
   const rate = seq.rate > 0 ? seq.rate : 30;
