@@ -381,11 +381,13 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     }
   }
   // Conviction co-op and Deniable Ops: enemies come in waves from spawners (ECoop*Spawner: LegoPreset list, spawn point
-  // groups of PatrolPoints); the first wave is placed at its points (one NPC per point, the presets in turn; Hunter first)
+  // groups of PatrolPoints); the first wave is placed at its points (one NPC per point, the presets in turn)
   let spawnedNpc = 0;
   if (pkg.lead) {
     const order = (c: string) => (/Hunter/.test(c) ? 0 : /Faceoff/.test(c) ? 1 : 2);
-    const spawners = pkg.exports.map((e, i) => [e, i] as const).filter(([e]) => /^ECoop\w*Spawner$/.test(e.className)).sort((a, b) => order(a[0].className) - order(b[0].className));
+    // one game mode, not all of them laid over each other: Hunter (the main Deniable Ops mode) when the map has it
+    let spawners = pkg.exports.map((e, i) => [e, i] as const).filter(([e]) => /^ECoop\w*Spawner$/.test(e.className)).sort((a, b) => order(a[0].className) - order(b[0].className));
+    if (spawners.some(([e]) => /Hunter/.test(e.className))) spawners = spawners.filter(([e]) => /Hunter/.test(e.className));
     const taken = new Set<number>();
     for (const [sp] of spawners) {
       let props: Map<string, UProp>;
@@ -419,7 +421,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   } else {
     info.push(`Объектов с мешами: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}${classPlaced ? `; из них не StaticMeshActor (пикапы, зарядники, базы оружия…): ${classPlaced}` : ''}`);
     if (npcs) info.push(`NPC (пресеты LegoPreset, в позе привязки): ${npcs}`);
-    if (spawnedNpc) info.push(`NPC первой волны в точках появления (спаунеры кооператива и Deniable Ops): ${spawnedNpc}`);
+    if (spawnedNpc) info.push(`NPC первой волны в точках появления (спаунеры режима Hunter / Deniable Ops): ${spawnedNpc}`);
     if (spawned) info.push(`Предметы на базах и техника на фабриках (появляются при запуске карты): ${spawned}`);
     if (moverCount) info.push(`Двери, лифты и платформы из брашей (Mover): ${moverCount}`);
   }
