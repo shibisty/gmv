@@ -27,6 +27,12 @@ export function decodeL2(u: Uint8Array, name = ''): Uint8Array {
   return out;
 }
 
+/**
+ * Ubisoft's later UE2.5 branch (Chaos Theory Versus v175, Double Agent multiplayer v174–275): every name reference is
+ * followed by a compact hash of the name. Only v175 also XORs name and string characters with their file offset.
+ */
+export const hashedNames = (ver: number): boolean => ver >= 174 && ver <= 290;
+
 export class UReader {
   dv: DataView;
   pos = 0;
@@ -68,7 +74,7 @@ export class UReader {
     const s = ver && ver < 64 ? this.cstr() : this.str(); this.u32(); return s;
   }
   /** FName index (Chaos Theory Versus: followed by a compact hash of the name). */
-  nidx(): number { const i = this.idx(); if (this.ver === 175) this.idx(); return i; }
+  nidx(): number { const i = this.idx(); if (hashedNames(this.ver)) this.idx(); return i; }
   /** FString: compact length (negative = UTF-16), null-terminated. */
   str(): string {
     const n = this.idx();
@@ -191,14 +197,14 @@ export class UPackage {
     r.u16(); this.ver = pkgVersion(r.dv); this.lic = r.u16();
     if (scxHeader(this.ver, this.lic)) r.u32();
     this.flags = r.u32();
-    if (this.ver < 60 || (this.ver > 140 && this.ver !== 175)) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
+    if (this.ver < 60 || (this.ver > 140 && !hashedNames(this.ver))) throw new Error(`${this.fileName}: версия пакета ${this.ver} — поддерживаются Unreal Engine 1–2 (60–140)`);
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if ([nn, en, inn].some((n) => n < 0 || n > 4_000_000) || [no, eo, io].some((o) => o < 0 || o > size)) throw new Error(`${this.fileName}: повреждённый заголовок пакета`);
     if (namesOff >= 0) { r.pos = no; this.names = []; for (let i = 0; i < nn; i++) this.names.push(r.name(this.ver, this.lic)); }
     const t = new UReader(tail);
     t.pos = io - tailOff;
     // Chaos Theory Versus (v175): every name reference in the tables carries a compact hash of the name after it
-    const nm = this.ver === 175 ? () => { const i = t.idx(); this.nameHash.set(i, t.idx()); return this.names[i] ?? ''; } : () => this.names[t.idx()] ?? '';
+    const nm = hashedNames(this.ver) ? () => { const i = t.idx(); this.nameHash.set(i, t.idx()); return this.names[i] ?? ''; } : () => this.names[t.idx()] ?? '';
     for (let i = 0; i < inn; i++) this.imports.push({ classPackage: nm(), className: nm(), outer: t.i32(), name: nm() });
     t.pos = eo - tailOff;
     for (let i = 0; i < en; i++) {
@@ -233,6 +239,8 @@ export class UPackage {
   get sc(): boolean { return this.ver === 100 && this.lic >= 9 && this.lic <= 17; }
   /** Splinter Cell: Chaos Theory (ver 100, licensee ≥ 83): packed StaticMesh vertices, strip sections. */
   get sct(): boolean { return this.ver === 100 && this.lic >= 83; }
+  /** Chaos Theory Versus / Double Agent multiplayer (v174–275): names with hashes, tagged structs, UT2004-like meshes. */
+  get vs(): boolean { return hashedNames(this.ver); }
 }
 
 export type UPropValue = number | boolean | string | number[] | { struct: string; data: Uint8Array; props?: Map<string, UProp> } | { array: Uint8Array };
@@ -242,7 +250,7 @@ const PT = { BYTE: 1, INT: 2, BOOL: 3, FLOAT: 4, OBJECT: 5, NAME: 6, STRING: 7, 
 
 /** Object properties (tagged UE2) up to "None". Objects as package references, names as strings. */
 export function readProps(pkg: UPackage, r: UReader): Map<string, UProp> {
-  if (pkg.ver === 175) return readProps175(pkg, r);
+  if (hashedNames(pkg.ver)) return readProps175(pkg, r);
   const out = new Map<string, UProp>();
   for (let guard = 0; guard < 4096; guard++) {
     const name = pkg.name(r.idx());
@@ -360,6 +368,10 @@ function readProps175(pkg: UPackage, r: UReader, depth = 0): Map<string, UProp> 
       }
     }
     out.set(index ? `${name}[${index}]` : name, { name, type, index, value });
+    // Double Agent multiplayer groups actor properties in MS_* structs (msPosition: Location, Rotation; msVisual:
+    // DrawType, StaticMesh; msDisplay: DrawScale…): their members are lifted to the object's own list
+    if (depth === 0 && /^MS_/.test(struct) && typeof value === 'object' && 'props' in value && value.props)
+      for (const [k, v] of value.props) if (!out.has(k)) out.set(k, v);
   }
   return out;
 }

@@ -28,6 +28,16 @@ const CHAIN: Record<string, string[]> = {
   // Chaos Theory Versus: lit specular materials and vision modifiers (thermal / EMF textures aside)
   LitSpecularMaterial: ['Diffuse', 'SelfIllumination', 'Specular'],
   SpecialVisionTextureModifier: ['Material'], HeatTextureModifier: ['Material'], EMFTextureModifier: ['Material'],
+  // Double Agent multiplayer "modern" materials: TwoDInputTexture structs (TwoDTexture)
+  // (Texture is the colour map, _MainMap the normal map)
+  BasicModernMaterial: ['Texture', '_MainMap'], TranspBasicModernMaterial: ['Texture', '_MainMap'], EmissiveModernMaterial: ['Texture', '_MainMap'],
+  TranspEmissiveModernMaterial: ['Texture', '_MainMap'], EvolvedModernMaterial: ['Texture', 'Texture2', '_MainMap'],
+};
+/** An object property, or the TwoDTexture of a TwoDInputTexture struct (Double Agent). */
+const matRef = (props: Map<string, UProp>, k: string): number => {
+  const v = props.get(k)?.value as { props?: Map<string, UProp> } | number | undefined;
+  if (typeof v === 'number') return v;
+  return v?.props ? propObj(v.props, 'TwoDTexture') || propObj(v.props, 'Texture') : 0;
 };
 const MODIFIER = ['Material'];
 
@@ -57,6 +67,7 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
   if (props.get('TwoSided')?.value === true) acc.twoSided = true;
   if (e.className === 'FinalBlend') { const fb = propNum(props, 'FrameBufferBlending'); if (fb === 2 || fb === 3) acc.alpha = acc.alpha === 'none' ? 'blend' : acc.alpha; if (props.get('AlphaTest')?.value === true) acc.alpha = 'test'; }
   if (e.className === 'Shader' && propObj(props, 'Opacity')) acc.alpha = acc.alpha === 'none' ? 'test' : acc.alpha;
+  if (/ModernMaterial$/.test(e.className)) { if (props.get('AlphaTest')?.value === true) acc.alpha = 'test'; else if (/^Transp/.test(e.className)) acc.alpha = acc.alpha === 'none' ? 'blend' : acc.alpha; }
   let chain = CHAIN[e.className] ?? MODIFIER;
   if (e.className === 'Combiner') {
     const op = propNum(props, 'CombineOperation');
@@ -66,7 +77,7 @@ export async function resolveMaterial(pkg: UPackage, ref: number, resolve: ObjRe
     if (op >= 2 && op <= 6 && m2 && /TexEnvMap/.test(p.objClass(m2))) chain = ['Material1', 'Material2'];
   }
   for (const k of chain) {
-    const r = propObj(props, k);
+    const r = matRef(props, k);
     if (!r) continue;
     const t = await resolveMaterial(p, r, resolve, depth + 1, acc);
     if (t) return t;

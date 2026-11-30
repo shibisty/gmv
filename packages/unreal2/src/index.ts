@@ -36,10 +36,10 @@ export const unreal2Engine: EnginePlugin = defineEngine({
   i18n: { en: EN },
   archives: [
     {
-      id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой; Chaos Theory Versus .utc)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u', 'utc'],
-      sniff: (h, name) => ((u32le(h, 0) === 0x9e2a83c1 && ((h[4]! | (h[5]! << 8)) <= 200 || u32le(h, 40) === 0x0ff0adde)) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) || (/\.utc$/i.test(name ?? '') && sdcHead(h)) ? 1 : 0),
+      id: 'ue2', title: 'Пакеты Unreal Engine 1–2 (.usx, .utx, .ukx, .u; Lineage II — с расшифровкой; Chaos Theory Versus .utc)', engine: 'unreal2', extensions: ['usx', 'utx', 'ukx', 'u', 'utc', 'upx'],
+      sniff: (h, name) => ((u32le(h, 0) === 0x9e2a83c1 && ((h[4]! | (h[5]! << 8)) <= 290 || u32le(h, 40) === 0x0ff0adde)) || /^L\0i\0n\0e\0a\0g\0e\x002\0V\0e\0r\0/.test(String.fromCharCode(...h.subarray(0, 22))) || (/\.utc$/i.test(name ?? '') && sdcHead(h)) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the header and tables are read, objects on selection
-      openFromFolder: (_h, name) => /\.(usx|utx|ukx|u|utc)$/i.test(name),
+      openFromFolder: (_h, name) => /\.(usx|utx|ukx|u|utc|upx)$/i.test(name),
       open: async (file) => (await import('./ue2archive')).openUe2Package(file),
     },
     {
@@ -56,7 +56,7 @@ export const unreal2Engine: EnginePlugin = defineEngine({
       load: async (main) => (await import('./ue2mesh')).loadUe2StaticMesh(main),
     },
     {
-      id: 'ue2-map', title: 'Unreal Engine 2: карта (.unr, .ut2, .un2, .scl, .sdc — ландшафт и StaticMesh)', engine: 'unreal2', extensions: ['unr', 'ut2', 'un2', 'scl', 'sdc'], status: 'beta',
+      id: 'ue2-map', title: 'Unreal Engine 2: карта (.unr, .ut2, .un2, .scl, .sdc — ландшафт и StaticMesh)', engine: 'unreal2', extensions: ['unr', 'ut2', 'un2', 'scl', 'sdc', 'sds'], status: 'beta',
       sniff: (h) => ((u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) < 300) || /^L\0i\0n\0e\0a\0g\0e\x002\0/.test(String.fromCharCode(...h.subarray(0, 16))) || sdcHead(h) ? 1 : 0),
       load: async (main) => (await import('./ue2map')).loadUe2Map(main),
     },
@@ -91,6 +91,9 @@ export const unreal2Engine: EnginePlugin = defineEngine({
     { id: 'splinter-cell-ct', group: 'Игры', title: 'Splinter Cell: Chaos Theory (Unreal Engine 2.5) — персонажи, анимации, статика и карты (одиночная игра и Versus)', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['System/dynamic-pc.umd', 'Data/Maps'],
       ui: { archives: true, archiveExts: ['umd', 'usx', 'utx', 'ukx', 'utc'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Chaos Theory с Data и System): пакеты одиночной игры лежат в контейнере System/dynamic-pc.umd и подключаются сами. Статика — StaticMesh (упакованные вершины, полосы треугольников), материалы SCX_* с базовой текстурой; персонажи и техника — SkeletalMesh с анимациями (наборы NPC.ukx, ESam.ukx подбираются по скелету); карты Data/Maps/*.scl — BSP, статика и актёры. Мультиплеер Versus — откройте папку Versus отдельно: пакеты Packages/* (имена и строки зашифрованы, карты .sdc и текстуры .utc сжаты zlib), шпионы и наёмники из Animations/SPerso.ukx с анимациями.' },
+    { id: 'splinter-cell-da', group: 'Игры', title: 'Splinter Cell: Double Agent (мультиплеер, Unreal Engine 2.5) — шпионы и наёмники с анимациями, статика и карты', engine: 'unreal2', formats: ['ue2-staticmesh', 'ue2-skeletalmesh', 'ue2-map'], status: 'beta', markers: ['SCDA-Online/Packages'],
+      ui: { archives: true, archiveExts: ['usx', 'utx', 'ukx', 'upx'], archiveLabel: 'Открыть пакеты…', zUp: true },
+      hint: 'Откройте «Папку игры» (папку Double Agent с SCDA-Online): пакеты SCDA-Online/Packages/* (версии 174–275: ссылки на имена с хешем, свойства актёров в структурах MS_*) подключатся сами. Шпионы, наёмники и оружие — SkeletalMesh из _Common/Animations (SC4_PERSO.ukx, SC4_Weapon.ukx) с анимациями; статика — StaticMesh из */StaticMeshes; материалы *ModernMaterial ведут к цветовой текстуре; карты */MapsPC/*_VS.sds — BSP и объекты. Одиночная кампания (SCDA-Offline, потоковые .lin/.ulnc) пока не читается.' },
     { id: 'unreal-gold', group: 'Игры', title: 'Unreal Gold (Unreal Engine 1) — монстры, оружие, предметы, карты', engine: 'unreal2', formats: ['ue1-lodmesh', 'ue2-map'], status: 'beta', markers: ['System/Unreal.exe', 'System/UnrealShare.u'],
       ui: { archives: true, archiveExts: ['u', 'utx', 'unr'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Unreal / Unreal Gold с System, Textures, Maps): пакеты подключатся сами. Монстры, оружие и предметы — LodMesh из System/*.u (UnrealShare, UnrealI, UPak) с вершинной анимацией (скины, которые задаёт класс, подбираются по классам с этим мешем) и текстурами пакета; карты Maps/*.unr — BSP-геометрия уровня с текстурами из Textures/*.utx двери, лифты и платформы (Mover) в начальном положении и актёры с мешами (декорации, предметы, монстры) в первом кадре своей анимации: меш, скины и масштаб берутся из классов System/*.u. Процедурные текстуры (огонь, вода) показываются неподвижными.' },

@@ -64,19 +64,20 @@ const surfSc = (r: UReader): BspSurf => {
 };
 
 /**
- * Chaos Theory Versus (v175) surface: no iBrushPoly / Actor; the plane, then two floats (LightMapScale 32, 4…). A portal
+ * Chaos Theory Versus (v175) surface: no iBrushPoly / Actor; the plane, then two floats (LightMapScale 32, 4…; Double
+ * Agent v275: one float, and its nodes have 8 more bytes in the head: plane, i32, u64 zone mask, i32, flags). A portal
  * or mirror surface (PF_Portal 0x04000000, PF_Mirrored 0x08000000) carries its polygon: vertex count, Base, Normal, TextureU, TextureV, the vertices,
  * PolyFlags, Actor, Material, ItemName (name + hash), iLink, iBrushPoly, two floats.
  */
-const surfVs = (r: UReader): BspSurf => {
+const surfVs = (tail: number) => (r: UReader): BspSurf => {
   const tex = r.idx(), flags = r.u32(), pBase = r.idx();
   r.idx();
   const vU = r.idx(), vV = r.idx();
-  r.bytes(16 + 8);
+  r.bytes(16 + tail);
   if (flags & 0x0c000000) {
     const n = r.idx();
     if (n < 0 || n > 64) throw new Error(`BSP: полигон портала ${n}`);
-    r.bytes(48 + n * 12 + 4); r.idx(); r.idx(); r.idx(); r.idx(); r.idx(); r.idx(); r.bytes(8);
+    r.bytes(48 + n * 12 + 4); r.idx(); r.idx(); r.idx(); r.idx(); r.idx(); r.idx(); r.bytes(tail);
   }
   return { tex, flags, pBase, vU, vV, panU: 0, panV: 0 };
 };
@@ -134,7 +135,7 @@ export function readBsp(pkg: UPackage, r: UReader): Bsp {
   const ue2 = pkg.ver > 69, start = r.pos;
   // UE2 node layouts differ between games: the first one whose data adds up
   let err: unknown = null;
-  const layouts: Array<[NodeReader, (r: UReader) => BspSurf]> = pkg.sct ? [[nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfCt]] : pkg.ver === 175 ? [[nodeUe2(16), surfVs]] : pkg.sc ? [[nodeUe2(16, 16), surfSc]] : ue2 ? [[nodeUe2(0), surfUe2], [nodeUe2(16), surfUe2]] : [[nodeUe1, surfUe1]];
+  const layouts: Array<[NodeReader, (r: UReader) => BspSurf]> = pkg.sct ? [[nodeUe2(16, 16, 16 + 4 + 8 + 8 + 1), surfCt]] : pkg.vs ? [[nodeUe2(16), surfVs(8)], [nodeUe2(16, 20, 33), surfVs(4)], [nodeUe2(16, 20, 33), surfVs(8)], [nodeUe2(16), surfVs(4)]] : pkg.sc ? [[nodeUe2(16, 16), surfSc]] : ue2 ? [[nodeUe2(0), surfUe2], [nodeUe2(16), surfUe2]] : [[nodeUe1, surfUe1]];
   for (const [layout, surf] of layouts) {
     r.pos = start;
     try { return bspTail(pkg, r, vectors, points, layout, surf); } catch (e) { err = e; }

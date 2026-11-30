@@ -1,7 +1,7 @@
 // Unreal Engine 2 (Lineage II): decryption, package tables, an RGBA8 texture with the Lineage material tail (licensee ≥ 16),
 // Shader → base texture, a StaticMesh from another package with a material via import.
 import { describe, expect, it } from 'vitest';
-import { decodeL2, isSdc, l2Version, unpackSdc, UPackage, UReader } from '../src/ue2pkg';
+import { decodeL2, hashedNames, isSdc, l2Version, unpackSdc, UPackage, UReader } from '../src/ue2pkg';
 import { openUe2Package, unpackRgba } from '../src/ue2archive';
 import { ctQuat, loadUe2StaticMesh } from '../src/ue2mesh';
 import { l2Encrypt, makeUe2Package, props, W } from '@gmvjs/test-utils/ue2';
@@ -192,5 +192,15 @@ describe('Chaos Theory Versus (v175)', () => {
     const out = await unpackSdc(file);
     expect(out.length).toBe(308);
     expect(Array.from(out.subarray(0, 8))).toEqual(Array.from(a));
+  });
+});
+
+describe('Double Agent multiplayer (v174–275)', () => {
+  it('name references carry the hash, names themselves are plain', () => {
+    expect([173, 174, 175, 241, 275, 291].map(hashedNames)).toEqual([false, true, true, true, true, false]);
+    const n = new UReader(Uint8Array.from([0x0f, 0x14, 0x0d, 0x62, 0x0a]), 241);
+    expect([n.nidx(), n.nidx()]).toEqual([15, 13]);
+    const r = new UReader(Uint8Array.from([5, ...[...'None\0'].map((c) => c.charCodeAt(0)), 0x10, 0, 7, 0x20]), 241);
+    expect(r.name(241)).toBe('None');
   });
 });

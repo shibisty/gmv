@@ -99,8 +99,25 @@ export async function staticMeshParts(pkg: UPackage, exp: UExport, skins: number
   skip(r, 25 + 16); // BoundingBox, BoundingSphere
   if (pkg.sc || pkg.sct) return scStaticMesh(pkg, r, skins, skinPkg);
   const sections = r.arr((x) => { x.i32(); return { first: x.u16(), minV: x.u16(), maxV: x.u16(), unk: x.u16(), faces: x.u16() }; }, 4096);
-  if (pkg.ver !== 175) skip(r, 25); // BoundingBox again (not in Chaos Theory Versus)
-  const verts = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]); r.i32();
+  if (!pkg.vs) skip(r, 25); // BoundingBox again (not in Chaos Theory Versus)
+  // Double Agent multiplayer (later editor versions): 36- or 40-byte vertices (+ tangent [and its sign]); found by the colour
+  // stream that follows (a small revision, then as many colours as vertices, or none)
+  let stride = 24;
+  if (pkg.vs) {
+    const at = r.pos, n = r.idx(), body = r.pos, fits: Array<[number, number]> = [];
+    for (const st of [24, 36, 40]) {
+      try {
+        r.pos = body + n * st;
+        const rev = r.i32(), c = r.idx();
+        if (rev >= 0 && rev < 65536 && (c === n || c === 0)) fits.push([st, c]);
+      } catch { /* next */ }
+    }
+    // a full colour stream decides; with none, the newer layout for newer packages
+    const guess = pkg.ver >= 240 ? 40 : pkg.ver >= 200 ? 36 : 24;
+    stride = fits.find(([, c]) => c === n && n > 0)?.[0] ?? (fits.some(([st]) => st === guess) ? guess : fits[0]?.[0] ?? 24);
+    r.pos = at;
+  }
+  const verts = r.arr((x) => { const v = [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]; if (stride > 24) x.bytes(stride - 24); return v; }); r.i32();
   r.arr((x) => x.bytes(4)); r.i32(); // colors
   r.arr((x) => x.bytes(4)); r.i32(); // alpha
   const uvs = r.arr((x) => { const d = x.arr((y) => [y.f32(), y.f32()]); x.i32(); x.i32(); return d; }, 16);
@@ -326,13 +343,44 @@ async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: b
     weightIdx.forEach((wi, k) => { let at = wi.start; for (const v of wi.verts) for (let j = 0; j <= k; j++) { const bi = boneInf[at++]; if (bi) infl.push({ wt: bi.w / 65535, p: v, b: bi.b }); } });
   } else {
     r.arr((x) => x.nidx()); r.arr((x) => x.nidx()); r.arr((x) => x.bytes(48)); // AttachAliases, AttachBoneNames, AttachCoords
-    if (pkg.ver === 175) { r.arr((x) => x.bytes(16)); r.arr((x) => x.bytes(16)); r.arr((x) => x.bytes(12)); } // Versus: (bone, offset) points, collision capsules (bone, bone, radius, id), spheres
-    lods = r.arr((x) => readLod(x), 16);
-    r.idx();
-    points = lazy(r, (x) => x.vec());
-    wedges = lazy(r, (x) => ({ v: x.u16(), u: x.f32(), w: x.f32() }));
-    tris = lazy(r, (x) => { const w = [x.u16(), x.u16(), x.u16()]; const m = x.u8v(); x.u8v(); x.u32(); return { w, m }; });
-    infl = lazy(r, (x) => ({ wt: x.f32(), p: x.u16(), b: x.u16() }));
+    const tail = (sp = 16, vx = 32, wd = 10) => {
+      lods = r.arr((x) => readLod(x, sp, vx, wd), 16);
+      r.idx();
+      points = lazy(r, (x) => x.vec());
+      wedges = lazy(r, (x) => { const w = { v: x.u16(), u: x.f32(), w: x.f32() }; if (wd > 10) x.bytes(wd - 10); return w; });
+      tris = lazy(r, (x) => { const w = [x.u16(), x.u16(), x.u16()]; const m = x.u8v(); x.u8v(); x.u32(); return { w, m }; });
+      infl = lazy(r, (x) => ({ wt: x.f32(), p: x.u16(), b: x.u16() }));
+    };
+    if (pkg.vs) {
+      // Versus / Double Agent: collision primitives of several editor versions before LODModels (v174: point, capsule and
+      // sphere arrays; later records with names); the LOD models are found where they and the base mesh after them parse
+      // consistently (wedges on existing points, faces on existing wedges)
+      const from = r.pos;
+      let found = false;
+      for (let o = from; o < Math.min(r.u8.length - 8, from + 0x10000) && !found; o++) {
+        // a LOD count (1–8, one byte), then the first LOD's arrays must fit in the object
+        const n = r.u8[o]!;
+        if (n < 1 || n > 8) continue;
+        r.pos = o + 1;
+        try { const c1 = r.idx(); if (c1 < 0 || r.pos + c1 * 4 > r.u8.length) continue; r.pos += c1 * 4; const c2 = r.idx(); if (c2 < 0 || r.pos + c2 * 16 > r.u8.length) continue; } catch { continue; }
+        // skin points, render vertices and wedges: 16 / 32 / 10 bytes (v174), 20 / 48 / 38 (with normals and tangents) later
+        for (const [sp, vx, wd] of [[16, 32, 10], [20, 48, 38]] as const) {
+        r.pos = o;
+        try {
+          tail(sp, vx, wd);
+          const l0 = lods[0];
+          const base = points.length > 0 && wedges.length > 0 && tris.length > 0;
+          if (!l0 || lods.length > 8 || (!base && (!l0.points.length || !(l0.wedges.length || l0.stream.length || l0.softIdx.length)))) continue;
+          if (l0.infl.some((i) => i.p >= l0.points.length) || infl.some((i) => i.p >= points.length)) continue;
+          if (wedges.some((w) => w.v >= points.length) || tris.some((t) => t.w.some((k) => k >= wedges.length))) continue;
+          if (lods.some((l) => l.wedges.some((w) => w.v >= l.points.length) || l.faces.some((f) => f.w.some((k) => k >= l.wedges.length)))) continue;
+          found = true;
+          break;
+        } catch { /* not here */ }
+        }
+      }
+      if (!found) throw new Error(`${exp.name}: модели LOD не найдены`);
+    } else tail();
   }
 
   // geometry: the base mesh; if empty, LOD 0 (rigid sections and/or smooth faces)
@@ -498,18 +546,18 @@ interface Lod { points: number[][]; wedges: Array<{ v: number; u: number; w: num
 interface Sec { mat: number; firstFace: number; numFaces: number }
 
 /** FStaticLODModel (the common UE2 scheme; Lineage-specific fields exist only in late chronicles). */
-function readLod(r: UReader): Lod {
+function readLod(r: UReader, skinPoint = 16, vertex = 32, wedge = 10): Lod {
   r.arr((x) => x.u32());
-  r.arr((x) => x.bytes(16));
+  r.arr((x) => x.bytes(skinPoint));
   r.i32();
   const sec = (x: UReader): Sec => { const mat = x.u16(); x.u16(); x.u16(); x.u16(); x.u16(); x.u16(); x.u16(); const firstFace = x.u16(), numFaces = x.u16(); return { mat, firstFace, numFaces }; };
   const soft = r.arr(sec, 4096), rigid = r.arr(sec, 4096);
   const softIdx = r.arr((x) => x.u16()); r.i32();
   const rigidIdx = r.arr((x) => x.u16()); r.i32();
   r.i32(); r.i32(); r.i32();
-  const stream = r.arr((x) => [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]);
+  const stream = r.arr((x) => { const v = [x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32(), x.f32()]; if (vertex > 32) x.bytes(vertex - 32); return v; });
   const infl = lazy(r, (x) => ({ wt: x.f32(), p: x.u16(), b: x.u16() }));
-  const wedges = lazy(r, (x) => ({ v: x.u16(), u: x.f32(), w: x.f32() }));
+  const wedges = lazy(r, (x) => { const w = { v: x.u16(), u: x.f32(), w: x.f32() }; if (wedge > 10) x.bytes(wedge - 10); return w; });
   const faces = lazy(r, (x) => { const w = [x.u16(), x.u16(), x.u16()]; x.u16(); return { w }; });
   const points = lazy(r, (x) => x.vec());
   skip(r, 4 * 6);
@@ -636,7 +684,7 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
       // Splinter Cell (licensee ≥ 13): no flags, quaternions as 4 × int16, times as uint16 (licensee 10: the usual track)
       if (sc && pkg.lic >= 13) { const quat = x.arr(q16), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
       // Chaos Theory Versus: flags, quaternions 4 × int16, positions 3 × int16 / 32, times uint16
-      if (pkg.ver === 175) { x.u32(); const quat = x.arr(q16), pos = x.arr((y) => [y.i16() / 32, y.i16() / 32, y.i16() / 32]), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
+      if (pkg.vs) { x.u32(); const quat = x.arr(q16), pos = x.arr((y) => [y.i16() / 32, y.i16() / 32, y.i16() / 32]), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
       x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time };
     };
     let moves = pkg.sct ? ctMoves(r) : r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
