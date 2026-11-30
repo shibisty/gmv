@@ -5,7 +5,7 @@ import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
-import { parseLeadMesh } from './lead';
+import { leadMaterialTextures, leadTexture, parseLeadMesh } from './lead';
 import { findMaterialByName, findMaterialMatching, openedPackages, resolveObj, ue2PackageOf } from './ue2archive';
 import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { decodeUeTexture, resolveMaterial } from './ue2tex';
@@ -162,7 +162,12 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
   const want = `${exp.name.toLowerCase()}_l3d`, le = pkg.exports.find((e) => e.className === 'LeadMesh' && e.name.toLowerCase() === want);
   if (!le) throw new Error(`${exp.name}: нет объекта LeadMesh ${exp.name}_l3d`);
   const secs = parseLeadMesh((await pkg.reader(le)).u8);
-  const meshes: Mesh[] = [], none: MatInfo = { name: '', alpha: 'none', twoSided: false };
+  // materials: the StaticMesh's Materials (one per section) → SCX material in a texture package → its LeadMaterial
+  let mats: number[] = [];
+  try { const r = await pkg.reader(exp); mats = structArray(pkg, readProps(pkg, r).get('Materials')).map((m) => propObj(m, 'Material')); } catch { /* stripped */ }
+  const missing: string[] = [], infos: MatInfo[] = [];
+  for (let s = 0; s < secs.length; s++) infos.push(await leadMaterial(pkg, mats[s] ?? 0, missing));
+  const meshes: Mesh[] = [];
   let verts = 0, tris = 0;
   secs.forEach((sec, s) => {
     const n = sec.verts.length / 3, P: number[] = [], N: number[] = [], U: number[] = [];
@@ -173,11 +178,38 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
     }
     const I = Array.from(sec.indices).filter((_, k, a) => k < a.length - (a.length % 3));
     if (I.some((v) => v >= n)) throw new Error(`${exp.name}: индекс вершины за пределами секции ${s}`);
-    const m = makeMesh(`${s}`, none, P, N.length ? N : [], U, I);
+    const mi = infos[s]!;
+    const m = makeMesh(`${s} · ${mi.name ? mi.name.split('.').pop() : 'без материала'}`, mi, P, N.length ? N : [], U, I);
     if (!sec.normals) m.nor = computeNormals(m.pos, m.indices);
     meshes.push(m); verts += n; tris += I.length / 3;
   });
-  return { meshes, missing: [], sections: secs.length, verts, tris };
+  return { meshes, missing, sections: secs.length, verts, tris };
+}
+
+const leadMats = new WeakMap<UPackage, Map<number, Promise<MatInfo>>>();
+/** Conviction material: the colour map of `<material>_l3d` (LeadMaterial) from the opened .ass containers. */
+function leadMaterial(pkg: UPackage, ref: number, missing: string[]): Promise<MatInfo> {
+  let m = leadMats.get(pkg);
+  if (!m) leadMats.set(pkg, (m = new Map()));
+  let p = m.get(ref);
+  if (!p) {
+    p = (async (): Promise<MatInfo> => {
+      const name = ref ? pkg.objPath(ref) : '';
+      if (!ref) return { name, alpha: 'none', twoSided: false };
+      const hit = await resolveObj(pkg, ref);
+      if (!hit) return { name, alpha: 'none', twoSided: false, error: `пакет «${name.split('.')[0]}» не открыт` };
+      const want = `${hit.exp.name.toLowerCase()}_l3d`, lm = hit.pkg.exports.find((e) => e.className === 'LeadMaterial' && e.name.toLowerCase() === want);
+      if (!lm) return { name, alpha: 'none', twoSided: false, error: 'нет LeadMaterial' };
+      try {
+        const t = leadMaterialTextures((await hit.pkg.reader(lm)).u8);
+        const img = t.diffuse ? await leadTexture(t.diffuse) : null;
+        if (!img) return { name, alpha: 'none', twoSided: false, error: 'текстуры нет в открытых .ass' };
+        return { name, image: img, alpha: 'none', twoSided: false };
+      } catch { return { name, alpha: 'none', twoSided: false, error: 'данных LeadMaterial нет в открытых .umd' }; }
+    })();
+    m.set(ref, p);
+  }
+  return p.then((mi) => { if (mi.error) missing.push(`${mi.name}: ${mi.error}`); return mi; });
 }
 
 async function scStaticMesh(pkg: UPackage, r: UReader, skins: number[], skinPkg: UPackage): Promise<{ meshes: Mesh[]; missing: string[]; sections: number; verts: number; tris: number }> {

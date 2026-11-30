@@ -2,7 +2,7 @@
 // containers, LEAD package tables and a LeadMesh read as a StaticMesh.
 import { describe, expect, it } from 'vitest';
 import { lzxDecompress, xmemDecompress } from '../src/lzx';
-import { isEpck, leadObjectRecords, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
+import { isEpck, leadMaterialTextures, leadObjectRecords, leadTexture, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
 import { readProps, UPackage, UReader } from '../src/ue2pkg';
 import { loadUe2StaticMesh } from '../src/ue2mesh';
 import { W } from '@gmvjs/test-utils/ue2';
@@ -106,7 +106,12 @@ function epck(files: Array<[string, number, Array<[number, Uint8Array]>]>): Uint
   const start = Math.ceil(s.b.length / 0x20000) * 0x20000;
   while (s.b.length < start) s.u8(0);
   s.bytes(data);
-  const stream = s.u, pageSize = 4096, pages = Math.ceil(stream.length / pageSize);
+  return epckStream(s.u);
+}
+
+/** EPCK container of an unpacked stream (stored pages). */
+function epckStream(stream: Uint8Array): Uint8Array {
+  const pageSize = 4096, pages = Math.ceil(stream.length / pageSize);
   const table = new W().idx(pages);
   for (let i = 0; i < pages; i++) table.idx(0).u8(0);
   return new W().bytes([0x45, 0x50, 0x43, 0x4b]).i32(pageSize).i32(stream.length).i32(0).u8(0x80).i32(table.b.length).i32(table.b.length).i32(0).bytes(table.u).bytes(stream).u;
@@ -169,5 +174,21 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     const m = await loadUe2StaticMesh(a2.fileOf(a2.entries[0]!));
     expect(m.meshes[0]!.vertexCount).toBe(3);
     expect([...m.meshes[0]!.pos.slice(3, 6)]).toEqual([1, -0, 0]);
+  });
+
+  it('.ass: a texture found by id (resources in the order of the directory list); a LeadMaterial gives the colour map id', async () => {
+    const res = (w: number, px: number[]) => cat(rec(0xda999597, 0x68, u32(1)), rec(0xd7948cb7, 0x68, u32(10)), rec(0x7a355811, 0x28, u32(1)), rec(0xb7373755, 0x28, u32(w)), rec(0x9a4f20dd, 0x28, u32(w)), rec(0x8f90d70b, 0x19, new Uint8Array(px)));
+    const a = res(1, [7]), b = res(2, [10, 20, 30, 40]);
+    const item = (id: number, size: number) => { const x = cat(rec(0x76169c9b, 8, u32(id)), rec(0xf12b7ed1, 8, u32(size))); return cat(u32(x.length), x); };
+    const list = rec(0x0b9c9184, 2, cat(u32(2), item(0x111, a.length), item(0x222, b.length)));
+    const ass = blob(epckStream(cat(u32(5), u32(list.length), list, a, b)), 'Level.ass');
+    const umd = blob(epck([['x.usx', 4, []]]), 'Level2.umd');
+    await openLeadUmd(umd, [umd, ass]);
+    const t = await leadTexture(0x222);
+    expect([t!.width, t!.height, ...t!.rgba.slice(4, 8)]).toEqual([2, 2, 20, 20, 20, 255]);
+    expect(await leadTexture(0x333)).toBeNull();
+    const ref = (name: number, v: number) => new W().i32(8).i32(name).i32(1).i32(0xf855354d).i32(v).i32(0).u;
+    const body = cat(ref(0xbd7d8f02, 0x222), ref(0x95e5753d, 0x111));
+    expect(leadMaterialTextures(cat(u32(0), u32(body.length), body))).toEqual({ diffuse: 0x222, normal: 0x111, specular: 0 });
   });
 });

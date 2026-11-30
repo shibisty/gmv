@@ -185,8 +185,10 @@ export function leadRecords(u8: Uint8Array, s: number, e: number, depth = 0): Le
     o += 16;
     if (o + size > e) throw new Error(`LEAD: запись за границей объекта @${o - 16}`);
     const rec: LeadRec = { name, kind, type, off: o, size };
-    if (kind === 5) rec.children = leadRecords(u8, o, o + size, depth + 1);
-    else if (kind === 0x12) {
+    // the low 4 bits give the shape: 0 / 5 nested records, 2 an array of record lists, else a value
+    const k = kind & 15;
+    if (k === 0 || k === 5) rec.children = leadRecords(u8, o, o + size, depth + 1);
+    else if (k === 2) {
       const n = dv.getUint32(o, true);
       if (n > 1 << 20) throw new Error(`LEAD: массив из ${n} элементов`);
       rec.items = [];
@@ -217,6 +219,9 @@ export function leadObjectRecords(u8: Uint8Array): LeadRec[] {
 // name hashes of LeadMesh fields
 const H_SECTIONS = 0xfd05cc84, H_VB = 0x41b23fd3, H_IB = 0xa3e27d55, H_COUNT = 0x5aeaa45a, H_ICOUNT = 0xc0f5878a, H_STRIDE = 0xd7fe4b2b, H_DATA = 0x8f90d70b;
 
+/** Texture coordinates: int16 at bytes 12–15 of a vertex (bytes 16–19: the AO / lightmap UV, / 2048). */
+export const LEAD_UV = 2048;
+
 export interface LeadSection { verts: Float32Array; normals: Float32Array | null; uvs: Float32Array; indices: Uint32Array }
 
 /** LeadMesh: sections, each with its vertex buffer (position, UV as int16 / 2048, biased-byte normal) and 16-bit triangle list. */
@@ -224,7 +229,7 @@ export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), recs = leadObjectRecords(u8);
   const u32 = (r: LeadRec | undefined): number => (r && r.size >= 4 ? dv.getUint32(r.off, true) : 0);
   const find = (rs: LeadRec[] | undefined, h: number) => rs?.find((r) => r.name === h);
-  const arr = find(recs, H_SECTIONS) ?? recs.find((r) => r.kind === 0x12);
+  const arr = find(recs, H_SECTIONS) ?? recs.find((r) => r.items);
   if (!arr?.items) throw new Error('LeadMesh: нет секций');
   const out: LeadSection[] = [];
   for (const it of arr.items) {
@@ -238,7 +243,7 @@ export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
     for (let i = 0; i < n; i++) {
       const o = vd.off + i * stride;
       verts[i * 3] = dv.getFloat32(o, true); verts[i * 3 + 1] = dv.getFloat32(o + 4, true); verts[i * 3 + 2] = dv.getFloat32(o + 8, true);
-      if (stride >= 20) { uvs[i * 2] = dv.getInt16(o + 16, true) / 2048; uvs[i * 2 + 1] = dv.getInt16(o + 18, true) / 2048; }
+      if (stride >= 16) { uvs[i * 2] = dv.getInt16(o + 12, true) / LEAD_UV; uvs[i * 2 + 1] = dv.getInt16(o + 14, true) / LEAD_UV; }
       if (normals) { normals[i * 3] = nb(u8[o + 20]!); normals[i * 3 + 1] = nb(u8[o + 21]!); normals[i * 3 + 2] = nb(u8[o + 22]!); }
     }
     const indices = new Uint32Array(ni);
@@ -246,6 +251,80 @@ export function parseLeadMesh(u8: Uint8Array): LeadSection[] {
     out.push({ verts, normals, uvs, indices });
   }
   return out;
+}
+
+// ---------- .ass: texture data ----------
+// The level's .ass (EPCK too) unpacks to: u32 version (5), u32 directory size, the directory as records — among them the
+// array 0x0b9c9184 of [id 0x76169c9b, size 0xf12b7ed1], one per resource in data order — and then the resources one after
+// another: records type (1 2D, 2 cube, 3 volume), format (4 DXT1, 6 DXT5, 10 L8, 1 RGBA8), mips, width, height, depth,
+// two flags, and the pixels (all mips) in the record 0x8f90d70b. Resources are found by id (the materials' texture refs).
+interface AssRes { epck: Epck; off: number; size: number }
+const assRes = new Map<number, AssRes>();
+const assFiles = new Map<Blob, Promise<void>>();
+
+async function registerAss(file: BlobFile): Promise<void> {
+  const epck = await Epck.open(file);
+  const h = await epck.read(0, 8), dv = new DataView(h.buffer, h.byteOffset, 8), total = dv.getUint32(4, true);
+  if (total > epck.size - 8) throw new Error('.ass: неверный размер каталога');
+  const dir = await epck.read(8, 8 + total), dd = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+  const list = leadRecords(dir, 0, dir.length).find((r) => r.name === 0x0b9c9184);
+  let off = 8 + total;
+  for (const it of list?.items ?? []) {
+    const id = it.find((r) => r.name === 0x76169c9b), sz = it.find((r) => r.name === 0xf12b7ed1);
+    if (!id || !sz) break;
+    const size = dd.getUint32(sz.off, true), key = dd.getUint32(id.off, true);
+    if (!assRes.has(key)) assRes.set(key, { epck, off, size });
+    off += size;
+  }
+}
+function leadAss(file: BlobFile): Promise<void> {
+  let p = assFiles.get(file);
+  if (!p) { p = registerAss(file); assFiles.set(file, p); p.catch(() => assFiles.delete(file)); }
+  return p;
+}
+
+const H_TYPE = 0xda999597, H_FORMAT = 0xd7948cb7, H_W = 0xb7373755, H_H = 0x9a4f20dd;
+const texCache = new Map<number, Promise<{ width: number; height: number; rgba: Uint8Array } | null>>();
+
+/** A texture of the opened .ass files by id (the first mip), or null if no container has it. */
+export function leadTexture(id: number): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
+  let p = texCache.get(id);
+  if (p) return p;
+  p = (async () => {
+    const res = assRes.get(id);
+    if (!res) return null;
+    const u8 = await res.epck.read(res.off, res.off + res.size), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const recs = leadRecords(u8, 0, u8.length), val = (h: number) => { const r = recs.find((x) => x.name === h); return r && r.size >= 4 ? dv.getUint32(r.off, true) : 0; };
+    const type = val(H_TYPE), fmt = val(H_FORMAT), w = val(H_W), h = val(H_H), data = recs.find((r) => r.name === H_DATA);
+    if (!data || type !== 1 || !w || !h) return null;
+    const { decodeDXT } = await import('@gmvjs/core/images/dds');
+    const px = new DataView(u8.buffer, u8.byteOffset + data.off, data.size);
+    if (fmt === 4 || fmt === 6) {
+      const need = Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * (fmt === 4 ? 8 : 16);
+      if (data.size < need) return null;
+      return { width: w, height: h, rgba: decodeDXT(px, 0, w, h, fmt === 4 ? 1 : 5) };
+    }
+    if (fmt === 10 && data.size >= w * h) {
+      const rgba = new Uint8Array(w * h * 4);
+      for (let i = 0; i < w * h; i++) { const v = px.getUint8(i); rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = v; rgba[i * 4 + 3] = 255; }
+      return { width: w, height: h, rgba };
+    }
+    if (fmt === 1 && data.size >= w * h * 4) {
+      const rgba = new Uint8Array(w * h * 4);
+      for (let i = 0; i < w * h; i++) { rgba[i * 4] = px.getUint8(i * 4 + 2); rgba[i * 4 + 1] = px.getUint8(i * 4 + 1); rgba[i * 4 + 2] = px.getUint8(i * 4); rgba[i * 4 + 3] = px.getUint8(i * 4 + 3); }
+      return { width: w, height: h, rgba };
+    }
+    return null;
+  })();
+  texCache.set(id, p);
+  return p;
+}
+
+/** Texture refs of a LeadMaterial (`<material>_l3d`): the colour map is the reference 0xbd7d8f02 (0x95e5753d normal, 0x089c34b5 specular). */
+export function leadMaterialTextures(u8: Uint8Array): { diffuse: number; normal: number; specular: number } {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), recs = leadObjectRecords(u8);
+  const ref = (h: number) => { const r = recs.find((x) => x.name === h && (x.kind & 15) === 1); return r && r.size >= 4 ? dv.getUint32(r.off, true) : 0; };
+  return { diffuse: ref(0xbd7d8f02), normal: ref(0x95e5753d), specular: ref(0x089c34b5) };
 }
 
 // ---------- archive ----------
@@ -265,6 +344,11 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
   for (const f of others) {
     try { const h = await readRange(f, 0, 4); if (isEpck(h)) await leadUmd(f); } catch { /* not ours */ }
   }
+  // the levels' texture data
+  for (const f of siblings) {
+    if (!/\.ass$/i.test(f.name)) continue;
+    try { await leadAss(f); } catch { /* not a texture container */ }
+  }
   const umd = await leadUmd(file);
   const entries: LeadEntry[] = [];
   for (const f of umd.files) {
@@ -272,6 +356,8 @@ export async function openLeadUmd(file: BlobFile, siblings: readonly BlobFile[] 
     if (!v || v.owner !== umd) continue;
     // a level: the whole map package (read by the ue2-map format)
     if (/\.unr$/i.test(f.name)) { if (coveredVirtual(v, 0, Math.min(v.size, 64))) entries.push({ path: v.name.toLowerCase(), size: v.size, map: v }); continue; }
+    // texture packages: only opened (materials are found through them), objects are not listed
+    if (/\.utx$/i.test(f.name)) { try { packageArchive(await openLeadPackage(v), v.name, () => false); } catch { /* no header */ } continue; }
     if (!/\.usx$/i.test(f.name)) continue;
     let pkg: UPackage;
     try { pkg = await openLeadPackage(v); } catch { continue; }
