@@ -119,7 +119,7 @@ function readLengths(b: Bits, lens: Uint8Array, first: number, last: number): vo
  * Decompress one LZX stream (as written by XMemCompress, window 2^windowBits)
  * from src[sp..ep) into a new buffer of outSize bytes.
  */
-export function lzxDecompress(src: Uint8Array, sp: number, ep: number, outSize: number, windowBits = 17): Uint8Array {
+export function lzxDecompress(src: Uint8Array, sp: number, ep: number, outSize: number, windowBits = 17, want = outSize): Uint8Array {
   const out = new Uint8Array(outSize);
   const b = new Bits(src, sp, ep);
   const nslots = slots(windowBits);
@@ -176,6 +176,8 @@ export function lzxDecompress(src: Uint8Array, sp: number, ep: number, outSize: 
         continue;
       }
       while (run > 0) {
+        // only the first `want` bytes are needed (a clip's head): stop as soon as they are out
+        if (pos >= want) return out.subarray(0, want);
         let me = main.sym(b);
         if (me < NUM_CHARS) { out[pos++] = me; run--; continue; }
         me -= NUM_CHARS;
@@ -234,7 +236,7 @@ function e8(d: Uint8Array, start: number, end: number, size: number): void {
  * XMemCompress output: LZX frames each prefixed by a big-endian u16 compressed size
  * (or 0xFF, u16 uncompressed, u16 compressed). The frames form one continuous stream.
  */
-export function xmemDecompress(src: Uint8Array, sp: number, ep: number, outSize: number, windowBits = 17): Uint8Array {
+export function xmemDecompress(src: Uint8Array, sp: number, ep: number, outSize: number, windowBits = 17, want = outSize): Uint8Array {
   const parts: Uint8Array[] = [];
   let total = 0, produced = 0;
   for (let p = sp; p + 2 <= ep && produced < outSize;) {
@@ -248,5 +250,5 @@ export function xmemDecompress(src: Uint8Array, sp: number, ep: number, outSize:
   const joined = new Uint8Array(total);
   let o = 0;
   for (const q of parts) { joined.set(q, o); o += q.length; }
-  return lzxDecompress(joined, 0, total, outSize, windowBits);
+  return lzxDecompress(joined, 0, total, outSize, windowBits, want);
 }

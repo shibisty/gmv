@@ -410,3 +410,60 @@ describe('Splinter Cell: Blacklist (LEAD, packages v102)', () => {
     expect([...m.meshes[0]!.pos.slice(3, 6)]).toEqual([1, -0, 0]);
   });
 });
+
+describe('Splinter Cell: Blacklist animations (LZX-packed bundles without names)', () => {
+  const pack = (i: number, a: number, b: number, c: number) => ((i << 30) | (Math.round(c / (Math.SQRT1_2 / 511.5) + 511.5) << 20) | (Math.round(b / (Math.SQRT1_2 / 511.5) + 511.5) << 10) | Math.round(a / (Math.SQRT1_2 / 511.5) + 511.5)) >>> 0;
+  /**
+   * A Blacklist clip: version 0x108, five masks (the head 0x1c longer), the first mask lists every animated bone (0–2) and the
+   * fourth the key-rotated one (2); the path's tracks follow a 12-byte group head; 10 frames per second.
+   */
+  const blClip = () => {
+    const sh = 0x1c, u = new Uint8Array(0x200 + sh), dv = new DataView(u.buffer);
+    dv.setUint32(0, 0x1a446e41, true); dv.setUint32(4, 0x108, true);
+    u[0x14] = 0b111; u[0x68] = 0b100;
+    dv.setFloat32(0xa0 + sh, 1 / 15, true);
+    const T = (k: number, at: number) => dv.setUint32(0xa4 + sh + k * 4, at / 4, true);
+    let p = 0xc4 + sh;
+    T(2, p); dv.setUint32(p, 12, true); p += 12;
+    for (const [ch, v] of [[3, 10], [4, 0], [5, 90]] as const) { dv.setUint32(p, 20, true); u[p + 4] = 3; u[p + 6] = ch; dv.setUint16(p + 8, 2, true); dv.setFloat32(p + 12, v, true); dv.setFloat32(p + 16, v, true); p += 20; }
+    T(5, p);
+    dv.setUint32(p, 32, true); u[p + 4] = 8; dv.setUint16(p + 8, 8, true); dv.setUint16(p + 10, 2, true); dv.setUint32(p + 12, 10, true);
+    [0, 0, 0, Math.SQRT1_2].forEach((z, i) => dv.setUint32(p + 16 + i * 4, pack(0, 0, 0, z), true));
+    p += 32;
+    T(6, p);
+    dv.setUint32(p, 32, true); u[p + 4] = 10; dv.setUint16(p + 8, 2, true); dv.setUint32(p + 12, 4, true);
+    dv.setFloat32(p + 20, 0.1, true); dv.setUint32(p + 24, pack(0, 0, 0, 0), true); dv.setUint32(p + 28, pack(0, 0.5, 0, 0), true);
+    return u;
+  };
+  /** An XMem frame (0xFF, big-endian unpacked and packed sizes) of one verbatim LZX block. */
+  const xmem = (data: Uint8Array) => { const z = lzxLiterals(data); return new Uint8Array([0xff, data.length >> 8, data.length & 255, z.length >> 8, z.length & 255, ...z]); };
+
+  it('the directory (count, 1, [hash, offset, size | 0x10000000]); clips unpacked, named by folder and hash; the five-mask head', async () => {
+    const { readLeadBundle, leadClipData, leadClipHead, parseLeadClip, leadBodyClip, leadClipFor, leadUniqueClips } = await import('../src/leadanim');
+    const c = blClip(), z = xmem(c);
+    // Auto: u32 1, u32 2, hash, base 0x14, size; then the OnDemand layout at the base
+    const od = cat(u32(1), u32(1), u32(0x00c39ac7), u32(20), u32(0x10000000 | c.length), z);
+    const auto = cat(u32(1), u32(2), u32(0x8f8cec5e), u32(0x14), u32(od.length), od);
+    const a = await readLeadBundle(blob(auto, 'Animations.bundle'), null, 'npc'), o = await readLeadBundle(blob(od, 'Animations.bundle'), null, 'NpcTask');
+    expect(a.map((e) => [e.name, e.key, e.off, e.unpacked])).toEqual([['npc/00c39ac7', '00c39ac7', 0x14 + 20, c.length]]);
+    expect(leadUniqueClips([...a, ...o]).map((e) => e.name)).toEqual(['npc/00c39ac7']);
+    expect([...await leadClipData(a[0]!)]).toEqual([...c]);
+    expect([...await leadClipHead(o[0]!)]).toEqual([...c.subarray(0, 0xa0)]);
+    const p = parseLeadClip(await leadClipData(a[0]!));
+    // the per-frame bones are the first mask without the fourth one
+    expect([p.frames, p.fps, p.rotBones, p.keyBones, Array.from(p.pos!)]).toEqual([2, 10, [0, 1], [2], [10, 0, 90, 10, 0, 90]]);
+    // three bones are not a body clip; 13 bones with the hips are, also when the rotations are packed the other way (type 11)
+    expect(await leadBodyClip(a[0]!)).toBe('other');
+    const body = (type: number) => { const x = blClip(); x[0x14] = 0xff; x[0x15] = 0x1f; const t = new DataView(x.buffer).getUint32(0xc0 + 20, true) * 4; x[t + 4] = type; const z2 = xmem(x); return blob(cat(u32(1), u32(1), u32(7), u32(20), u32(0x10000000 | x.length), z2), 'Animations.bundle'); };
+    expect(await leadBodyClip((await readLeadBundle(body(8), null, 'npc'))[0]!)).toBe('body');
+    expect(await leadBodyClip((await readLeadBundle(body(11), null, 'npc'))[0]!)).toBe('body11');
+    // folders choose between Sam's and the NPCs' clips
+    expect([leadClipFor('S_FRE_Worker', 'npc/00c39ac7'), leadClipFor('SAM_Head', 'npc/00c39ac7'), leadClipFor('SAM_Head', 'SamStand/00c39ac7'), leadClipFor('S_FRE_Worker', 'S_FRE_Global/00c39ac7')]).toEqual([true, false, true, false]);
+  });
+
+  it('LZX: only the first bytes of a frame when that is all that is wanted', () => {
+    const data = new Uint8Array(300).map((_, i) => i & 255);
+    expect([...xmemDecompress(xmem(data), 0, 1e9, 300, 17, 16)]).toEqual([...data.subarray(0, 16)]);
+  });
+});
+

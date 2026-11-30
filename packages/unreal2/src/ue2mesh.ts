@@ -194,8 +194,6 @@ async function leadStaticMesh(pkg: UPackage, exp: UExport): Promise<{ meshes: Me
  */
 async function leadSkeletal(pkg: UPackage, exp: UExport, r: UReader, ctx?: LoadContext): Promise<Model> {
   const p = await leadSkeletalParts(pkg, exp, r);
-  // Blacklist (v102): its AnimationsBundle has another layout, not read yet
-  if (pkg.ver === 102) { p.info.push('Анимации Blacklist (data/AnimationsBundle) пока не читаются — поза привязки'); return leadModel(exp.name, p.meshes, p.nodes, p.info); }
   return leadModel(exp.name, p.meshes, p.nodes, p.info, ctx);
 }
 
@@ -257,17 +255,26 @@ export async function leadModel(name: string, meshes: Mesh[], nodes: SkeletonNod
   const motions: NodeMotion[] = [];
   // body clips only for the biped skeleton (bones 0–52: root, hips, spine, arms, legs), not for weapons and cameras
   if (ctx && nodes.length > 52 && /hips/i.test(nodes[1]!.name)) {
-    const { leadClips, leadClipFor, leadMotion, parseLeadClip } = await import('./leadanim');
-    const clips = (await leadClips(ctx.archives)).filter((c) => leadClipFor(name, c.name));
+    const { leadClips, leadClipFor, leadClipData, leadBodyClip, leadMotion, leadUniqueClips, parseLeadClip } = await import('./leadanim');
+    let clips = leadUniqueClips((await leadClips(ctx.archives)).filter((c) => leadClipFor(name, c.name)));
+    // Blacklist bundles mix body clips with props' ones (no names): keep the body clips by their bone masks; the ones
+    // with rotations in the other packing (type 11) are counted, not listed
+    let other11 = 0;
+    if (clips.some((c) => c.unpacked)) {
+      const kind: string[] = [];
+      for (let i = 0; i < clips.length; i += 256) kind.push(...await Promise.all(clips.slice(i, i + 256).map((c) => (c.unpacked ? leadBodyClip(c) : 'body'))));
+      other11 = kind.filter((k) => k === 'body11').length;
+      clips = clips.filter((_, i) => kind[i] === 'body');
+    }
     for (const c of clips) motions.push({ kind: 'node', name: c.name, tps: 15, chan: new Map(), duration: 0, source: 'model',
-      load: async () => ({ ...leadMotion(c.name, parseLeadClip(new Uint8Array(await c.blob.slice(c.off, c.off + c.size).arrayBuffer())), nodes, S), source: 'model' }) } as NodeMotion);
-    info.push(motions.length ? `Анимаций ${motions.length} (data/AnimationsBundle)` : 'Анимации: откройте папку игры с data/AnimationsBundle');
+      load: async () => ({ ...leadMotion(c.name, parseLeadClip(await leadClipData(c)), nodes, S), source: 'model' }) } as NodeMotion);
+    info.push(motions.length ? `Анимаций ${motions.length} (data/AnimationsBundle)${other11 ? `; ещё ${other11} клипов с другой упаковкой поворотов (тип 11) пока не читаются` : ''}` : 'Анимации: откройте папку игры с data/AnimationsBundle');
   } else if (ctx && nodes.length > 1) {
     // props with their own skeletons (vehicles, turrets, breaking walls): scene clips that fit the skeleton
-    const { leadClips, leadPropClips, leadMotion, parseLeadClip } = await import('./leadanim');
-    const clips = await leadPropClips(await leadClips(ctx.archives), name, nodes.length, nodes[0]!.name);
+    const { leadClips, leadPropClips, leadClipData, leadMotion, leadUniqueClips, parseLeadClip } = await import('./leadanim');
+    const clips = await leadPropClips(leadUniqueClips(await leadClips(ctx.archives)), name, nodes.length, nodes[0]!.name);
     for (const c of clips) motions.push({ kind: 'node', name: c.name, tps: 15, chan: new Map(), duration: 0, source: 'model',
-      load: async () => ({ ...leadMotion(c.name, parseLeadClip(new Uint8Array(await c.blob.slice(c.off, c.off + c.size).arrayBuffer())), nodes, S, true), source: 'model' }) } as NodeMotion);
+      load: async () => ({ ...leadMotion(c.name, parseLeadClip(await leadClipData(c)), nodes, S, true), source: 'model' }) } as NodeMotion);
     if (motions.length) info.push(`Анимаций ${motions.length} (сцены и предметы из data/AnimationsBundle)`);
   }
   return { meshes, skeleton, motions, bounds: skinnedBounds(skeleton, meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2, info };

@@ -1,11 +1,59 @@
 // Splinter Cell: Conviction animations: data/AnimationsBundle/Pc/**/Animations.bundle with the names in the .bundleDebugInfo
-// next to it. Each clip ("AnD\x1a", 15 frames per second) rotates the bones of the shared biped skeleton by index (0–52 the body:
+// next to it (Blacklist: LZX-packed clips, no names — the bundle's folder and the name hash). Each clip ("AnD\x1a", 15 frames per second) rotates the bones of the shared biped skeleton by index (0–52 the body:
 // root, hips, spine, arms, legs; the face bones are not in the body clips) as offsets from the bind pose.
 import type { Archive, BlobFile, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 import { matToTRS } from '@gmvjs/core/math';
 import type { SkeletonNode } from '@gmvjs/core/skeleton';
 
-export interface LeadClipEntry { name: string; blob: BlobFile; off: number; size: number }
+export interface LeadClipEntry {
+  name: string; blob: BlobFile; off: number; size: number;
+  /** Blacklist: the clip is LZX-compressed (XMemCompress frames) to `size` bytes and unpacks to `unpacked`. */
+  unpacked?: number;
+  /** Key for keeping one clip per animation (Blacklist: the name hash — clips repeat in many folders). */
+  key?: string;
+}
+
+/** Whole Blacklist bundles read once (thousands of small reads cost more than the file), least recently used first. */
+const bundleBytes = new Map<BlobFile, Promise<Uint8Array>>();
+let bundleTotal = 0;
+function bundleData(b: BlobFile): Promise<Uint8Array> {
+  let p = bundleBytes.get(b);
+  if (p) { bundleBytes.delete(b); bundleBytes.set(b, p); return p; }
+  p = b.arrayBuffer().then((x) => new Uint8Array(x));
+  bundleBytes.set(b, p); bundleTotal += b.size;
+  for (const [k] of bundleBytes) { if (bundleTotal <= 192 << 20 || k === b) break; bundleBytes.delete(k); bundleTotal -= k.size; }
+  return p;
+}
+const clipRaw = async (c: LeadClipEntry, len: number): Promise<Uint8Array> =>
+  c.unpacked && c.blob.size <= 32 << 20 ? (await bundleData(c.blob)).subarray(c.off, c.off + Math.min(c.size, len)) : new Uint8Array(await c.blob.slice(c.off, c.off + Math.min(c.size, len)).arrayBuffer());
+
+/** The clip's first `n` bytes (unpacked): a compressed clip needs only its first LZX frame for the head. */
+export async function leadClipHead(c: LeadClipEntry, n = 0xa0): Promise<Uint8Array> {
+  if (!c.unpacked) return new Uint8Array(await c.blob.slice(c.off, c.off + Math.min(c.size, n)).arrayBuffer());
+  // the head is in the first LZX frame, in its first few hundred packed bytes (block head, Huffman tables, the start)
+  const { lzxDecompress, xmemDecompress } = await import('./lzx');
+  const m = Math.min(n, c.unpacked);
+  // (a short read only for the head itself: past the read the bit reader gives zeros, so more bytes need the whole frame)
+  for (const len of n <= 0x100 ? [0x800, 0x8000 + 0x400] : [0x8000 + 0x400]) {
+    const raw = await clipRaw(c, len);
+    try {
+      if (raw[0] === 0xff && raw.length > 5) {
+        const us = (raw[1]! << 8) | raw[2]!, cs = (raw[3]! << 8) | raw[4]!;
+        return lzxDecompress(raw, 5, Math.min(raw.length, 5 + cs), us, 17, m).subarray(0, m);
+      }
+      return xmemDecompress(raw, 0, raw.length, Math.min(0x8000, c.unpacked), 17, m).subarray(0, m);
+    } catch (e) { if (len > 0x800 || raw.length >= c.size) throw e; }
+  }
+  throw new Error('LZX: заголовок клипа не распакован');
+}
+
+/** The clip's bytes (unpacked). */
+export async function leadClipData(c: LeadClipEntry): Promise<Uint8Array> {
+  const raw = await clipRaw(c, c.size);
+  if (!c.unpacked) return raw;
+  const { xmemDecompress } = await import('./lzx');
+  return xmemDecompress(raw, 0, raw.length, c.unpacked);
+}
 
 /**
  * Bundle directory: Auto/* start with u32 1, u32 2, u32 hash, u32 base (0x28), u32 data size, "bundle"; OnDemand/* have
@@ -13,10 +61,25 @@ export interface LeadClipEntry { name: string; blob: BlobFile; off: number; size
  * tag "mab" (a clip) / "MaB" (its streamed piece) / "CaB" (a camera clip) + zeros].
  * The debug info: u32 count, then 164-byte records [u32 hash, name (80), name (80)].
  */
-export async function readLeadBundle(bundle: BlobFile, dbg: BlobFile | null): Promise<LeadClipEntry[]> {
+export async function readLeadBundle(bundle: BlobFile, dbg: BlobFile | null, folder = ''): Promise<LeadClipEntry[]> {
   const h = new DataView(await bundle.slice(0, 0x30).arrayBuffer());
   if (h.byteLength < 0x30) throw new Error(`${bundle.name}: не бандл анимаций`);
   const headed = h.getUint32(0, true) === 1 && h.getUint32(4, true) === 2;
+  // Blacklist: base 0x14 (Auto) or 0 (OnDemand); at base u32 count, u32 1, then 12-byte entries [hash, offset from base,
+  // u32 unpacked size | 0x10000000]; each clip is LZX-compressed (XMemCompress frames), no names anywhere
+  const bb = headed ? h.getUint32(12, true) : 0;
+  if (bb + 8 <= 0x30 && h.getUint32(bb + 4, true) === 1) {
+    const n = h.getUint32(bb, true);
+    if (n > 200000 || bb + 8 + n * 12 > bundle.size) throw new Error(`${bundle.name}: неверный каталог`);
+    const dir = new DataView(await bundle.slice(bb + 8, bb + 8 + n * 12).arrayBuffer());
+    const items = [...Array(n)].map((_, i) => ({ hash: dir.getUint32(i * 12, true), off: dir.getUint32(i * 12 + 4, true), size: dir.getUint32(i * 12 + 8, true) }));
+    const offs = items.map((x) => x.off).sort((a, b) => a - b);
+    return items.map((x) => {
+      const k = offs.indexOf(x.off), end = k + 1 < offs.length ? offs[k + 1]! : bundle.size - bb, hex = x.hash.toString(16).padStart(8, '0');
+      const packed = (x.size & 0x10000000) !== 0;
+      return { name: `${folder ? `${folder}/` : ''}${hex}`, key: hex, blob: bundle, off: bb + x.off, size: (packed ? end : x.off + (x.size & 0xffffff)) - x.off, unpacked: packed ? x.size & 0xffffff : undefined };
+    });
+  }
   const base = headed ? h.getUint32(12, true) : 0, n = headed ? (base + 4 <= 0x30 ? h.getUint32(base, true) : 0) : h.getUint32(0, true);
   if (!headed && (h.getUint32(4, true) !== 0 || 8 + n * 32 > bundle.size)) throw new Error(`${bundle.name}: не бандл анимаций`);
   if (base > 256 || n > 200000) throw new Error(`${bundle.name}: неверный каталог`);
@@ -59,6 +122,17 @@ export interface LeadClip {
   yaw: Int16Array | null;
 }
 
+/** Bytes the head grows by after the masks: Blacklist clips (version ≥ 0x108) have five 224-bit masks, Conviction four. */
+const clipShift = (dv: DataView): number => (dv.getUint32(4, true) >= 0x108 ? 0x1c : 0);
+/**
+ * The clip's bone masks: rotated every frame, by keys, with positions. Conviction: masks 0x14, 0x30, 0x4c. Blacklist: the
+ * first mask holds every animated bone, the fourth (0x68) the key-rotated ones (fingers); the per-frame ones are the rest.
+ */
+function clipMasks(u8: Uint8Array): { rot: number[]; key: number[]; pos: number[] } {
+  if (clipShift(new DataView(u8.buffer, u8.byteOffset, u8.byteLength)) === 0) return { rot: bitsOf(u8, 0x14), key: bitsOf(u8, 0x30), pos: bitsOf(u8, 0x4c) };
+  const key = bitsOf(u8, 0x68), ks = new Set(key);
+  return { rot: bitsOf(u8, 0x14).filter((b) => !ks.has(b)), key, pos: bitsOf(u8, 0x4c) };
+}
 const bitsOf = (u8: Uint8Array, at: number): number[] => {
   const out: number[] = [];
   for (let i = 0; i < 224; i++) if ((u8[at + (i >> 3)]! >> (i & 7)) & 1) out.push(i);
@@ -66,7 +140,7 @@ const bitsOf = (u8: Uint8Array, at: number): number[] => {
 };
 
 /**
- * A clip: "AnD\x1a", u32 0x107, u32 name hash, u32 hash, u16 0xffff, u16 flags; bone masks of 224 bits at 0x14 (rotation every
+ * A clip: "AnD\x1a", u32 0x107 (Blacklist 0x108: one more mask, see clipShift), u32 name hash, u32 hash, u16 0xffff, u16 flags; bone masks of 224 bits at 0x14 (rotation every
  * frame), 0x30 (key rotations), 0x4c, 0x68; f32 duration at 0xa0 and at 0xa4 eight u32 offsets (in 4-byte words) of the
  * blocks: [1] the root's tracks (objects: their path), [2] the character's path (heading and position), [5] the rotations
  * every frame, [6] the key rotations. A block: u32 size, u8 type, u8 0, u8 channel, u8 flags, u16 count, u16 frames or fps.
@@ -76,17 +150,22 @@ const bitsOf = (u8: Uint8Array, at: number): number[] => {
 export function parseLeadClip(u8: Uint8Array): LeadClip {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (u8.length < 0xc4 || dv.getUint32(0, true) !== 0x1a446e41) throw new Error('не клип анимации Conviction (AnD)');
-  const duration = dv.getFloat32(0xa0, true), T = (k: number) => dv.getUint32(0xa4 + k * 4, true) * 4;
-  const m1 = bitsOf(u8, 0x14), m2 = bitsOf(u8, 0x30);
+  // Blacklist (version 0x108): a fifth mask at 0x84, so the rest of the head is 0x1c bytes further
+  const sh = clipShift(dv);
+  if (u8.length < 0xc4 + sh) throw new Error('клип анимации короче заголовка');
+  const duration = dv.getFloat32(0xa0 + sh, true), T = (k: number) => dv.getUint32(0xa4 + sh + k * 4, true) * 4;
+  const masks = clipMasks(u8), m1 = masks.rot, m2 = masks.key;
   // rotations every frame; a few clips have none (only the path): their frame count comes from the path's tracks
   const at = T(5), hasRot = at > 0 && at + 16 <= u8.length && u8[at + 4] === 8;
+  // Blacklist: a few clips (~1.5 %) keep their rotations in another packing (block type 11: 8 bytes per bone, then the frames)
+  if (at > 0 && at + 16 <= u8.length && u8[at + 4] === 11) throw new Error('повороты клипа упакованы иначе (блок типа 11) — пока не читаются');
   const g = T(2) || T(1);
   const nc = hasRot ? dv.getUint16(at + 8, true) : 0, fps = (hasRot ? dv.getUint32(at + 12, true) : 15) || 15;
   const frames = hasRot ? dv.getUint16(at + 10, true) : g && g + 12 <= u8.length ? dv.getUint16(g + 8, true) : 0;
   if (!frames) throw new Error('в клипе нет ни поворотов, ни пути');
   // a frame: the bones of the first mask in order, each a packed rotation, followed by x, y, z (f32) when the bone is in
   // the third mask (debris of breaking walls; the body's CameraNode)
-  const m3 = new Set(bitsOf(u8, 0x4c)), stride = nc >> 2;
+  const m3 = new Set(masks.pos), stride = nc >> 2;
   let rotBones = m1, posBones = m1.filter((b) => m3.has(b));
   if (m1.length + posBones.length * 3 !== stride) { rotBones = m1.slice(0, Math.min(stride, m1.length)); posBones = []; }
   const nb = rotBones.length, np = posBones.length;
@@ -116,6 +195,8 @@ export function parseLeadClip(u8: Uint8Array): LeadClip {
     const xyz: Array<Float32Array | null> = [null, null, null];
     for (let p = g; p + 12 <= u8.length;) {
       const size = dv.getUint32(p, true), type = u8[p + 4]!, ch = u8[p + 6]!, n = dv.getUint16(p + 8, true);
+      // Blacklist: the tracks follow a 12-byte group head (type 0)
+      if (type === 0 && size === 12 && p === g) { p += size; continue; }
       if (size < 12 || p + size > u8.length || (type !== 3 && type !== 4)) break;
       if (type === 3 && ch >= 3 && ch <= 5 && 12 + n * 4 <= size) {
         const v = new Float32Array(frames);
@@ -209,9 +290,15 @@ export function leadMotion(name: string, c: LeadClip, nodes: readonly SkeletonNo
 
 /**
  * Body clips for a skeleton: Sam's meshes (sam*) take sam_* and the level scenes with Sam in the name; the others the NPC
- * clips (all but sam_*); objects and cameras are left out.
+ * clips (all but sam_*); objects and cameras are left out. Blacklist clips go by their bundle folder.
  */
 export function leadClipFor(mesh: string, clip: string): boolean {
+  // Blacklist: clips have no names, only the bundle's folder ("SamStand/1a2b3c4d"): Sam's folders for Sam, the NPC ones for the rest
+  const slash = clip.indexOf('/');
+  if (slash > 0) {
+    const f = clip.slice(0, slash).toLowerCase();
+    return /^sam/i.test(mesh) ? f.startsWith('sam') : /^(npc|civ|common|multi|movebody|coop|adv|default|ondemand)/.test(f);
+  }
   const c = clip.toLowerCase(), pre = c.split('_')[0]!;
   if (/^(cam|menu|obj|mae|stickycam|map|window|fpp)$/.test(pre)) return false;
   return /^sam/i.test(mesh) ? pre === 'sam' || (/^[mc]\d\d$/.test(pre) && c.includes('sam')) : pre !== 'sam';
@@ -225,15 +312,40 @@ function lastBone(c: LeadClipEntry): Promise<number> {
   const key = `${c.blob.name}|${c.blob.size}|${c.off}`;
   let p = lastBones.get(key);
   if (!p) {
-    p = c.blob.slice(c.off, c.off + 0x90).arrayBuffer().then((b) => {
-      const u = new Uint8Array(b);
+    p = leadClipHead(c).then((u) => {
       if (u.length < 0x84 || u[0] !== 0x41 || u[1] !== 0x6e || u[2] !== 0x44) return -1;
-      const m1 = bitsOf(u, 0x14);
+      const m1 = clipMasks(u).rot;
       // the body: bones 0–10, 26–29 (right arm), 45–52 (legs) [+ 53]
       if ((m1.length === 23 || m1.length === 24) && m1.includes(26) && m1.includes(45) && m1.includes(52)) return -1;
-      return Math.max(-1, ...m1, ...bitsOf(u, 0x30), ...bitsOf(u, 0x4c), ...bitsOf(u, 0x68));
+      return Math.max(-1, ...m1, ...bitsOf(u, 0x30), ...bitsOf(u, 0x4c), ...bitsOf(u, 0x68), ...(u.length >= 0xa0 && clipShift(new DataView(u.buffer, u.byteOffset)) ? bitsOf(u, 0x84) : []));
     }).catch(() => -1);
     lastBones.set(key, p);
+  }
+  return p;
+}
+
+const bodyClips = new WeakMap<BlobFile, Map<number, Promise<'body' | 'body11' | 'other'>>>();
+/**
+ * Blacklist: is this a clip of the biped body? Its bundles mix body clips with props' 1-bone clips and no names tell
+ * them apart: a body clip animates at least 10 bones, all within the biped's 0–53, the hips among them. 'body11': a body
+ * clip whose rotations use the other packing (block type 11, ~20 % of the clips), not read yet.
+ */
+export function leadBodyClip(c: LeadClipEntry): Promise<'body' | 'body11' | 'other'> {
+  let per = bodyClips.get(c.blob);
+  if (!per) bodyClips.set(c.blob, (per = new Map()));
+  let p = per.get(c.off);
+  if (!p) {
+    p = leadClipHead(c, 0xe0).then(async (u) => {
+      if (u.length < 0xe0 || u[0] !== 0x41 || u[1] !== 0x6e || u[2] !== 0x44) return 'other' as const;
+      const all = [...bitsOf(u, 0x14), ...bitsOf(u, 0x30), ...bitsOf(u, 0x4c), ...bitsOf(u, 0x68), ...bitsOf(u, 0x84)];
+      if (!(all.length >= 10 && all.includes(1) && Math.max(...all) <= 53)) return 'other' as const;
+      // the rotation block's type (its head lies further in the clip)
+      const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), at = dv.getUint32(0xc0 + 5 * 4, true) * 4;
+      if (!at) return 'body' as const;
+      const h = at + 8 <= 0x8000 ? await leadClipHead(c, at + 8) : await leadClipData(c);
+      return h[at + 4] === 11 ? 'body11' as const : 'body' as const;
+    }).catch(() => 'other' as const);
+    per.set(c.off, p);
   }
   return p;
 }
@@ -279,17 +391,26 @@ export async function leadClips(archives: readonly Archive[]): Promise<LeadClipE
   for (const a of archives) {
     if (!a.blobOf) continue;
     for (const e of a.entries) {
-      if (!/animationsbundle\/pc\/.*\.bundle$/i.test(e.path)) continue;
+      // camera clips (Camera/CamAnims.bundle) are not body or prop clips
+      if (!/animationsbundle\/pc\/.*\.bundle$/i.test(e.path) || /\/camera\/[^/]+$/i.test(e.path)) continue;
       const blob = a.blobOf(e);
       if (!blob) continue;
       let p = bundles.get(blob);
       if (!p) {
         const de = a.lookup(e.path + 'debuginfo') ?? a.entries.find((x) => x.path === `${e.path}debuginfo`) ?? null;
-        p = readLeadBundle(blob, de ? a.blobOf(de) : null);
+        p = readLeadBundle(blob, de ? a.blobOf(de) : null, e.path.split('/').slice(-2, -1)[0] ?? '');
         bundles.set(blob, p);
       }
+      // one per name; Blacklist names are "folder/hash" and the same clip may sit in several folders: callers pick by
+      // folder first and then keep one per key (leadUniqueClips)
       for (const c of await p.catch(() => [])) if (!seen.has(c.name)) seen.set(c.name, c);
     }
   }
   return [...seen.values()].sort((x, y) => x.name.localeCompare(y.name));
+}
+
+/** One clip per animation (Blacklist clips repeat in several folders under the same hash). */
+export function leadUniqueClips(clips: readonly LeadClipEntry[]): LeadClipEntry[] {
+  const seen = new Set<string>();
+  return clips.filter((c) => { const k = c.key ?? c.name; if (seen.has(k)) return false; seen.add(k); return true; });
 }
