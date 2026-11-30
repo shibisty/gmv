@@ -394,15 +394,22 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
       try { props = await actorProps(pkg, sp); } catch { continue; }
       const presets = objList(pkg, props.get('m_arrLegoPresets')).filter(Boolean);
       if (!presets.length) continue;
-      let k = 0;
+      // the first wave (m_iInitialWaveNb NPCs) over the initial groups' points, one group after another in turn
+      const lists: number[][] = [];
       for (const g of objList(pkg, props.get('m_arrInitialSpawnGroups'))) {
         const ge = g > 0 ? pkg.exports[g - 1] : undefined;
         if (!ge) continue;
-        let gp: Map<string, UProp>;
-        try { gp = await actorProps(pkg, ge); } catch { continue; }
-        const points = objList(pkg, gp.get('m_arrSpawnLocations')).filter((x) => x > 0), max = propNum(gp, 'm_iMaxSpawnNPCNumber') || points.length;
-        for (const pt of points.slice(0, max)) {
-          if (taken.has(pt)) continue;
+        try {
+          const gp = await actorProps(pkg, ge), points = objList(pkg, gp.get('m_arrSpawnLocations')).filter((x) => x > 0);
+          lists.push(points.slice(0, propNum(gp, 'm_iMaxSpawnNPCNumber') || points.length));
+        } catch { /* a broken group */ }
+      }
+      const wave = propNum(props, 'm_iInitialWaveNb') || Infinity;
+      let k = 0;
+      for (let round = 0; k < wave && lists.some((l) => l.length > round); round++) {
+        for (const l of lists) {
+          const pt = l[round];
+          if (pt === undefined || k >= wave || taken.has(pt)) continue;
           taken.add(pt);
           let pp: Map<string, UProp>;
           try { pp = await actorProps(pkg, pkg.exports[pt - 1]!); } catch { continue; }
