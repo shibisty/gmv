@@ -85,7 +85,19 @@ function classByName(name: string): { pkg: UPackage; exp: UExport } | null {
 export interface PropSet { props: Map<string, UProp>; pkgOf: Map<string, UPackage> }
 
 /** Defaults of a class (a reference in pkg: export or import of class "Class") merged with its superclasses (subclass wins). */
-export async function classDefaults(pkg: UPackage, classRef: number): Promise<PropSet> {
+const setCache = new WeakMap<UPackage, Map<string, Promise<PropSet>>>();
+
+export function classDefaults(pkg: UPackage, classRef: number): Promise<PropSet> {
+  let c = setCache.get(pkg);
+  if (!c) setCache.set(pkg, (c = new Map()));
+  // keyed by the number of open packages: opening more of them may resolve more classes
+  const k = `${classRef}|${openedPackages().size}`;
+  let v = c.get(k);
+  if (!v) { v = classDefaultsUncached(pkg, classRef); c.set(k, v); }
+  return v;
+}
+
+async function classDefaultsUncached(pkg: UPackage, classRef: number): Promise<PropSet> {
   const props = new Map<string, UProp>(), pkgOf = new Map<string, UPackage>();
   let cur = classRef ? await resolveObj(pkg, classRef) : null;
   // classes moved between packages (early Unreal maps import Health from UnrealI, later it lives in UnrealShare)

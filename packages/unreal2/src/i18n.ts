@@ -21,7 +21,7 @@ export const EN: EngineTexts = {
     },
     "ut2004": {
       "title": "Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps",
-      "hint": "Open “Game folder” (the UT2004 folder with Animations, StaticMeshes, Textures, Maps): the packages are attached automatically. Characters, weapons and vehicles are SkeletalMesh objects from .ukx with animations, static meshes are StaticMesh objects from .usx, textures and materials come from .utx. Maps Maps/*.ut2 show the level BSP, the terrain and every StaticMeshActor. Vertex-animated VertMesh models (SkaarjPack monsters, flags, effects) come from System/*.u.",
+      "hint": "Open “Game folder” (the UT2004 folder with Animations, StaticMeshes, Textures, Maps): the packages are attached automatically. Characters, weapons and vehicles are SkeletalMesh objects from .ukx with animations, static meshes are StaticMesh objects from .usx, textures and materials come from .utx. Maps Maps/*.ut2 show the level BSP, the terrain, every StaticMeshActor and the actors that take their mesh from their class in System/*.u (chargers, weapon bases, pickups, weapon lockers). Vertex-animated VertMesh models (SkaarjPack monsters, flags, effects) come from System/*.u.",
       "archiveLabel": "Open packages…"
     },
     "unreal2-awakening": {
