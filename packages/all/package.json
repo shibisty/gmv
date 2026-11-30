@@ -46,6 +46,7 @@
     "@gmvjs/assimp": "^0.1.2",
     "@gmvjs/atmosfear": "^0.1.2",
     "@gmvjs/silenthill": "^0.1.0",
+    "@gmvjs/segarally": "^0.1.0",
     "@gmvjs/core": "^0.1.6",
     "@gmvjs/creation1": "^0.1.2",
     "@gmvjs/cryengine1": "^0.1.2",

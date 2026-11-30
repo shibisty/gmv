@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/segarally",
+  "version": "0.1.0",
+  "description": "gmv: Sega Rally Championship (PC) — tracks and cars from the CD image: PE-module models (Saturn SGL blocks), VDP1 textures, BPE",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sega-rally": "./src/games/sega-rally.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}
