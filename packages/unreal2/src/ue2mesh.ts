@@ -439,7 +439,8 @@ function affineInv(M: ArrayLike<number>): Float64Array {
   const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C || 1;
   const inv = [A / det, B / det, C / det, -(b * i - c * h) / det, (a * i - c * g) / det, -(a * h - b * g) / det, (b * f - c * e) / det, -(a * f - c * d) / det, (a * e - b * d) / det];
   const o = new Float64Array(16);
-  for (let rr = 0; rr < 3; rr++) for (let cc = 0; cc < 3; cc++) o[cc * 4 + rr] = inv[rr * 3 + cc]!;
+  // inv holds the cofactors row by row: the inverse is their transpose / det
+  for (let rr = 0; rr < 3; rr++) for (let cc = 0; cc < 3; cc++) o[cc * 4 + rr] = inv[cc * 3 + rr]!;
   for (let rr = 0; rr < 3; rr++) o[12 + rr] = -(o[rr]! * M[12]! + o[4 + rr]! * M[13]! + o[8 + rr]! * M[14]!);
   o[15] = 1;
   return o;
@@ -499,8 +500,8 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
     const sc = pkg.sc;
     const q16 = (y: UReader) => [y.i16() / 32767, y.i16() / 32767, y.i16() / 32767, y.i16() / 32767];
     const track = (x: UReader): Track => {
-      // Splinter Cell (licensee ≥ 13): no flags, quaternions as 4 × int16, times as uint16
-      if (sc) { const quat = x.arr(q16), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
+      // Splinter Cell (licensee ≥ 13): no flags, quaternions as 4 × int16, times as uint16 (licensee 10: the usual track)
+      if (sc && pkg.lic >= 13) { const quat = x.arr(q16), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
       x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time };
     };
     let moves = r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
