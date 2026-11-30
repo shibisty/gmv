@@ -11,7 +11,7 @@ import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { resolveObj } from './ue2archive';
 import { classDefaults } from './ue1class';
 import { ue1FrameParts, UE1_MESH_CLASSES } from './ue1mesh';
-import { material, staticMeshParts } from './ue2mesh';
+import { material, staticMeshParts, ue2SkeletalStatic } from './ue2mesh';
 import { decodeL2, propNum, propObj, readProps, skipStateFrame, UPackage, UReader, type UExport, type UProp } from './ue2pkg';
 import { decodeUeTexture, readUeTextureMip, TEXF } from './ue2tex';
 
@@ -288,7 +288,13 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
           for (const m of fp.missing) missing.add(m);
           if (fp.meshes.length) pr = { pi: B.proto(key, fp.meshes, 'ue1', (p) => `актёры · ${(p.texture || p.name).split('.').pop()}`), parts: fp.meshes };
         } catch { missing.add(mpkg.objPath(ref)); }
-      } else if (!hit || hit.exp.className !== 'SkeletalMesh') missing.add(mpkg.objPath(ref));
+      } else if (hit && hit.exp.className === 'SkeletalMesh' && dt === DT_MESH) {
+        // skeletal actors (vehicles at their factories, decorations, monsters) in the bind pose
+        try {
+          const ms = await ue2SkeletalStatic(hit.pkg, hit.exp, skins, skinPkg);
+          if (ms.length) pr = { pi: B.proto(key, ms, 'skm', (p) => `актёры · ${(p.texture || p.name).split('.').pop()}`), parts: ms };
+        } catch { missing.add(mpkg.objPath(ref)); }
+      } else missing.add(mpkg.objPath(ref));
       protos.set(key, pr);
     }
     if (!pr) return false;
@@ -310,7 +316,11 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     // the actor's values over its class defaults (System/*.u of UT2004: pickups, chargers, weapon bases take their mesh from the class)
     const def = await classDefaults(pkg, e.classIndex);
     const view = propView(pkg, own, def);
-    if (view.get('bHidden')?.value === true) continue;
+    if (view.get('bHidden')?.value === true) {
+      // a vehicle factory (Onslaught) is hidden in the game; its Mesh is the vehicle it spawns there
+      if (/Factory$/.test(cls) && view.num('Mesh', 0) && (await placeMesh(view, propVec(own, 'Location', [0, 0, 0]), propVec(own, 'Rotation', [0, 0, 0]), e.name, 'техника'))) spawned++;
+      continue;
+    }
     // brush movers (doors, lifts) as in UE1; static-mesh movers come through as meshes below
     if (/Mover$/.test(cls) && view.num('DrawType', 3) === DT_BRUSH) {
       try { const mv = await ue1Mover(pkg, e, missing); if (mv.length) { movers.push(...mv); moverCount++; } } catch { /* a broken mover */ }
@@ -318,9 +328,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     }
     const loc = propVec(own, 'Location', [0, 0, 0]), rot = propVec(own, 'Rotation', [0, 0, 0]);
     const ok = await placeMesh(view, loc, rot, e.name, cls);
-    if (ok === null) continue;
-    actors++;
-    if (ok) { placed++; if (!/StaticMeshActor$/.test(cls)) classPlaced++; }
+    if (ok !== null) { actors++; if (ok) { placed++; if (!/StaticMeshActor$/.test(cls)) classPlaced++; } }
     // what a pickup base spawns at run time: PowerUp, or the pickup of WeaponType (xWeaponBase), SpawnHeight above it
     let spawnCls = view.num('PowerUp', 0), spawnPkg = view.src('PowerUp');
     const wt = view.num('WeaponType', 0);
@@ -336,7 +344,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     if (meshActors.noClass.size) info.push(`Классы не найдены: ${meshActors.noClass.size} (${[...meshActors.noClass].slice(0, 6).join(', ')}${meshActors.noClass.size > 6 ? '…' : ''}) — откройте «Папку игры» с System/*.u`);
   } else {
     info.push(`Объектов с мешами: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}${classPlaced ? `; из них не StaticMeshActor (пикапы, зарядники, базы оружия…): ${classPlaced}` : ''}`);
-    if (spawned) info.push(`Предметы на базах (оружие, усилители — появляются при запуске карты): ${spawned}`);
+    if (spawned) info.push(`Предметы на базах и техника на фабриках (появляются при запуске карты): ${spawned}`);
     if (moverCount) info.push(`Двери, лифты и платформы из брашей (Mover): ${moverCount}`);
   }
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры» с StaticMeshes`);

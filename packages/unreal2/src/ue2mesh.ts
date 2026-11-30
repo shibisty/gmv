@@ -1,7 +1,7 @@
 // Unreal Engine 2 meshes from packages (Lineage II): StaticMesh (.usx) and SkeletalMesh (.ukx) with MeshAnimation animations.
 // UE space is left-handed, Z up, centimetres: the viewer mirrors Y (x, −y, z), ×0.01 = metres. One mirroring
 // makes the original triangle vertex order correct (front faces are counter-clockwise).
-import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
+import { boundsOf, computeNormals, skinnedBounds } from '@gmvjs/core/geometry';
 import { compose, mulCol } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { DecodedImage, Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
@@ -138,6 +138,56 @@ const boneQuat = (x: number, y: number, z: number, w: number, root: boolean): nu
 
 export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
   const { pkg, exp, r } = await exportOf(main);
+  return ue2Skeletal(pkg, exp, r, true);
+}
+
+const skelCache = new WeakMap<UPackage, Map<UExport, Promise<Mesh[]>>>();
+
+/**
+ * A UE2 SkeletalMesh in its bind pose as plain geometry (map actors); skins[i] replaces the material of section i.
+ * Vertices go through the bind-pose skin matrices (they include the mesh placement: RotOrigin, MeshScale, MeshOrigin).
+ */
+export async function ue2SkeletalStatic(pkg: UPackage, exp: UExport, skins: number[] = [], skinPkg: UPackage = pkg): Promise<Mesh[]> {
+  let c = skelCache.get(pkg);
+  if (!c) skelCache.set(pkg, (c = new Map()));
+  let v = c.get(exp);
+  if (!v) {
+    v = (async () => {
+      const m = await ue2Skeletal(pkg, exp, await pkg.reader(exp), false), sk = m.skeleton as NodeSkeleton, S16 = sk.skin;
+      return m.meshes.map((ms) => {
+        const n = ms.vertexCount, pos = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          const x = ms.pos[i * 3]!, y = ms.pos[i * 3 + 1]!, z = ms.pos[i * 3 + 2]!;
+          let ox = 0, oy = 0, oz = 0;
+          for (let k = 0; k < 4; k++) {
+            const w = ms.weight[i * 4 + k]!;
+            if (!w) continue;
+            const o = ms.bone[i * 4 + k]! * 16;
+            ox += w * (S16[o]! * x + S16[o + 4]! * y + S16[o + 8]! * z + S16[o + 12]!);
+            oy += w * (S16[o + 1]! * x + S16[o + 5]! * y + S16[o + 9]! * z + S16[o + 13]!);
+            oz += w * (S16[o + 2]! * x + S16[o + 6]! * y + S16[o + 10]! * z + S16[o + 14]!);
+          }
+          pos[i * 3] = ox; pos[i * 3 + 1] = oy; pos[i * 3 + 2] = oz;
+        }
+        const idx = Array.from(ms.indices);
+        return { ...ms, pos, nor: computeNormals(pos, idx), bone: new Float32Array(0), weight: new Float32Array(0), skinned: false };
+      });
+    })();
+    c.set(exp, v);
+  }
+  const base = await v;
+  if (!skins.some(Boolean)) return base;
+  const out: Mesh[] = [];
+  for (const ms of base) {
+    const si = parseInt(ms.name, 10), ref = Number.isFinite(si) ? skins[si] ?? 0 : 0;
+    if (!ref) { out.push(ms); continue; }
+    const mat = await material(skinPkg, ref);
+    out.push(mat.image ? { ...ms, texture: mat.name, image: mat.image } : ms);
+  }
+  return out;
+}
+
+async function ue2Skeletal(pkg: UPackage, exp: UExport, r: UReader, withAnims: boolean): Promise<Model> {
   const props = readProps(pkg, r);
   skip(r, 25 + 16);
   // ULodMesh
@@ -272,9 +322,9 @@ export async function loadUe2SkeletalMesh(main: VFile): Promise<Model> {
   const motions: NodeMotion[] = [];
   const boneIdx = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
   const sets: Array<{ pkg: UPackage; exp: UExport }> = [];
-  const own = animRef ? await resolveObj(pkg, animRef) : null;
+  const own = withAnims && animRef ? await resolveObj(pkg, animRef) : null;
   if (own && own.exp.className === 'MeshAnimation') sets.push(own);
-  else
+  else if (withAnims)
     // no reference: the package's sets with the same bones (by the object start: the bone list)
     for (const e of pkg.exports) {
       if (e.className !== 'MeshAnimation') continue;
