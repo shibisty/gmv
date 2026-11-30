@@ -261,7 +261,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>();
   let placed = 0, actors = 0, models = 0;
   const movers: Mesh[] = [];
-  let moverCount = 0, classPlaced = 0, spawned = 0;
+  let moverCount = 0, classPlaced = 0, spawned = 0, npcs = 0;
   const ue1 = pkg.ver <= 69, meshActors = { placed: 0, total: 0, noClass: new Set<string>() };
   /** Puts an actor's mesh (static or a vertex-animation frame) into the level: null — it draws no mesh, false — the mesh was not found. */
   const placeMesh = async (v: PropView, loc: number[], rot: number[], name: string, group: string): Promise<boolean | null> => {
@@ -331,6 +331,26 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     const loc = propVec(own, 'Location', [0, 0, 0]), rot = propVec(own, 'Rotation', [0, 0, 0]);
     // Conviction: the editor's Pitch / Yaw / Roll in degrees override a stale Rotation (Rotation 0, Yaw 90)
     if (pkg.lead) (['Pitch', 'Yaw', 'Roll'] as const).forEach((k, i) => { const v = own.get(k)?.value; if (typeof v === 'number') rot[i] = Math.round((v * 65536) / 360); });
+    // Conviction NPCs: the actor's LegoPreset assembled in the bind pose, feet at the bottom of the collision cylinder
+    const lego = pkg.lead ? view.num('LegoSytemPreset', 0) : 0;
+    if (lego) {
+      actors++;
+      const key = `lego|${pkg.objPath(lego)}`;
+      let pr = protos.get(key);
+      if (pr === undefined) {
+        const { legoStatic } = await import('./leadlego');
+        const ms = await legoStatic(pkg, lego);
+        pr = ms?.length ? { pi: B.proto(key, ms, 'skm', (p) => `NPC · ${(p.texture || p.name).split('.').pop()}`), parts: ms } : null;
+        if (!pr) missing.add(pkg.objPath(lego));
+        protos.set(key, pr);
+      }
+      if (pr) {
+        const h = view.num('CollisionHeight', 0) || view.num('m_PreviousCollisionHeight', 0) || 90;
+        B.place(pr.pi, pr.parts, actorMatrix([loc[0]!, loc[1]!, loc[2]! - h], rot, [1, 1, 1]), e.name, 'NPC');
+        placed++; classPlaced++; npcs++;
+      }
+      continue;
+    }
     const ok = await placeMesh(view, loc, rot, e.name, cls);
     if (ok !== null) { actors++; if (ok) { placed++; if (!/StaticMeshActor$/.test(cls)) classPlaced++; } }
     // what a pickup base spawns at run time: PowerUp, or the pickup of WeaponType (xWeaponBase), SpawnHeight above it
@@ -348,6 +368,7 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
     if (meshActors.noClass.size) info.push(`Классы не найдены: ${meshActors.noClass.size} (${[...meshActors.noClass].slice(0, 6).join(', ')}${meshActors.noClass.size > 6 ? '…' : ''}) — откройте «Папку игры» с System/*.u`);
   } else {
     info.push(`Объектов с мешами: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}${classPlaced ? `; из них не StaticMeshActor (пикапы, зарядники, базы оружия…): ${classPlaced}` : ''}`);
+    if (npcs) info.push(`NPC (пресеты LegoPreset, в позе привязки): ${npcs}`);
     if (spawned) info.push(`Предметы на базах и техника на фабриках (появляются при запуске карты): ${spawned}`);
     if (moverCount) info.push(`Двери, лифты и платформы из брашей (Mover): ${moverCount}`);
   }

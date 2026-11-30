@@ -6,7 +6,7 @@ import type { SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Mesh, Model, VFile } from '@gmvjs/core/types';
 import { mulCol } from '@gmvjs/core/math';
 import { resolveObj } from './ue2archive';
-import { propObj, readProps, UReader, type UPackage, type UProp } from './ue2pkg';
+import { propObj, readProps, UReader, type UExport, type UPackage, type UProp } from './ue2pkg';
 import { exportOf, leadModel, leadSkeletalParts, staticMeshParts, structArray } from './ue2mesh';
 
 const S = 0.01;
@@ -42,6 +42,12 @@ function bindWorld(nodes: readonly SkeletonNode[]): Float64Array[] {
 
 export async function loadLeadLego(main: VFile, ctx?: LoadContext): Promise<Model> {
   const { pkg, exp, r } = await exportOf(main);
+  const a = await assembleLego(pkg, exp, r);
+  return leadModel('npc', a.meshes, a.nodes, a.info, ctx);
+}
+
+/** A preset assembled in the bind pose: meshes in model space (our axes, metres; feet at z = 0), the merged skeleton. */
+export async function assembleLego(pkg: UPackage, exp: UExport, r: UReader): Promise<{ meshes: Mesh[]; nodes: SkeletonNode[]; info: string[] }> {
   const props = readProps(pkg, r);
   // a part and its material swaps: TexOverride_ids[k] replaces the part's material k (another colour of the clothes, the
   // arms' skin matching the head); TexOverride / TexOverride_id1 are always empty
@@ -108,5 +114,29 @@ export async function loadLeadLego(main: VFile, ctx?: LoadContext): Promise<Mode
   }
   const head = [`Splinter Cell: Conviction NPC в сборе: ${pkg.objPath(pkg.exports.indexOf(exp) + 1)}`, `Детали: ${names.join(', ')}${attached ? `; на костях: ${attached}` : ''}${swaps ? `; замен материалов: ${swaps}` : ''}; костей ${nodes.length}`];
   if (missing.length) head.push(`Не найдено: ${missing.join('; ')}`);
-  return leadModel('npc', meshes, nodes, [...head, ...new Set(info)], ctx);
+  return { meshes, nodes, info: [...head, ...new Set(info)] };
+}
+
+const legoCache = new WeakMap<UPackage, Map<number, Promise<Mesh[] | null>>>();
+/**
+ * A map actor's preset (LegoSytemPreset, a reference in the map's package) as plain geometry in the bind pose, for the
+ * level builder; null if the preset or its parts are not in the opened containers.
+ */
+export function legoStatic(pkg: UPackage, ref: number): Promise<Mesh[] | null> {
+  let m = legoCache.get(pkg);
+  if (!m) legoCache.set(pkg, (m = new Map()));
+  let p = m.get(ref);
+  if (!p) {
+    p = (async () => {
+      const hit = await resolveObj(pkg, ref);
+      if (!hit || hit.exp.className !== 'LegoPreset') return null;
+      try {
+        const a = await assembleLego(hit.pkg, hit.exp, await hit.pkg.reader(hit.exp));
+        for (const x of a.meshes) x.skinned = false;
+        return a.meshes;
+      } catch { return null; }
+    })();
+    m.set(ref, p);
+  }
+  return p;
 }
