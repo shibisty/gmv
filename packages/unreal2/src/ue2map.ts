@@ -129,7 +129,19 @@ async function terrain(pkg: UPackage, props: Map<string, UProp>, info: string[])
   return meshes;
 }
 
-const DT_MESH = 2, DT_STATICMESH = 8;
+const DT_MESH = 2, DT_BRUSH = 3, DT_STATICMESH = 8;
+
+/** An actor's own properties over its class defaults, with the package each value's object references belong to. */
+interface PropView { get(k: string): UProp | undefined; src(k: string): UPackage; num(k: string, d: number): number; vec(k: string, d: number[]): number[] }
+function propView(pkg: UPackage, own: Map<string, UProp>, def: { props: Map<string, UProp>; pkgOf: Map<string, UPackage> }): PropView {
+  const get = (k: string) => own.get(k) ?? def.props.get(k);
+  return {
+    get,
+    src: (k) => (own.has(k) ? pkg : def.pkgOf.get(k) ?? pkg),
+    num: (k, d) => { const v = get(k)?.value; return typeof v === 'number' ? v : typeof v === 'boolean' ? +v : d; },
+    vec: (k, d) => propVec(own.has(k) ? own : def.props, k, d),
+  };
+}
 
 /** BSP polygons as meshes by texture; xf maps a point (game units) before the conversion, flip reverses the winding (mirrored brushes). */
 async function bspMeshes(pkg: UPackage, b: ReturnType<typeof bspPolys>, label: string, missing: Set<string>, xf?: (p: number[]) => number[], flip = false): Promise<Mesh[]> {
@@ -248,30 +260,16 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
   const B = new LevelBuilder(), protos = new Map<string, { pi: number; parts: Mesh[] } | null>(), missing = new Set<string>();
   let placed = 0, actors = 0, models = 0;
   const movers: Mesh[] = [];
-  let moverCount = 0, classPlaced = 0;
+  let moverCount = 0, classPlaced = 0, spawned = 0;
   const ue1 = pkg.ver <= 69, meshActors = { placed: 0, total: 0, noClass: new Set<string>() };
-  for (const e of pkg.exports) {
-    const cls = e.className;
-    if (ue1 && cls === 'Mover') { try { const mv = await ue1Mover(pkg, e, missing); if (mv.length) { movers.push(...mv); moverCount++; } } catch { /* a broken mover */ } continue; }
-    if (ue1 && !UE1_NOT_ACTORS.has(cls)) { await ue1Actor(pkg, e, B, protos, missing, meshActors); continue; }
-    if (cls === 'Model') { models++; continue; }
-    if (cls !== 'TerrainInfo' && !/StaticMeshActor$/.test(cls) && !(e.flags & 0x02000000)) continue;
-    let own: Map<string, UProp>;
-    try { const r = await pkg.reader(e); skipStateFrame(e, r); own = readProps(pkg, r); } catch { continue; }
-    if (cls === 'TerrainInfo') { try { ground.push(...(await terrain(pkg, own, info))); } catch (er) { info.push(`Ландшафт: ошибка — ${(er as Error).message}`); } continue; }
-    // the actor's values over its class defaults (System/*.u of UT2004: pickups, chargers, weapon bases take their mesh from the class)
-    const def = await classDefaults(pkg, e.classIndex);
-    const get = (k: string) => own.get(k) ?? def.props.get(k);
-    const src = (k: string) => (own.has(k) ? pkg : def.pkgOf.get(k) ?? pkg);
-    const num = (k: string, d: number) => { const v = get(k)?.value; return typeof v === 'number' ? v : typeof v === 'boolean' ? +v : d; };
-    const smKey = typeof get('StaticMesh')?.value === 'number' && get('StaticMesh')!.value ? 'StaticMesh' : '';
-    const dt = num('DrawType', smKey ? DT_STATICMESH : 0);
-    if (dt !== DT_STATICMESH && dt !== DT_MESH) continue;
-    if (get('bHidden')?.value === true) continue;
-    const meshKey = dt === DT_STATICMESH ? smKey : 'Mesh', ref = meshKey ? num(meshKey, 0) : 0;
-    if (!ref) continue;
-    actors++;
-    const mpkg = src(meshKey), skinPkg = src('Skins'), skins = objList(skinPkg, get('Skins'));
+  /** Puts an actor's mesh (static or a vertex-animation frame) into the level: null — it draws no mesh, false — the mesh was not found. */
+  const placeMesh = async (v: PropView, loc: number[], rot: number[], name: string, group: string): Promise<boolean | null> => {
+    const smKey = v.num('StaticMesh', 0) ? 'StaticMesh' : '';
+    const dt = v.num('DrawType', smKey ? DT_STATICMESH : 0);
+    if (dt !== DT_STATICMESH && dt !== DT_MESH) return null;
+    const meshKey = dt === DT_STATICMESH ? smKey : 'Mesh', ref = meshKey ? v.num(meshKey, 0) : 0;
+    if (!ref) return null;
+    const mpkg = v.src(meshKey), skinPkg = v.src('Skins'), skins = objList(skinPkg, v.get('Skins'));
     const key = `${mpkg.objPath(ref)}|${skins.map((k) => skinPkg.objPath(k)).join(',')}`;
     let pr = protos.get(key);
     if (pr === undefined) {
@@ -284,7 +282,8 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
         } catch { missing.add(mpkg.objPath(ref)); }
       } else if (hit && UE1_MESH_CLASSES.has(hit.exp.className) && dt === DT_MESH) {
         try {
-          const fp = await ue1FrameParts(hit.pkg, hit.exp, { seq: typeof get('AnimSequence')?.value === 'string' ? (get('AnimSequence')!.value as string) : '', at: num('AnimFrame', 0) },
+          const seq = v.get('AnimSequence')?.value;
+          const fp = await ue1FrameParts(hit.pkg, hit.exp, { seq: typeof seq === 'string' ? seq : '', at: v.num('AnimFrame', 0) },
             (ti, meshTex) => (skins[ti] ? { pkg: skinPkg, ref: skins[ti]! } : { pkg: hit.pkg, ref: meshTex }));
           for (const m of fp.missing) missing.add(m);
           if (fp.meshes.length) pr = { pi: B.proto(key, fp.meshes, 'ue1', (p) => `актёры · ${(p.texture || p.name).split('.').pop()}`), parts: fp.meshes };
@@ -292,19 +291,54 @@ export async function loadUe2Map(main: VFile): Promise<Model> {
       } else if (!hit || hit.exp.className !== 'SkeletalMesh') missing.add(mpkg.objPath(ref));
       protos.set(key, pr);
     }
-    if (!pr) continue;
-    const ds = num('DrawScale', 1) || 1, d3 = (get('DrawScale3D') ? propVec(own.has('DrawScale3D') ? own : def.props, 'DrawScale3D', [1, 1, 1]) : [1, 1, 1]);
-    const loc = propVec(own, 'Location', [0, 0, 0]), pp = propVec(own.has('PrePivot') ? own : def.props, 'PrePivot', [0, 0, 0]);
-    const M = actorMatrix([loc[0]! + pp[0]!, loc[1]! + pp[1]!, loc[2]! + pp[2]!], propVec(own, 'Rotation', [0, 0, 0]), [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]);
-    B.place(pr.pi, pr.parts, M, e.name, /StaticMeshActor$/.test(cls) ? (mpkg.objPath(ref).split('.')[0] ?? 'StaticMesh') : cls);
-    placed++;
-    if (!/StaticMeshActor$/.test(cls)) classPlaced++;
+    if (!pr) return false;
+    const ds = v.num('DrawScale', 1) || 1, d3 = v.vec('DrawScale3D', [1, 1, 1]), pp = v.vec('PrePivot', [0, 0, 0]);
+    const M = actorMatrix([loc[0]! + pp[0]!, loc[1]! + pp[1]!, loc[2]! + pp[2]!], rot, [d3[0]! * ds, d3[1]! * ds, d3[2]! * ds]);
+    B.place(pr.pi, pr.parts, M, name, /StaticMeshActor$/.test(group) ? (mpkg.objPath(ref).split('.')[0] ?? 'StaticMesh') : group);
+    return true;
+  };
+
+  for (const e of pkg.exports) {
+    const cls = e.className;
+    if (ue1 && cls === 'Mover') { try { const mv = await ue1Mover(pkg, e, missing); if (mv.length) { movers.push(...mv); moverCount++; } } catch { /* a broken mover */ } continue; }
+    if (ue1 && !UE1_NOT_ACTORS.has(cls)) { await ue1Actor(pkg, e, B, protos, missing, meshActors); continue; }
+    if (cls === 'Model') { models++; continue; }
+    if (cls !== 'TerrainInfo' && !/StaticMeshActor$/.test(cls) && !(e.flags & 0x02000000)) continue;
+    let own: Map<string, UProp>;
+    try { const r = await pkg.reader(e); skipStateFrame(e, r); own = readProps(pkg, r); } catch { continue; }
+    if (cls === 'TerrainInfo') { try { ground.push(...(await terrain(pkg, own, info))); } catch (er) { info.push(`Ландшафт: ошибка — ${(er as Error).message}`); } continue; }
+    // the actor's values over its class defaults (System/*.u of UT2004: pickups, chargers, weapon bases take their mesh from the class)
+    const def = await classDefaults(pkg, e.classIndex);
+    const view = propView(pkg, own, def);
+    if (view.get('bHidden')?.value === true) continue;
+    // brush movers (doors, lifts) as in UE1; static-mesh movers come through as meshes below
+    if (/Mover$/.test(cls) && view.num('DrawType', 3) === DT_BRUSH) {
+      try { const mv = await ue1Mover(pkg, e, missing); if (mv.length) { movers.push(...mv); moverCount++; } } catch { /* a broken mover */ }
+      continue;
+    }
+    const loc = propVec(own, 'Location', [0, 0, 0]), rot = propVec(own, 'Rotation', [0, 0, 0]);
+    const ok = await placeMesh(view, loc, rot, e.name, cls);
+    if (ok === null) continue;
+    actors++;
+    if (ok) { placed++; if (!/StaticMeshActor$/.test(cls)) classPlaced++; }
+    // what a pickup base spawns at run time: PowerUp, or the pickup of WeaponType (xWeaponBase), SpawnHeight above it
+    let spawnCls = view.num('PowerUp', 0), spawnPkg = view.src('PowerUp');
+    const wt = view.num('WeaponType', 0);
+    if (wt) { const wd = await classDefaults(view.src('WeaponType'), wt), pc = wd.props.get('PickupClass')?.value; if (typeof pc === 'number' && pc) { spawnCls = pc; spawnPkg = wd.pkgOf.get('PickupClass') ?? pkg; } }
+    if (spawnCls) {
+      const pd = await classDefaults(spawnPkg, spawnCls);
+      if (pd.props.size && (await placeMesh(propView(spawnPkg, new Map(), pd), [loc[0]!, loc[1]!, loc[2]! + view.num('SpawnHeight', 0)], [0, 0, 0], `${e.name} → ${spawnPkg.objPath(spawnCls).split('.').pop()}`, 'предметы на базах'))) spawned++;
+    }
   }
   if (ue1) {
     info.push(`Актёров с мешами: ${meshActors.placed} из ${meshActors.total} (декорации, предметы, монстры — первый кадр их анимации)`);
     if (moverCount) info.push(`Двери, лифты и платформы (Mover): ${moverCount}`);
     if (meshActors.noClass.size) info.push(`Классы не найдены: ${meshActors.noClass.size} (${[...meshActors.noClass].slice(0, 6).join(', ')}${meshActors.noClass.size > 6 ? '…' : ''}) — откройте «Папку игры» с System/*.u`);
-  } else info.push(`Объектов с мешами: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}${classPlaced ? `; из них не StaticMeshActor (пикапы, зарядники, базы оружия…): ${classPlaced}` : ''}`);
+  } else {
+    info.push(`Объектов с мешами: ${placed} из ${actors}, разных мешей ${[...protos.values()].filter(Boolean).length}${classPlaced ? `; из них не StaticMeshActor (пикапы, зарядники, базы оружия…): ${classPlaced}` : ''}`);
+    if (spawned) info.push(`Предметы на базах (оружие, усилители — появляются при запуске карты): ${spawned}`);
+    if (moverCount) info.push(`Двери, лифты и платформы из брашей (Mover): ${moverCount}`);
+  }
   if (missing.size) info.push(`Не найдено мешей: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''}) — откройте «Папку игры» с StaticMeshes`);
   // level BSP: the brush geometry (walls, floors of UE1 and UT2004 maps)
   const bsp: Mesh[] = [];
