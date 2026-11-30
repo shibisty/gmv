@@ -111,11 +111,12 @@ export async function readLeadUmd(file: BlobFile): Promise<LeadUmd> {
         for (let j = 0; j < k; j++) { const c = { orig: r.idx(), packed: r.idx(), size: r.idx() }; f?.chunks.push(c); }
       }
       const dataStart = Math.ceil(r.pos / 0x20000) * 0x20000;
-      for (const f of files) f.chunks.sort((a, b) => a.orig - b.orig);
+      // chunks stay in directory order: Blacklist containers are write logs — a later chunk overwrites an earlier one
+      // (a map's header and tables are written over placeholders), so they are applied in this order
       const umd: LeadUmd = { file, epck, tag, files, dataStart, xor: 0xb7 };
       // the key: the first package whose head is here starts with the UE magic, plain or XORed
-      const pk = files.find((f) => /\.(u|usx|ukx|utx|unr|ulx)$/i.test(f.name) && f.chunks[0]?.orig === 0);
-      if (pk) { const at = dataStart + pk.chunks[0]!.packed, h = await epck.read(at, at + 4); if (h[0] === 0xc1 && h[1] === 0x83 && h[2] === 0x2a && h[3] === 0x9e) umd.xor = 0; }
+      const pk = files.find((f) => /\.(u|usx|ukx|utx|unr|ulx)$/i.test(f.name) && f.chunks.some((c) => c.orig === 0));
+      if (pk) { const at = dataStart + pk.chunks.filter((c) => c.orig === 0).pop()!.packed, h = await epck.read(at, at + 4); if (h[0] === 0xc1 && h[1] === 0x83 && h[2] === 0x2a && h[3] === 0x9e) umd.xor = 0; }
       return umd;
     } catch (e) {
       if (n >= epck.size || !(e instanceof RangeError || /за концом|need|границ/i.test(String(e)))) throw e;
@@ -136,7 +137,7 @@ function register(umd: LeadUmd): void {
     let v = vfiles.get(key);
     if (!v) { v = { name: f.name, size: f.size, sources: [], owner: null }; vfiles.set(key, v); }
     v.sources.push({ umd, chunks: f.chunks });
-    if (!v.owner && f.chunks[0]!.orig === 0) v.owner = umd;
+    if (!v.owner && f.chunks.some((c) => c.orig === 0)) v.owner = umd;
   }
 }
 

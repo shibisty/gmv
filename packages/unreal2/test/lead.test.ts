@@ -372,6 +372,15 @@ describe('Splinter Cell: Blacklist (LEAD, packages v102)', () => {
     }
   });
 
+  it('a container is a write log: overlapping chunks are applied in directory order, the later one wins', async () => {
+    const u = leadPackage(116, 102), path = 'maps\\_single\\s_x\\m.unr';
+    const junk = new Uint8Array(200).fill(0xee);
+    const umd = blob(epck([[path, u.length, [[0, u.subarray(0, 64)], [40, junk], [0, u]]]], 0), 'S_X_Global_00_strm.umd');
+    const a = await openLeadUmd(umd, [umd]);
+    expect(a.entries.map((e) => e.path)).toEqual(['maps/_single/s_x/m.unr']);
+    expect([...(await a.read(a.entries[0]!))]).toEqual([...u]);
+  });
+
   it('a plain (not XORed) container; the LeadMesh is a stub and its geometry comes from the .ass by the object path', async () => {
     const stub = new W().i32(0).i32(5).u8(1).u8(0).u;
     const u = leadPackage(116, 102, stub), mesh = leadMesh();
