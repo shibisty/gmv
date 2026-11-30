@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/all",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "gmv: every engine and a build for <script>",
   "keywords": [
     "gmv",
@@ -45,7 +45,8 @@
     "@gmvjs/4a": "^0.1.2",
     "@gmvjs/assimp": "^0.1.2",
     "@gmvjs/atmosfear": "^0.1.2",
-    "@gmvjs/core": "^0.1.5",
+    "@gmvjs/silenthill": "^0.1.0",
+    "@gmvjs/core": "^0.1.6",
     "@gmvjs/creation1": "^0.1.2",
     "@gmvjs/cryengine1": "^0.1.2",
     "@gmvjs/cryengine3": "^0.1.2",

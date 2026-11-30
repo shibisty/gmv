@@ -158,3 +158,39 @@ describe('Xbox disc image (XDVDFS)', () => {
     await expect(openXiso(new File([new Uint8Array(4096)], 'x.iso'))).rejects.toThrow(/не образ диска Xbox/);
   });
 });
+
+import { openCdImage } from '../src/archives/cdimage';
+
+describe('CD image (ISO 9660)', () => {
+  /** Volume descriptor in sector 16, root directory in sector 18 (SYSTEM.CNF;1, DATA/), DATA in 19 (A.BIN;1), files at 20+. */
+  function makeIso(raw: boolean, mode = 2): Uint8Array {
+    const S = 2048, user = new Uint8Array(24 * S), dv = new DataView(user.buffer);
+    const put = (o: number, s: string) => { for (let i = 0; i < s.length; i++) user[o + i] = s.charCodeAt(i); };
+    user[16 * S] = 1; put(16 * S + 1, 'CD001');
+    const rec = (at: number, lba: number, size: number, dir: boolean, name: string): number => {
+      const len = 33 + name.length + ((33 + name.length) & 1);
+      user[at] = len; dv.setUint32(at + 2, lba, true); dv.setUint32(at + 10, size, true); user[at + 25] = dir ? 2 : 0; user[at + 32] = name.length; put(at + 33, name);
+      return at + len;
+    };
+    rec(16 * S + 156, 18, S, true, '\0');
+    let o = rec(18 * S, 18, S, true, '\0'); o = rec(o, 18, S, true, '\x01'); o = rec(o, 20, 5, false, 'SYSTEM.CNF;1'); rec(o, 19, S, true, 'DATA');
+    o = rec(19 * S, 19, S, true, '\0'); o = rec(o, 18, S, true, '\x01'); rec(o, 21, 3000, false, 'SILENT.;1');
+    put(20 * S, 'BOOT=');
+    for (let i = 0; i < 3000; i++) user[21 * S + i] = i & 255;
+    if (!raw) return user;
+    const out = new Uint8Array(24 * 2352), start = mode === 2 ? 24 : 16;
+    for (let s = 0; s < 24; s++) { const b = s * 2352; out[b] = 0; out.fill(0xff, b + 1, b + 11); out[b + 11] = 0; out[b + 15] = mode; out.set(user.subarray(s * S, s * S + S), b + start); }
+    return out;
+  }
+  it('raw 2352 (mode 1 and mode 2) and plain 2048 images: directories, names without ";1" and the trailing dot, sector-spanning reads', async () => {
+    for (const [raw, mode] of [[true, 2], [true, 1], [false, 0]] as const) {
+      const a = await openCdImage(new File([makeIso(raw, mode) as BlobPart], 'game.bin'));
+      expect(a.entries.map((e) => [e.path, e.size])).toEqual([['data/silent', 3000], ['system.cnf', 5]]);
+      expect(new TextDecoder().decode(await a.read(a.lookup('SYSTEM.CNF;1')!))).toBe('BOOT=');
+      const f = a.blobOf!(a.lookup('data/silent')!)!;
+      expect(f.name).toBe('SILENT');
+      const part = new Uint8Array(await f.slice(2040, 2060).arrayBuffer());
+      expect(Array.from(part)).toEqual(Array.from({ length: 20 }, (_, i) => (2040 + i) & 255));
+    }
+  });
+});

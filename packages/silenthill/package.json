@@ -1,0 +1,59 @@
+{
+  "name": "@gmvjs/silenthill",
+  "version": "0.1.0",
+  "description": "gmv: Silent Hill (PlayStation) — the game straight from its CD image: SILENT. archive, ILM characters with ANM skeletons and animations, TIM textures",
+  "keywords": [
+    "gmv",
+    "silent-hill",
+    "playstation",
+    "psx",
+    "ilm",
+    "anm",
+    "tim",
+    "iso9660"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/silenthill#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/silenthill"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./silent-hill-1": {
+      "gmv-source": "./src/games/silent-hill-1.ts",
+      "types": "./dist/games/silent-hill-1.d.ts",
+      "import": "./dist/games/silent-hill-1.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.6"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/all",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "gmv: every engine and a build for <script>",
   "license": "MIT",
   "exports": {

@@ -70,6 +70,8 @@ export interface ArchivePlugin {
   companionExtensions?: string[];
   /** Open such archives automatically when a "Game folder" is chosen (F.E.A.R. Online: dozens of *.arch01 next to Game/). */
   openFromFolder?: boolean | ((head: Uint8Array, name: string) => boolean);
+  /** Companion files recognized by name (Silent Hill: the executable SLUS_007.07 that holds the table of SILENT.). */
+  companionNames?: RegExp;
   /** The archive holds a whole game (a disc image): after opening, the archives inside open as in the "Game folder". */
   container?: boolean;
   sniff?(head: Uint8Array, name: string): number;

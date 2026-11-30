@@ -16,6 +16,7 @@ export { createArchive, readRange, TEXTURE_RE, type ArchiveSpec } from './archiv
 export { openFolder } from './archives/folder';
 export { openZip } from './archives/zip';
 export { openXiso, findXisoBase } from './archives/xiso';
+export { openCdImage, cdFile, CdFile, detectCdLayout, isRawCdImage, type CdLayout, type CdArchive } from './archives/cdimage';
 export { inflateZlib, inflateRaw } from './codecs/zlib';
 export { decodeDDS, decodeDXT, type DxtKind } from './images/dds';
 export { decodeBC45 } from './images/bc45';

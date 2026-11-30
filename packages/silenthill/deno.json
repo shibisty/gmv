@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/silenthill",
+  "version": "0.1.0",
+  "description": "gmv: Silent Hill (PlayStation) — the game straight from its CD image: SILENT. archive, ILM characters with ANM skeletons and animations, TIM textures",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./silent-hill-1": "./src/games/silent-hill-1.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

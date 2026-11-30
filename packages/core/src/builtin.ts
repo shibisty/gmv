@@ -1,7 +1,8 @@
 // The core's built-in "engine": shared archives (ZIP) and codecs (DDS, TGA, PCX) used by many games.
 import { hasMagic } from './binary';
 import { openZip } from './archives/zip';
-import { openXiso } from './archives/xiso';
+import { findXisoBase, openXiso } from './archives/xiso';
+import { isRawCdImage, openCdImage } from './archives/cdimage';
 import { decodeDDS } from './images/dds';
 import { decodePCX } from './images/pcx';
 import { decodeTGA } from './images/tga';
@@ -26,12 +27,24 @@ export const coreEngine: EnginePlugin = defineEngine({
     {
       // the volume descriptor lies 64 KB (and more) into the image, beyond the sniffed head: by extension, checked on opening
       id: 'xiso',
-      title: 'Образ диска Xbox / Xbox 360 (.iso, XDVDFS)',
+      title: 'Образ диска (.iso): Xbox / Xbox 360 (XDVDFS) или CD (ISO 9660)',
       engine: 'core',
       extensions: ['iso'],
       sniff: (_h, name) => (/\.iso$/i.test(name) ? 0.5 : 0),
       container: true,
-      open: (file) => openXiso(file),
+      // an .iso without the Xbox descriptor is read as an ISO 9660 CD image
+      open: async (file) => ((await findXisoBase(file)) !== null ? openXiso(file) : openCdImage(file)),
+    },
+    {
+      // raw 2352-byte sector images of a .cue (PlayStation discs) and plain .img
+      id: 'cdimage',
+      title: 'Образ CD (.bin / .img с .cue, ISO 9660; PlayStation)',
+      engine: 'core',
+      extensions: ['bin', 'img'],
+      companionExtensions: ['cue'],
+      sniff: (h) => (isRawCdImage(h) ? 1 : 0),
+      container: true,
+      open: (file) => openCdImage(file),
     },
   ],
   exporters: [

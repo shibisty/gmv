@@ -1,10 +1,11 @@
 {
   "name": "@gmvjs/core",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "gmv: the core: plugin API, model types, registry, session, archives, textures",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
+    "./archives/cdimage": "./src/archives/cdimage.ts",
     "./archives/common": "./src/archives/common.ts",
     "./archives/folder": "./src/archives/folder.ts",
     "./archives/xiso": "./src/archives/xiso.ts",

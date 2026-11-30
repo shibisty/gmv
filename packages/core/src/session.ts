@@ -140,7 +140,7 @@ export class ViewerSession {
     const skipped: string[] = [];
     let opened = 0;
     // companions (SoC XR_3DA.exe, .dir) are remembered: they can be selected separately from archives (they live in another folder)
-    const isCompanion = (f: BlobFile) => this.registry.archives.some((a) => a.companionExtensions?.includes(extOf(f.name)));
+    const isCompanion = (f: BlobFile) => this.registry.archives.some((a) => a.companionExtensions?.includes(extOf(f.name)) || a.companionNames?.test(baseName(f.name)));
     for (const f of files) if (isCompanion(f) && !this.companions.some((c) => c.name === f.name && c.size === f.size)) this.companions.push(f);
     const all = [...files, ...this.companions.filter((c) => !files.includes(c))];
     if (files.every(isCompanion)) { this.status(tr('session.companions', { list: files.map((f) => f.name).join(', ') })); return; }
@@ -199,10 +199,11 @@ export class ViewerSession {
     const exts = new Set(this.registry.archives.filter((a) => a.openFromFolder).flatMap((a) => a.extensions));
     // companion files (.dat for Far Cry 2 .fat) are passed along with archives and are not opened on their own
     const companions = new Set(this.registry.archives.filter((a) => a.openFromFolder).flatMap((a) => a.companionExtensions ?? []));
+    const companionNames = this.registry.archives.filter((a) => a.openFromFolder && a.companionNames).map((a) => a.companionNames!);
     const files: BlobFile[] = [], extra: BlobFile[] = [];
     this.progress(tr('session.findArchives'));
     for (const e of folder.entries) {
-      if (companions.has(extOf(e.path)) && !exts.has(extOf(e.path))) { const f = folder.blobOf(e); if (f) extra.push(f); continue; }
+      if ((companions.has(extOf(e.path)) && !exts.has(extOf(e.path))) || companionNames.some((r) => r.test(baseName(e.path)))) { const f = folder.blobOf(e); if (f) extra.push(f); continue; }
       if (!exts.has(extOf(e.path))) continue;
       const f = folder.blobOf(e);
       // another engine's archives may have the same extension (X-Ray .db): leave them alone
