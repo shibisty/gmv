@@ -31,7 +31,7 @@ const clipRaw = async (c: LeadClipEntry, len: number): Promise<Uint8Array> =>
 export async function leadClipHead(c: LeadClipEntry, n = 0xa0): Promise<Uint8Array> {
   if (!c.unpacked) return new Uint8Array(await c.blob.slice(c.off, c.off + Math.min(c.size, n)).arrayBuffer());
   // the head is in the first LZX frame, in its first few hundred packed bytes (block head, Huffman tables, the start)
-  const { lzxDecompress, xmemDecompress } = await import('./lzx');
+  const { lzxDecompress, xmemDecompress } = await import('@gmvjs/codecs');
   const m = Math.min(n, c.unpacked);
   // (a short read only for the head itself: past the read the bit reader gives zeros, so more bytes need the whole frame)
   for (const len of n <= 0x100 ? [0x800, 0x8000 + 0x400] : [0x8000 + 0x400]) {
@@ -51,7 +51,7 @@ export async function leadClipHead(c: LeadClipEntry, n = 0xa0): Promise<Uint8Arr
 export async function leadClipData(c: LeadClipEntry): Promise<Uint8Array> {
   const raw = await clipRaw(c, c.size);
   if (!c.unpacked) return raw;
-  const { xmemDecompress } = await import('./lzx');
+  const { xmemDecompress } = await import('@gmvjs/codecs');
   return xmemDecompress(raw, 0, raw.length, c.unpacked);
 }
 

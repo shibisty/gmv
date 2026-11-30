@@ -153,7 +153,11 @@ export class ViewerSession {
           this.progress(tr('session.readingArchive', { name: f.name }), i, files.length);
           await this.yieldUI();
           const a = await plugin.open(f, all);
-          if (a) { this.archives.push(a); opened++; }
+          if (a) {
+            this.archives.push(a); opened++;
+            // a disc image: the game's own archives inside open like in a game folder
+            if (plugin.container) await this.openFolderArchives(a);
+          }
         } catch (e) {
           console.error(e);
           skipped.push(`${f.name}: ${errMsg(e)}`);

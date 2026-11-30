@@ -1,12 +1,13 @@
 {
   "name": "@gmvjs/unreal3",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "gmv: Unreal Engine 3 — Unreal Tournament 3 natively, other games via PSK export",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
     "./ue3": "./src/games/ue3.ts",
-    "./ut3": "./src/games/ut3.ts"
+    "./ut3": "./src/games/ut3.ts",
+    "./silent-hill-downpour": "./src/games/silent-hill-downpour.ts"
   },
   "publish": {
     "include": [

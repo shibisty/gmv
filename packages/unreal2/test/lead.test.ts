@@ -1,7 +1,7 @@
 // Splinter Cell: Conviction (LEAD): Xbox 360 LZX pages, the EPCK container with a sparse package assembled from two
 // containers, LEAD package tables and a LeadMesh read as a StaticMesh.
 import { describe, expect, it } from 'vitest';
-import { lzxDecompress, xmemDecompress } from '../src/lzx';
+import { lzxDecompress, xmemDecompress } from '@gmvjs/codecs';
 import { isEpck, parseLeadSkeleton, leadHash, leadMaterialTextures, leadObjectRecords, leadTexture, openLeadUmd, parseLeadMesh, readLeadUmd } from '../src/lead';
 import { readProps, UPackage, UReader } from '../src/ue2pkg';
 import { loadUe2StaticMesh } from '../src/ue2mesh';

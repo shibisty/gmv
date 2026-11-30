@@ -4,6 +4,8 @@
 
 Unreal Engine 3: natively, Unreal Tournament 3 packages (version 512; `.upk`, `.u`, LZO/zlib-compressed packages): SkeletalMesh with AnimSet animations, characters assembled from parts (`DefaultCustomChar.ini`) with a weapon in the hand, StaticMesh, maps (`.ut3`: level BSP, terrain, StaticMesh actors), Texture2D (including streamed mips from the owning package) and materials. Other UE3 games (Gears of War, Mass Effect, BioShock Infinite…) through ActorX PSK/PSKX/PSA exported by UModel / FModel; PSK parsing comes from [`@gmvjs/unreal2`](../unreal2/README.md).
 
+Xbox 360 packages (`.xxx`, Silent Hill: Downpour, version 756) open too: big-endian tables, LZX-compressed chunks, packages compressed as a whole (Core/Engine), the v584/v623 summary fields. They can be read straight from the disc image (`.iso`, XDVDFS in `@gmvjs/core`). The objects inside (Xenon-tiled textures, `.tfc` caches, big-endian vertex buffers) are not read yet.
+
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
 ## Installation
@@ -43,6 +45,7 @@ const session = new ViewerSession(createRegistry([ue3.engine]), ue3.preset.id);
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
 | `@gmvjs/unreal3/ut3` | `ut3` | Unreal Tournament 3 — characters, weapons, static meshes, maps | 🟡 beta | — |
+| `@gmvjs/unreal3/silent-hill-downpour` | `silent-hill-downpour` | Silent Hill: Downpour (Xbox 360) — packages straight from the disc image | 🟡 beta | objects not read yet |
 | `@gmvjs/unreal3/ue3` | `ue3` | Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — PSK/PSA export | 🔌 bridge (via export) | — |
 
 ## Formats
@@ -57,7 +60,7 @@ const session = new ViewerSession(createRegistry([ue3.engine]), ue3.preset.id);
 
 ## Archives
 
-- `ue3` — Unreal Engine 3 packages (.upk, .u; LZO/zlib-compressed) (`.upk`, `.u`)
+- `ue3` — Unreal Engine 3 packages (.upk, .u; LZO/zlib-compressed; Xbox 360 .xxx — big-endian, LZX) (`.upk`, `.u`, `.xxx`)
 - `ue3-chars` — Unreal Tournament 3 characters (DefaultCustomChar.ini) (`.ini`)
 
 ## Textures
@@ -68,10 +71,11 @@ const session = new ViewerSession(createRegistry([ue3.engine]), ue3.preset.id);
 
 - `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 - `@gmvjs/unreal2` — PSK/PSA parsing
-- `@gmvjs/codecs` — LZO (compressed packages and bulk data)
+- `@gmvjs/codecs` — LZO, LZX / XMemCompress (compressed packages and bulk data)
 
 ## Not done yet
 
+- Xbox 360 objects: textures (Xenon tiling, `.tfc` caches), StaticMesh / SkeletalMesh with big-endian buffers, maps
 - UT3 maps (`.ut3`: StaticMeshComponent instances, terrain, BSP), other UE3 games natively (layouts differ per game)
 - Morph targets, sockets / weapon attachment, material blending beyond the diffuse texture
 - Animation packages are matched by bone names; additive animations are shown as is

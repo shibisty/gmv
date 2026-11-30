@@ -12,7 +12,7 @@
 // [u32 size, records] items).
 import { readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
-import { xmemDecompress } from './lzx';
+import { xmemDecompress } from '@gmvjs/codecs';
 import { UPackage, UReader, type UExport } from './ue2pkg';
 
 export const EPCK_MAGIC = 0x4b435045;

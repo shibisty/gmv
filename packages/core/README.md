@@ -79,7 +79,7 @@ By convention an engine package exports `<id>Engine` from its root and a subpath
 | `normals`, `surface` | tangents, normal map packing detection (RGB / RG / AG), combining PBR maps |
 | `skeleton` | `NodeSkeleton`: poses for node hierarchies: keys, layers, additive tracks, grid blending |
 | `scene`, `levelbuilder` | scene tree, ray picking, moving instances; building a level from instances by material |
-| `archives` | `createArchive`, folder (`openFolder`), ZIP (`openZip`; PK3/PK4/IWD/PAK) |
+| `archives` | `createArchive`, folder (`openFolder`), ZIP (`openZip`; PK3/PK4/IWD/PAK), Xbox / Xbox 360 disc image (`openXiso`, XDVDFS; a `container` archive: the archives inside open as in the "Game folder") |
 | `codecs` | zlib / raw deflate (`DecompressionStream`) |
 | `images` | DDS (DXT1–5, uncompressed), TGA, PCX; BC4/BC5 (`decodeBC45`), BC6H (`decodeBC6H`, HDR floats) and BC7 (`decodeBC7`) decoders for engines |
 | `writers` | ZIP, DDS (RGBA), OBJ + MTL (the `obj` export) |

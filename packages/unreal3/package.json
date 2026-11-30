@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/unreal3",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "gmv: Unreal Engine 3 — Unreal Tournament 3 natively, other games via PSK export",
   "keywords": [
     "gmv",
@@ -37,6 +37,11 @@
       "gmv-source": "./src/games/ut3.ts",
       "types": "./dist/games/ut3.d.ts",
       "import": "./dist/games/ut3.js"
+    },
+    "./silent-hill-downpour": {
+      "gmv-source": "./src/games/silent-hill-downpour.ts",
+      "types": "./dist/games/silent-hill-downpour.d.ts",
+      "import": "./dist/games/silent-hill-downpour.js"
     }
   },
   "main": "./dist/index.js",
@@ -51,8 +56,8 @@
   },
   "dependencies": {
     "@gmvjs/core": "^0.1.2",
-    "@gmvjs/unreal2": "^0.1.3",
-    "@gmvjs/codecs": "^0.1.2"
+    "@gmvjs/unreal2": "^0.1.4",
+    "@gmvjs/codecs": "^0.1.3"
   },
   "devDependencies": {
     "@gmvjs/test-utils": "^0.1.0"

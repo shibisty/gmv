@@ -1,14 +1,16 @@
 // Unreal Engine 3 packages (.upk, .u, .ut3; checked on Unreal Tournament 3, version 512): the file summary, packages
 // compressed as a whole (LZO / zlib chunks: the tables and objects live in the uncompressed stream), names, imports,
 // exports, tagged properties and bulk data.
+//   Xbox 360 packages (.xxx) are big-endian and LZX-compressed; Core, Engine and the game's script packages are compressed as
+//   a whole (the file is one chunk).
 //   Summary: Tag, Version u16, Licensee u16, HeadersSize, PackageGroup (FString), PackageFlags, NameCount/Offset,
-//     ExportCount/Offset, ImportCount/Offset, DependsOffset (415+), Guid, Generations [{exports, names, net objects}],
+//     ExportCount/Offset, ImportCount/Offset, DependsOffset (415+), cross-level guid tables (623+), ThumbnailTableOffset (584+), Guid, Generations [{exports, names, net objects}],
 //     EngineVersion, CookerVersion, CompressionFlags, CompressedChunks [{uncompressed offset, size, compressed offset, size}]
 //   Name: FString, u64 flags. FName in data: name index i32 + number i32.
 //   Import: class package, class name (FName), outer i32, object name (FName).
 //   Export: class, super, outer i32, name (FName), archetype, flags u64, size, offset, component map (< 543),
 //     export flags, net object counts [], guid, package flags (475+).
-import { lzo1xDecompress } from '@gmvjs/codecs';
+import { lzo1xDecompress, lzxDecompress, xmemDecompress } from '@gmvjs/codecs';
 import { inflateZlib } from '@gmvjs/core';
 
 export const UE3_MAGIC = 0x9e2a83c1;
@@ -16,14 +18,16 @@ export const UE3_MAGIC = 0x9e2a83c1;
 export class Reader3 {
   dv: DataView;
   pos = 0;
-  constructor(public u8: Uint8Array, public pkg?: UPackage3) { this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
+  /** Little-endian (PC); Xbox 360 and PS3 packages are big-endian. */
+  le: boolean;
+  constructor(public u8: Uint8Array, public pkg?: UPackage3, le?: boolean) { this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.le = le ?? pkg?.le ?? true; }
   need(n: number): void { if (n < 0 || this.pos + n > this.u8.length) throw new Error(`UE3: чтение за концом данных (${this.pos}+${n} > ${this.u8.length})`); }
   u8v(): number { this.need(1); return this.u8[this.pos++]!; }
-  u16(): number { this.need(2); const v = this.dv.getUint16(this.pos, true); this.pos += 2; return v; }
-  i16(): number { this.need(2); const v = this.dv.getInt16(this.pos, true); this.pos += 2; return v; }
-  i32(): number { this.need(4); const v = this.dv.getInt32(this.pos, true); this.pos += 4; return v; }
-  u32(): number { this.need(4); const v = this.dv.getUint32(this.pos, true); this.pos += 4; return v; }
-  f32(): number { this.need(4); const v = this.dv.getFloat32(this.pos, true); this.pos += 4; return v; }
+  u16(): number { this.need(2); const v = this.dv.getUint16(this.pos, this.le); this.pos += 2; return v; }
+  i16(): number { this.need(2); const v = this.dv.getInt16(this.pos, this.le); this.pos += 2; return v; }
+  i32(): number { this.need(4); const v = this.dv.getInt32(this.pos, this.le); this.pos += 4; return v; }
+  u32(): number { this.need(4); const v = this.dv.getUint32(this.pos, this.le); this.pos += 4; return v; }
+  f32(): number { this.need(4); const v = this.dv.getFloat32(this.pos, this.le); this.pos += 4; return v; }
   vec(): [number, number, number] { return [this.f32(), this.f32(), this.f32()]; }
   bytes(n: number): Uint8Array { this.need(n); const b = this.u8.subarray(this.pos, this.pos + n); this.pos += n; return b; }
   skip(n: number): void { this.need(n); this.pos += n; }
@@ -34,7 +38,7 @@ export class Reader3 {
     if (n > 0) { this.need(n); const s = new TextDecoder('latin1').decode(this.u8.subarray(this.pos, this.pos + n - 1)); this.pos += n; return s; }
     const m = -n; this.need(m * 2);
     let s = '';
-    for (let i = 0; i < m - 1; i++) s += String.fromCharCode(this.dv.getUint16(this.pos + i * 2, true));
+    for (let i = 0; i < m - 1; i++) s += String.fromCharCode(this.dv.getUint16(this.pos + i * 2, this.le));
     this.pos += m * 2;
     return s;
   }
@@ -67,25 +71,52 @@ export type RangeReader = (start: number, end: number) => Promise<Uint8Array>;
 
 interface Chunk { uOff: number; uSize: number; cOff: number; cSize: number }
 
+/** Compression flags: 1 = zlib, 2 = LZO, 4 = LZX (Xbox 360). */
+export const COMPRESS_ZLIB = 1, COMPRESS_LZO = 2, COMPRESS_LZX = 4;
+
+/** One compressed block: LZX is tried raw first, then with XMemCompress frame headers. */
+async function decompressBlock(part: Uint8Array, flags: number, us: number, out: Uint8Array): Promise<void> {
+  if (flags & COMPRESS_LZO) { lzo1xDecompress(part, 0, out); return; }
+  if (flags & COMPRESS_ZLIB) { out.set((await inflateZlib(part)).subarray(0, us)); return; }
+  if (flags & COMPRESS_LZX) {
+    try { out.set(lzxDecompress(part, 0, part.length, us)); } catch { out.set(xmemDecompress(part, 0, part.length, us)); }
+    return;
+  }
+  throw new Error(`UE3: сжатие ${flags} не поддерживается`);
+}
+
 /** Decompress one chunk: a header (tag, block size, compressed and uncompressed size), block sizes, then the blocks. */
-export async function decompressChunk(src: Uint8Array, flags: number, uSize: number): Promise<Uint8Array> {
+export async function decompressChunk(src: Uint8Array, flags: number, uSize: number, le = true): Promise<Uint8Array> {
   const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
-  if (dv.getUint32(0, true) !== UE3_MAGIC) throw new Error('UE3: повреждён сжатый блок (нет сигнатуры)');
-  const blockSize = dv.getInt32(4, true) || 0x20000, total = dv.getInt32(12, true);
+  if (dv.getUint32(0, le) !== UE3_MAGIC) throw new Error('UE3: повреждён сжатый блок (нет сигнатуры)');
+  const blockSize = dv.getInt32(4, le) || 0x20000, total = dv.getInt32(12, le);
   const nBlocks = Math.ceil(total / blockSize), out = new Uint8Array(Math.max(uSize, total));
   let p = 16 + nBlocks * 8, o = 0;
   for (let b = 0; b < nBlocks; b++) {
-    const cs = dv.getInt32(16 + b * 8, true), us = dv.getInt32(20 + b * 8, true), part = src.subarray(p, p + cs);
-    if (flags & 2) lzo1xDecompress(part, 0, out.subarray(o, o + us));
-    else if (flags & 1) out.set((await inflateZlib(part)).subarray(0, us), o);
-    else throw new Error(`UE3: сжатие ${flags} не поддерживается`);
+    const cs = dv.getInt32(16 + b * 8, le), us = dv.getInt32(20 + b * 8, le);
+    await decompressBlock(src.subarray(p, p + cs), flags, us, out.subarray(o, o + us));
     p += cs; o += us;
   }
   return out;
 }
 
+/** A package compressed as a whole (Xbox 360 Core.xxx, Engine.xxx…): the file is one chunk; the method is guessed. */
+export async function decompressWholeFile(src: Uint8Array, le: boolean): Promise<Uint8Array> {
+  const total = new DataView(src.buffer, src.byteOffset, src.byteLength).getInt32(12, le);
+  let last: unknown;
+  for (const f of [COMPRESS_LZX, COMPRESS_ZLIB, COMPRESS_LZO]) {
+    try {
+      const out = await decompressChunk(src, f, total, le);
+      if (new DataView(out.buffer, out.byteOffset, 4).getUint32(0, le) === UE3_MAGIC) return out;
+    } catch (e) { last = e; }
+  }
+  throw new Error(`UE3: не удалось распаковать пакет, сжатый целиком (${last instanceof Error ? last.message : String(last)})`);
+}
+
 export class UPackage3 {
   ver = 0; lic = 0; flags = 0;
+  /** Byte order of the package (false: Xbox 360 / PS3). */
+  le = true;
   names: string[] = [];
   imports: Import3[] = [];
   exports: Export3[] = [];
@@ -95,19 +126,34 @@ export class UPackage3 {
   constructor(public fileName: string, private readFile: RangeReader, private fileSize: number) {}
 
   static async open(read: RangeReader, size: number, fileName = ''): Promise<UPackage3> {
-    const p = new UPackage3(fileName, read, size);
     let head = await read(0, Math.min(size, 65536));
-    const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
-    if (head.length < 64 || dv.getUint32(0, true) !== UE3_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
-    const headers = dv.getInt32(8, true);
+    let dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    if (head.length < 64) throw new Error(`${fileName || 'Файл'}: не пакет Unreal`);
+    const le = dv.getUint32(0, true) === UE3_MAGIC;
+    if (!le && dv.getUint32(0, false) !== UE3_MAGIC) throw new Error(`${fileName || 'Файл'}: не пакет Unreal (нет сигнатуры 0x9E2A83C1)`);
+    // compressed as a whole: the file starts with a chunk header (block size 0x20000 where the version would be)
+    if (dv.getUint32(4, le) === 0x20000 && dv.getInt32(12, le) > 0) {
+      const data = await decompressWholeFile(await read(0, size), le);
+      read = async (s, e) => data.subarray(s, e);
+      size = data.length;
+      head = data.subarray(0, Math.min(size, 65536));
+      dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    }
+    const p = new UPackage3(fileName, read, size);
+    p.le = le;
+    const headers = dv.getInt32(8, le);
     if (headers > head.length && headers <= size) head = await read(0, Math.min(size, headers + 1024));
-    const r = new Reader3(head);
-    r.u32(); p.ver = r.u16(); p.lic = r.u16();
+    const r = new Reader3(head, undefined, le);
+    r.u32();
+    { const v = r.u32(); p.ver = v & 0xffff; p.lic = v >>> 16; }
     if (p.ver < 300 || p.ver > 900) throw new Error(`${fileName}: версия пакета ${p.ver} — поддерживается Unreal Engine 3`);
     r.i32(); r.str();
     p.flags = r.u32();
     const nn = r.i32(), no = r.i32(), en = r.i32(), eo = r.i32(), inn = r.i32(), io = r.i32();
     if (p.ver >= 415) r.i32();
+    // cross-level references (ImportExportGuidsOffset, ImportGuidsCount, ExportGuidsCount) and the thumbnail table
+    if (p.ver >= 623) r.skip(12);
+    if (p.ver >= 584) r.i32();
     r.skip(16);
     r.arr((x) => { x.i32(); x.i32(); if (p.ver >= 322) x.i32(); }, 100000);
     r.i32(); r.i32();
@@ -139,7 +185,7 @@ export class UPackage3 {
     let c = this.cache.get(i);
     if (!c) {
       const ch = this.chunks[i]!;
-      c = this.readFile(ch.cOff, ch.cOff + ch.cSize).then((src) => decompressChunk(src, this.compression, ch.uSize));
+      c = this.readFile(ch.cOff, ch.cOff + ch.cSize).then((src) => decompressChunk(src, this.compression, ch.uSize, this.le));
       this.cache.set(i, c);
     }
     return c;
@@ -223,8 +269,8 @@ export function readProps3(r: Reader3): Map<string, Prop3> {
     if (type === 'BoolProperty') { value = (r.pkg && r.pkg.ver < 673 ? r.i32() : r.u8v()) !== 0; out.set(index ? `${name}[${index}]` : name, { name, type, index, size, value, raw: new Uint8Array(0) }); continue; }
     const raw = r.bytes(size), dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
     switch (type) {
-      case 'IntProperty': case 'ObjectProperty': case 'ComponentProperty': case 'ClassProperty': case 'InterfaceProperty': value = size >= 4 ? dv.getInt32(0, true) : 0; break;
-      case 'FloatProperty': value = size >= 4 ? dv.getFloat32(0, true) : 0; break;
+      case 'IntProperty': case 'ObjectProperty': case 'ComponentProperty': case 'ClassProperty': case 'InterfaceProperty': value = size >= 4 ? dv.getInt32(0, r.le) : 0; break;
+      case 'FloatProperty': value = size >= 4 ? dv.getFloat32(0, r.le) : 0; break;
       case 'ByteProperty': value = size === 1 ? raw[0] : size >= 8 ? new Reader3(raw, r.pkg).fname() : raw[0]; break;
       case 'NameProperty': value = size >= 8 ? new Reader3(raw, r.pkg).fname() : ''; break;
       case 'StrProperty': value = new Reader3(raw, r.pkg).str(); break;

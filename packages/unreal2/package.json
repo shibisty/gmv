@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/unreal2",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "gmv: Unreal Engine 2",
   "keywords": [
     "gmv",
@@ -101,6 +101,7 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
+    "@gmvjs/codecs": "^0.1.3",
     "@gmvjs/core": "^0.1.2"
   },
   "devDependencies": {

@@ -5,16 +5,25 @@ import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { pskFormat, pskUi } from '@gmvjs/unreal2';
 import { EN } from './i18n';
 
+/** UE3 package head: little-endian (PC) or big-endian (Xbox 360, PS3) magic, version 300+; or a package compressed as a whole. */
+function isUe3Head(h: Uint8Array): boolean {
+  if (h.length < 8) return false;
+  if (u32le(h, 0) === 0x9e2a83c1) return (h[4]! | (h[5]! << 8)) >= 300;
+  if (u32le(h, 0) !== 0xc1832a9e) return false;
+  const v = ((h[4]! << 24) | (h[5]! << 16) | (h[6]! << 8) | h[7]!) >>> 0;
+  return (v & 0xffff) >= 300 || v === 0x20000;
+}
+
 export const unreal3Engine: EnginePlugin = defineEngine({
   id: 'unreal3',
   title: 'Unreal Engine 3',
   i18n: { en: EN },
   archives: [
     {
-      id: 'ue3', title: 'Пакеты Unreal Engine 3 (.upk, .u; сжатые LZO/zlib)', engine: 'unreal3', extensions: ['upk', 'u'],
-      sniff: (h) => (u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300 ? 1 : 0),
+      id: 'ue3', title: 'Пакеты Unreal Engine 3 (.upk, .u; сжатые LZO/zlib; Xbox 360 .xxx — big-endian, LZX)', engine: 'unreal3', extensions: ['upk', 'u', 'xxx'],
+      sniff: (h) => (isUe3Head(h) ? 1 : 0),
       // in the "Game folder" packages open by themselves: only the summary and tables are read, objects on selection
-      openFromFolder: (h) => u32le(h, 0) === 0x9e2a83c1 && (h[4]! | (h[5]! << 8)) >= 300,
+      openFromFolder: (h) => isUe3Head(h),
       open: async (file) => (await import('./ue3archive')).openUe3Package(file),
     },
     {
@@ -50,6 +59,9 @@ export const unreal3Engine: EnginePlugin = defineEngine({
     { id: 'ut3', group: 'Игры', title: 'Unreal Tournament 3 — персонажи, оружие, статика, карты', engine: 'unreal3', formats: ['ue3-character', 'ue3-skeletalmesh', 'ue3-staticmesh', 'ue3-map'], status: 'beta', markers: ['Binaries/UT3.exe', 'UTGame/CookedPC'],
       ui: { archives: true, archiveExts: ['upk', 'u'], archiveLabel: 'Открыть пакеты…', zUp: true },
       hint: 'Откройте «Папку игры» (папку Unreal Tournament 3 или UTGame/CookedPC): пакеты .upk подключатся сами, сжатые LZO тоже. Готовые персонажи (Персонажи/<фракция>/<имя>) собираются из частей — голова, торс, наплечники, руки, бёдра, ботинки, шлем — по UTGame/Config/DefaultCustomChar.ini (нужна папка игры целиком); в руку можно дать оружие (сокет WeaponPoint), можно выбрать красную или синюю командную раскраску. Отдельные части и оружие — SkeletalMesh из Characters/*.upk и Weapons/*.upk с анимациями AnimSet (подбираются по именам костей из всех открытых пакетов: CH_AnimHuman, CH_AnimKrall…). Статика — StaticMesh из Environments/*.upk и других пакетов с материалами и текстурами (MaterialInstanceConstant → текстура диффуза). Большие мипы персонажей лежат в основном пакете (CH_…_Male.upk), а в пакетах _SF — только малые: откройте папку целиком. Карты CookedPC/Maps/*.ut3 — BSP уровня, ландшафт со слоями, все StaticMesh и SkeletalMesh в позе привязки (узлы и ядра Onslaught, базы флагов); меши, которые актёр берёт из архетипа, тоже ставятся (меши, материалы и текстуры лежат в самой карте). Световые лучи и другие полупрозрачные поверхности по умолчанию скрыты; деревья SpeedTree не показываются.' },
+    { id: 'silent-hill-downpour', group: 'Игры', title: 'Silent Hill: Downpour (Xbox 360) — пакеты прямо из образа', engine: 'unreal3', formats: ['ue3-staticmesh', 'ue3-skeletalmesh'], status: 'beta', markers: ['SHGame/CookedXenon'],
+      ui: { archives: true, archiveExts: ['iso', 'xxx'], archiveLabel: 'Открыть образ .iso или пакеты .xxx…', zUp: true },
+      hint: 'Откройте образ диска Xbox 360 (.iso) через «Открыть образ…»: файловая система XDVDFS читается прямо из образа, все пакеты SHGame/CookedXenon/*.xxx (big-endian, сжатие LZX, Core/Engine сжаты целиком) подключатся сами. Сейчас видны пакеты и их объекты (текстуры, StaticMesh, SkeletalMesh); сами модели и текстуры Xbox 360 (big-endian буферы вершин, тайлинг Xenon, кэши .tfc) — следующий шаг.' },
     { id: 'ue3', group: 'Игры', title: 'Unreal Engine 3 (Gears of War, Mass Effect, BioShock Infinite…) — экспорт PSK/PSA', engine: 'unreal3', formats: ['unreal3-psk'], ui: pskUi, status: 'bridge',
       hint: 'Экспортируйте модель утилитой UModel (UEViewer) в PSK/PSKX (+ PSA для анимаций, текстуры в TGA/PNG) и выберите «Папку игры» с экспортом. Нативно читается Unreal Tournament 3 (отдельный пункт).' },
   ],

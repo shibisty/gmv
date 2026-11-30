@@ -7,34 +7,38 @@ import { decodeTexture3 } from '../src/ue3tex';
 
 class W {
   b: number[] = [];
+  constructor(public be = false) {}
   u8(v: number) { this.b.push(v & 255); return this; }
-  u16(v: number) { return this.u8(v).u8(v >> 8); }
-  i32(v: number) { for (let i = 0; i < 4; i++) this.u8(v >>> (8 * i)); return this; }
-  f32(v: number) { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v, true); for (let i = 0; i < 4; i++) this.u8(d.getUint8(i)); return this; }
+  u16(v: number) { return this.be ? this.u8(v >> 8).u8(v) : this.u8(v).u8(v >> 8); }
+  i32(v: number) { for (let i = 0; i < 4; i++) this.u8(v >>> (8 * (this.be ? 3 - i : i))); return this; }
+  f32(v: number) { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v, !this.be); for (let i = 0; i < 4; i++) this.u8(d.getUint8(i)); return this; }
   str(s: string) { this.i32(s.length + 1); for (const c of s) this.u8(c.charCodeAt(0)); return this.u8(0); }
   bytes(a: ArrayLike<number>) { for (let i = 0; i < a.length; i++) this.u8(a[i]!); return this; }
 }
 
-function makePackage(): Uint8Array {
+function makePackage(opt: { ver?: number; be?: boolean } = {}): Uint8Array {
+  const ver = opt.ver ?? 512, be = !!opt.be;
   const names = ['None', 'Core', 'Engine', 'Package', 'Class', 'Texture2D', 'T_Test', 'SizeX', 'SizeY', 'Format', 'IntProperty', 'ByteProperty', 'PF_G8'];
   const ni = (s: string) => names.indexOf(s);
   const fname = (w: W, s: string) => w.i32(ni(s)).i32(0);
   // object body: NetIndex, properties, SourceArt (unused bulk), 1 mip (inline 2×2 G8)
-  const body = new W().i32(-1);
+  const body = new W(be).i32(-1);
   for (const [k, v] of [['SizeX', 2], ['SizeY', 2]] as const) { fname(body, k); fname(body, 'IntProperty'); body.i32(4).i32(0).i32(v); }
   fname(body, 'Format'); fname(body, 'ByteProperty'); body.i32(8).i32(0); fname(body, 'PF_G8');
   fname(body, 'None');
   body.i32(0x20).i32(0).i32(0).i32(0);
   body.i32(1).i32(0).i32(4).i32(4).i32(0).bytes([10, 20, 30, 40]).i32(2).i32(2);
-  const w = new W();
-  w.i32(0x9e2a83c1).u16(512).u16(0).i32(0).str('None').i32(0);
+  const w = new W(be);
+  w.i32(0x9e2a83c1).i32(ver).i32(0).str('None').i32(0);
   const fixups: Record<string, number> = {};
   const slot = (k: string) => { fixups[k] = w.b.length; w.i32(0); };
   w.i32(names.length); slot('no'); w.i32(1); slot('eo'); w.i32(1); slot('io'); w.i32(0);
+  if (ver >= 623) w.i32(0).i32(0).i32(0);
+  if (ver >= 584) w.i32(0);
   for (let i = 0; i < 16; i++) w.u8(0);
   w.i32(1).i32(1).i32(names.length).i32(0);
   w.i32(3487).i32(57).i32(0).i32(0);
-  const set = (k: string, v: number) => { const p = fixups[k]!; for (let i = 0; i < 4; i++) w.b[p + i] = (v >>> (8 * i)) & 255; };
+  const set = (k: string, v: number) => { const p = fixups[k]!; for (let i = 0; i < 4; i++) w.b[p + i] = (v >>> (8 * (be ? 3 - i : i))) & 255; };
   set('no', w.b.length);
   for (const n of names) { w.str(n); w.i32(0).i32(0); }
   set('io', w.b.length);
@@ -42,12 +46,36 @@ function makePackage(): Uint8Array {
   const bodyOff = w.b.length; w.bytes(body.b);
   set('eo', w.b.length);
   w.i32(-1).i32(0).i32(0); fname(w, 'T_Test'); w.i32(0).i32(0).i32(0).i32(body.b.length).i32(bodyOff);
-  w.i32(0).i32(0).i32(0); for (let i = 0; i < 16; i++) w.u8(0);
+  if (ver < 543) w.i32(0);
+  w.i32(0).i32(0); for (let i = 0; i < 16; i++) w.u8(0);
   w.i32(0); // package flags (475+)
   return Uint8Array.from(w.b);
 }
 
+import { deflateSync } from 'node:zlib';
+
+/** A package compressed as a whole (Xbox 360 Core.xxx): one chunk header, the block sizes, the blocks (here zlib). */
+function wholeCompressed(pkg: Uint8Array, be: boolean): Uint8Array {
+  const block = 0x20000, parts: Uint8Array[] = [];
+  for (let o = 0; o < pkg.length; o += block) parts.push(new Uint8Array(deflateSync(pkg.subarray(o, o + block))));
+  const w = new W(be).i32(0x9e2a83c1).i32(block).i32(parts.reduce((a, p) => a + p.length, 0)).i32(pkg.length);
+  parts.forEach((p, i) => w.i32(p.length).i32(Math.min(block, pkg.length - i * block)));
+  for (const p of parts) w.bytes(p);
+  return Uint8Array.from(w.b);
+}
+
 describe('Unreal Engine 3 packages', () => {
+  it('Xbox 360: big-endian package v756 (cross-level guid tables, thumbnail table), also compressed as a whole', async () => {
+    for (const data of [makePackage({ ver: 756, be: true }), wholeCompressed(makePackage({ ver: 756, be: true }), true)]) {
+      const p = await UPackage3.fromBytes(data, 'Test.xxx');
+      expect([p.ver, p.le]).toEqual([756, false]);
+      expect(p.exports.map((e) => [e.name, e.className])).toEqual([['T_Test', 'Texture2D']]);
+      const e = p.exports[0]!, props = objectBody(await p.reader(e), e);
+      expect(props.get('SizeX')?.value).toBe(2);
+      expect(props.get('Format')?.value).toBe('PF_G8');
+    }
+  });
+
   it('reads tables and properties', async () => {
     const p = await UPackage3.fromBytes(makePackage(), 'Test.upk');
     expect(p.ver).toBe(512);

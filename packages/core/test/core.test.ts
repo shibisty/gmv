@@ -123,3 +123,38 @@ describe('варианты имени текстуры', () => {
     expect(TextureLibrary.candidates('./models/x.png')[0]).toBe('models/x');
   });
 });
+
+import { openXiso } from '../src/archives/xiso';
+
+describe('Xbox disc image (XDVDFS)', () => {
+  /** An image: optional partition offset, descriptor in sector 32, root at 33 (A.TXT, SUB/), SUB at 34 (B.BIN), data at 40+. */
+  function makeXiso(base: number): Uint8Array {
+    const S = 2048, u = new Uint8Array(base + 48 * S), dv = new DataView(u.buffer);
+    const put = (o: number, s: string) => { for (let i = 0; i < s.length; i++) u[o + i] = s.charCodeAt(i); };
+    put(base + 32 * S, 'MICROSOFT*XBOX*MEDIA'); dv.setUint32(base + 32 * S + 20, 33, true); dv.setUint32(base + 32 * S + 24, S, true);
+    const entry = (at: number, left: number, right: number, sector: number, size: number, attr: number, name: string) => {
+      dv.setUint16(at, left, true); dv.setUint16(at + 2, right, true); dv.setUint32(at + 4, sector, true); dv.setUint32(at + 8, size, true);
+      u[at + 12] = attr; u[at + 13] = name.length; put(at + 14, name);
+    };
+    const root = base + 33 * S;
+    entry(root, 0, 6, 40, 5, 0x20, 'A.TXT'); // right child at 24 bytes = 6 words
+    entry(root + 24, 0, 0, 34, S, 0x10, 'SUB');
+    u.fill(0xff, root + 44, root + S);
+    entry(base + 34 * S, 0, 0, 41, 3, 0x20, 'B.BIN');
+    put(base + 40 * S, 'hello'); put(base + 41 * S, 'xyz');
+    return u;
+  }
+  it('partition at 0 and at 0xFD90000-like offsets: tree walk, sub-folders, files as slices', async () => {
+    for (const base of [0, 0x2080000]) {
+      const img = makeXiso(base);
+      const f = new File([img as BlobPart], 'game.iso');
+      const a = await openXiso(f);
+      expect(a.kind).toBe('xiso');
+      expect(a.entries.map((e) => [e.path, e.size])).toEqual([['a.txt', 5], ['sub/b.bin', 3]]);
+      expect(new TextDecoder().decode(await a.read(a.lookup('SUB\\B.BIN')!))).toBe('xyz');
+      const b = a.blobOf!(a.lookup('a.txt')!)!;
+      expect([b.name, b.webkitRelativePath, await b.text()]).toEqual(['A.TXT', 'A.TXT', 'hello']);
+    }
+    await expect(openXiso(new File([new Uint8Array(4096)], 'x.iso'))).rejects.toThrow(/не образ диска Xbox/);
+  });
+});

@@ -1,6 +1,7 @@
 // The core's built-in "engine": shared archives (ZIP) and codecs (DDS, TGA, PCX) used by many games.
 import { hasMagic } from './binary';
 import { openZip } from './archives/zip';
+import { openXiso } from './archives/xiso';
 import { decodeDDS } from './images/dds';
 import { decodePCX } from './images/pcx';
 import { decodeTGA } from './images/tga';
@@ -21,6 +22,16 @@ export const coreEngine: EnginePlugin = defineEngine({
       // CryEngine .pak (Far Cry, Crysis, KCD) and id Tech pk3 / pk4 open by themselves in the "Game folder": only the ZIP central directory is read
       openFromFolder: (_h, name) => /\.(pak|pk3|pk4)$/i.test(name),
       open: (file) => openZip(file),
+    },
+    {
+      // the volume descriptor lies 64 KB (and more) into the image, beyond the sniffed head: by extension, checked on opening
+      id: 'xiso',
+      title: 'Образ диска Xbox / Xbox 360 (.iso, XDVDFS)',
+      engine: 'core',
+      extensions: ['iso'],
+      sniff: (_h, name) => (/\.iso$/i.test(name) ? 0.5 : 0),
+      container: true,
+      open: (file) => openXiso(file),
     },
   ],
   exporters: [
