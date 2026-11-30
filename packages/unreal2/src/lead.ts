@@ -209,7 +209,16 @@ export function leadRecords(u8: Uint8Array, s: number, e: number, depth = 0): Le
 export function leadObjectRecords(u8: Uint8Array): LeadRec[] {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   let err: unknown = null;
-  // the records run to the end of the object, or stop a few bytes short of it (character meshes keep 4 more bytes)
+  // the records start with the record 0xf4bf0eaa (value size 1, kind 8) in every object seen, usually after a u32 size;
+  // they run to the end of the object or stop a few bytes short of it (character meshes keep 4 more bytes; a few PEC
+  // meshes have no size before the records)
+  for (let o = 0; o + 16 <= Math.min(u8.length, 256); o++) {
+    if (dv.getUint32(o, true) !== 1 || dv.getUint32(o + 4, true) !== 0xf4bf0eaa) continue;
+    const size = o >= 4 ? dv.getUint32(o - 4, true) : 0, ends = o + size <= u8.length && size >= 16 ? [o + size] : [];
+    for (const tail of [4, 0, 8, 12, 16]) ends.push(u8.length - tail);
+    for (const end of ends) { try { const r = leadRecords(u8, o, end); if (r.length) return r; } catch (e) { err ??= e; } }
+  }
+  // otherwise: a u32 size whose records end at (or just before) the end of the object
   for (let o = 0; o + 4 <= Math.min(u8.length, 256); o++) {
     const size = dv.getUint32(o, true), end = o + 4 + size;
     if (size < 16 || end > u8.length || u8.length - end > 16) continue;

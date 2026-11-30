@@ -127,6 +127,13 @@ describe('Splinter Cell: Conviction (LEAD)', () => {
     expect([...s!.normals!.slice(0, 3)]).toEqual([0, 0, 1]);
   });
 
+  it('LeadMesh without the size before its records (a few PEC meshes): records found by parsing to the end', () => {
+    const m = leadMesh(), body = m.subarray(8);
+    const u = cat(new Uint8Array([4, 0, 0, 0, 0x20, 8, 0xbd, 0xac, 0xbf, 0xa6, 0x9d, 0x8c, 0, 0, 0, 0, 0x8d, 0]), body, u32(4));
+    const [s] = parseLeadMesh(u);
+    expect([...s!.indices]).toEqual([0, 1, 2]);
+  });
+
   it('package tables: u32 names with a number, imports of four u32', async () => {
     const u = leadPackage();
     const pkg = await UPackage.open(async (s, e) => u.subarray(s, e), u.length, 'test.usx', { lead: true });
