@@ -65,7 +65,7 @@ const surfSc = (r: UReader): BspSurf => {
 
 /**
  * Chaos Theory Versus (v175) surface: no iBrushPoly / Actor; the plane, then two floats (LightMapScale 32, 4…). A portal
- * surface (PF_Portal 0x04000000) carries its polygon: vertex count, Base, Normal, TextureU, TextureV, the vertices,
+ * or mirror surface (PF_Portal 0x04000000, PF_Mirrored 0x08000000) carries its polygon: vertex count, Base, Normal, TextureU, TextureV, the vertices,
  * PolyFlags, Actor, Material, ItemName (name + hash), iLink, iBrushPoly, two floats.
  */
 const surfVs = (r: UReader): BspSurf => {
@@ -73,7 +73,7 @@ const surfVs = (r: UReader): BspSurf => {
   r.idx();
   const vU = r.idx(), vV = r.idx();
   r.bytes(16 + 8);
-  if (flags & 0x04000000) {
+  if (flags & 0x0c000000) {
     const n = r.idx();
     if (n < 0 || n > 64) throw new Error(`BSP: полигон портала ${n}`);
     r.bytes(48 + n * 12 + 4); r.idx(); r.idx(); r.idx(); r.idx(); r.idx(); r.idx(); r.bytes(8);

@@ -1,7 +1,7 @@
 // Unreal Engine 2 (Lineage II): decryption, package tables, an RGBA8 texture with the Lineage material tail (licensee ≥ 16),
 // Shader → base texture, a StaticMesh from another package with a material via import.
 import { describe, expect, it } from 'vitest';
-import { decodeL2, l2Version, UPackage, UReader } from '../src/ue2pkg';
+import { decodeL2, isSdc, l2Version, unpackSdc, UPackage, UReader } from '../src/ue2pkg';
 import { openUe2Package, unpackRgba } from '../src/ue2archive';
 import { ctQuat, loadUe2StaticMesh } from '../src/ue2mesh';
 import { l2Encrypt, makeUe2Package, props, W } from '@gmvjs/test-utils/ue2';
@@ -167,5 +167,30 @@ describe('Chaos Theory quaternions', () => {
     // W largest, a finger bent about Z
     const v = q('ffbfffbfe150', false);
     expect(v[0]).toBe(0); expect(v[1]).toBe(0); expect(v[2]).toBeCloseTo(0.187, 2); expect(v[3]).toBeCloseTo(0.982, 2);
+  });
+});
+
+describe('Chaos Theory Versus (v175)', () => {
+  it('names and strings XOR the low byte of their file offset; name references carry a hash', () => {
+    // a name entry at file offset 64: length 5, "None\0" XOR (64 + i), flags
+    const enc = [...'None\0'].map((c, i) => c.charCodeAt(0) ^ ((64 + 1 + i) & 0xff));
+    const r = new UReader(Uint8Array.from([5, ...enc, 0x10, 0, 7, 0x20]), 175);
+    expect(r.name(175, 0, 64)).toBe('None');
+    // a string in an object at file offset 200: compact length 3, "Hi\0"
+    const s = new UReader(Uint8Array.from([3, ...[...'Hi\0'].map((c, i) => c.charCodeAt(0) ^ ((201 + i) & 0xff))]), 175); s.base = 200;
+    expect(s.str()).toBe('Hi');
+    const n = new UReader(Uint8Array.from([0x06, 0x14, 0x07, 0x62, 0x0a]), 175);
+    expect([n.nidx(), n.nidx()]).toEqual([6, 7]);
+  });
+  it('.sdc / .utc: zlib chunks with their sizes', async () => {
+    const { deflateSync } = await import('node:zlib');
+    const a = new Uint8Array([0xc1, 0x83, 0x2a, 0x9e, 175, 0, 0, 0]), b = new Uint8Array(300).fill(7);
+    const chunk = (d: Uint8Array) => { const z = deflateSync(d), h = new Uint8Array(8); new DataView(h.buffer).setUint32(0, d.length, true); new DataView(h.buffer).setUint32(4, z.length, true); return [...h, ...z]; };
+    const file = Uint8Array.from([...chunk(a), ...chunk(b)]);
+    expect(isSdc(file)).toBe(true);
+    expect(isSdc(a)).toBe(false);
+    const out = await unpackSdc(file);
+    expect(out.length).toBe(308);
+    expect(Array.from(out.subarray(0, 8))).toEqual(Array.from(a));
   });
 });

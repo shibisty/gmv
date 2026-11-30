@@ -635,6 +635,8 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
     const track = (x: UReader): Track => {
       // Splinter Cell (licensee ≥ 13): no flags, quaternions as 4 × int16, times as uint16 (licensee 10: the usual track)
       if (sc && pkg.lic >= 13) { const quat = x.arr(q16), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
+      // Chaos Theory Versus: flags, quaternions 4 × int16, positions 3 × int16 / 32, times uint16
+      if (pkg.ver === 175) { x.u32(); const quat = x.arr(q16), pos = x.arr((y) => [y.i16() / 32, y.i16() / 32, y.i16() / 32]), time = x.arr((y) => y.u16()); return { quat, pos, time }; }
       x.u32(); const quat = x.arr((y) => [y.f32(), y.f32(), y.f32(), y.f32()]), pos = x.arr((y) => y.vec()), time = x.arr((y) => y.f32()); return { quat, pos, time };
     };
     let moves = pkg.sct ? ctMoves(r) : r.arr((x) => { x.vec(); const trackTime = x.f32(); x.i32(); x.u32(); x.arr((y) => y.i32()); const tracks = x.arr(track, 1024); track(x); return { trackTime, tracks }; }, 100000);
@@ -644,7 +646,7 @@ function readAnimation(pkg: UPackage, exp: UExport): Promise<{ bones: string[]; 
       x.arr((y) => y.nidx());
       x.i32();
       const frames = x.i32();
-      x.arr((y) => { y.f32(); y.idx(); if (sc || pkg.sct) y.idx(); if (pkg.sct) y.idx(); if (pkg.ver >= 112) y.idx(); });
+      x.arr((y) => { y.f32(); y.nidx(); if (sc || pkg.sct) y.idx(); if (pkg.sct) y.idx(); if (pkg.ver >= 112) y.idx(); });
       const rate = x.f32();
       if (sc || pkg.sct) x.u8v();
       if (pkg.sct) { x.i32(); x.u8v(); for (let k = 0; k < 2; k++) x.arr((y) => { y.idx(); y.f32(); y.f32(); y.i32(); }); }

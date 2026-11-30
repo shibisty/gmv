@@ -46,7 +46,7 @@ const session = new ViewerSession(createRegistry([lineage2.engine]), lineage2.pr
 | `@gmvjs/unreal2/ut2004` | `ut2004` | Unreal Tournament 2004 — characters, weapons, vehicles, static meshes and maps | 🟡 beta | — |
 | `@gmvjs/unreal2/unreal2-awakening` | `unreal2-awakening` | Unreal II: The Awakening — characters, creatures, weapons, static meshes, maps | 🟡 beta | Golem `.gem` models; weapons, turrets and ships assembled from blueprints (StaticMesh parts on bones, first-person hands) |
 | `@gmvjs/unreal2/splinter-cell` | `splinter-cell` | Splinter Cell (Unreal Engine 2) — characters, animations, static meshes and maps | 🟡 beta | Package v100/17: own StaticMesh, SkeletalMesh, compressed animation and BSP layouts |
-| `@gmvjs/unreal2/splinter-cell-ct` | `splinter-cell-ct` | Splinter Cell: Chaos Theory (Unreal Engine 2.5) — characters, static meshes and maps | 🟡 beta | Packages from `System/dynamic-pc.umd`; skeletal meshes in the bind pose (no animations yet) |
+| `@gmvjs/unreal2/splinter-cell-ct` | `splinter-cell-ct` | Splinter Cell: Chaos Theory (Unreal Engine 2.5) — characters, animations, static meshes and maps (single player and Versus) | 🟡 beta | Packages from `System/dynamic-pc.umd`; Versus packages v175 (encrypted names, zlib `.sdc` / `.utc`) |
 | `@gmvjs/unreal2/unreal-gold` | `unreal-gold` | Unreal Gold (Unreal Engine 1) — monsters, weapons, items, maps | 🟡 beta | — |
 | `@gmvjs/unreal2/ut99` | `ut99` | Unreal Tournament (UT99, Unreal Engine 1) — characters, weapons, maps | 🟡 beta | — |
 | `@gmvjs/unreal2/ue2` | `ue2` | Unreal Engine 2 (UT2004, Splinter Cell, Postal 2…) — PSK/PSA export | 🔌 bridge (via export) | — |

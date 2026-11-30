@@ -25,6 +25,9 @@ const CHAIN: Record<string, string[]> = {
   // Splinter Cell: Chaos Theory materials
   SCX_basic_material: ['Base'], SCX_glow_material: ['Base'], SCX_glass_material: ['Base', 'Environment'], SCX_unlit_material: ['Base'],
   SCX_combine_material: ['Materials', 'Materials[1]'], SCX_state_material: ['Default', 'Off', 'Damaged'],
+  // Chaos Theory Versus: lit specular materials and vision modifiers (thermal / EMF textures aside)
+  LitSpecularMaterial: ['Diffuse', 'SelfIllumination', 'Specular'],
+  SpecialVisionTextureModifier: ['Material'], HeatTextureModifier: ['Material'], EMFTextureModifier: ['Material'],
 };
 const MODIFIER = ['Material'];
 
