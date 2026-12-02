@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/all",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "gmv: every engine and a build for <script>",
   "keywords": [
     "gmv",
@@ -62,7 +62,7 @@
     "@gmvjs/hpl2": "^0.1.2",
     "@gmvjs/idtech2": "^0.1.2",
     "@gmvjs/idtech3": "^0.1.2",
-    "@gmvjs/idtech4": "^0.1.2",
+    "@gmvjs/idtech4": "^0.1.4",
     "@gmvjs/iw": "^0.1.2",
     "@gmvjs/lithtech": "^0.1.2",
     "@gmvjs/rage": "^0.1.2",

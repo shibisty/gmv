@@ -8,7 +8,7 @@ export function parseMtr(text: string, map: Map<string, string> = new Map()): Ma
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i]!, l = t.toLowerCase();
     if (t === '{') {
-      if (depth === 0) { name = last.toLowerCase(); cur = { diffuse: '', editor: '', anyMap: '' }; }
+      if (depth === 0) { name = last.toLowerCase().replace(/\.(tga|jpg|png|dds)$/, ''); cur = { diffuse: '', editor: '', anyMap: '' }; }
       depth++;
       diffuseStage = depth > 1 ? false : diffuseStage;
     } else if (t === '}') {
@@ -43,7 +43,7 @@ export function classifyMtr(text: string, out: Map<string, MtrClass> = new Map()
   let depth = 0, last = '', name = '', body: string[] = [], m: RegExpExecArray | null;
   while ((m = re.exec(clean))) {
     const t = m[1] !== undefined ? m[1] : m[0];
-    if (t === '{') { if (depth === 0) { name = last.toLowerCase(); body = []; } else body.push('{'); depth++; continue; }
+    if (t === '{') { if (depth === 0) { name = last.toLowerCase().replace(/\.(tga|jpg|png|dds)$/, ''); body = []; } else body.push('{'); depth++; continue; }
     if (t === '}') {
       depth--;
       if (depth === 0) {

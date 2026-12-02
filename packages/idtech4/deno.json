@@ -1,11 +1,12 @@
 {
   "name": "@gmvjs/idtech4",
-  "version": "0.1.3",
-  "description": "gmv: id Tech 4 (Doom 3, Quake 4)",
+  "version": "0.1.4",
+  "description": "gmv: id Tech 4 (Doom 3, DOOM 3 BFG Edition, Quake 4)",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
     "./doom3": "./src/games/doom3.ts",
+    "./doom3-bfg": "./src/games/doom3-bfg.ts",
     "./quake4": "./src/games/quake4.ts"
   },
   "publish": {

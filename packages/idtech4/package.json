@@ -1,11 +1,12 @@
 {
   "name": "@gmvjs/idtech4",
-  "version": "0.1.3",
-  "description": "gmv: id Tech 4 (Doom 3, Quake 4)",
+  "version": "0.1.4",
+  "description": "gmv: id Tech 4 (Doom 3, DOOM 3 BFG Edition, Quake 4)",
   "keywords": [
     "gmv",
     "id-tech-4",
     "doom-3",
+    "doom-3-bfg",
     "quake-4",
     "md5mesh",
     "md5anim"
@@ -33,6 +34,11 @@
       "gmv-source": "./src/games/doom3.ts",
       "types": "./dist/games/doom3.d.ts",
       "import": "./dist/games/doom3.js"
+    },
+    "./doom3-bfg": {
+      "gmv-source": "./src/games/doom3-bfg.ts",
+      "types": "./dist/games/doom3-bfg.d.ts",
+      "import": "./dist/games/doom3-bfg.js"
     },
     "./quake4": {
       "gmv-source": "./src/games/quake4.ts",

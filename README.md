@@ -65,7 +65,7 @@ viewer.start();
 | [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
 | [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake` — Quake (BSP maps, MDL); `quake2` — Quake II (BSP maps, MD2) | core |
 | [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` — Quake III Arena; `rtcw` — Return to Castle Wolfenstein; `et` — Wolfenstein: Enemy Territory (BSP maps, MD3 / MDC) | core, idtech2 |
-| [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3` — Doom 3; `quake4` — Quake 4 (.proc levels, MD5 models and animations) | core |
+| [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3` — Doom 3; `doom3-bfg` — DOOM 3 BFG Edition (`.resources`, `.bproc`, `.bimage`); `quake4` — Quake 4 (.proc levels with entity models, MD5 models and animations) | core |
 | [`@gmvjs/unreal1`](packages/unreal1/README.md) | `ue1` — via PSK export (Unreal and UT99 are read natively by `@gmvjs/unreal2`) | core, unreal2 |
 | [`@gmvjs/unreal2`](packages/unreal2/README.md) | native: `lineage2` — Lineage II; `ut2004` — Unreal Tournament 2004; `unreal2-awakening` — Unreal II: The Awakening; `splinter-cell`, `splinter-cell-ct`, `splinter-cell-da` — Splinter Cell, Chaos Theory, Double Agent (multiplayer); `splinter-cell-conviction`, `splinter-cell-blacklist` — Conviction and Blacklist (Ubisoft LEAD, a UE 2.5 branch: EPCK containers, Xbox 360 LZX); `unreal-gold`, `ut99` — Unreal Gold and UT99 (Unreal Engine 1); `ue2` — other UE2 games via PSK export | core |
 | [`@gmvjs/unreal3`](packages/unreal3/README.md) | `ut3` — Unreal Tournament 3 (native); `ue3` — other UE3 games via PSK export | core, unreal2 |

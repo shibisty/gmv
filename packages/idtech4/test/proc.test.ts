@@ -46,4 +46,11 @@ textures/a/grate { { blend diffusemap map textures/a/grate alphaTest 0.5 } }
     expect(c.get('textures/a/wall')).toEqual({ hide: false, alpha: false });
     expect(c.get('textures/a/grate')).toEqual({ hide: false, alpha: true });
   });
+
+  it('drops the image extension from material names (as declManager does)', async () => {
+    const { parseMtr } = await import('../src/mtr');
+    const m = parseMtr('textures/a/pipe.tga { diffusemap textures/a/pipe_d.tga }');
+    expect(m.get('textures/a/pipe')).toBe('textures/a/pipe_d.tga');
+    expect(classifyMtr('textures/a/sky.tga { skybox }').get('textures/a/sky')!.hide).toBe(true);
+  });
 });
