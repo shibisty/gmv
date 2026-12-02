@@ -135,4 +135,24 @@ describe('HPL2 levels', () => {
     expect(m.meshes[0]!.texture).toBe('entities/crate/crate.dds');
     expect(m.info[0]).toContain('crate.msh');
   });
+
+  it('an empty AMFP .msh stub shows the model of the entity next to it', async () => {
+    const ent = `<Entity><ModelData><Mesh Filename="static_objects/cages/cage.dae" /></ModelData></Entity>`;
+    const { ctx, file } = folder({
+      'entities/cages/cage.ent': enc(ent), 'entities/cages/cage.msh': makeMsh([]),
+      'static_objects/cages/cage.msh': makeMsh([quad('cage.mat')]), 'static_objects/cages/cage.mat': enc(MAT),
+    });
+    const m = await loadMsh(file('entities/cages/cage.msh'), ctx);
+    expect(m.meshes).toHaveLength(1);
+    expect(m.info[0]).toContain('пустая заглушка');
+    // the game folder keeps its root name in paths; the real mesh has the stub's name: no loop, the real one wins
+    const { ctx: c3, file: f3 } = folder({
+      'amfp/entities/cages/cage.ent': enc(ent), 'amfp/entities/cages/cage.msh': makeMsh([]),
+      'amfp/static_objects/cages/cage.msh': makeMsh([quad('cage.mat')]), 'amfp/static_objects/cages/cage.mat': enc(MAT),
+    });
+    const m3 = await loadMsh(f3('amfp/entities/cages/cage.msh'), c3);
+    expect(m3.meshes[0]!.texture).toBe('amfp/static_objects/cages/crate.dds');
+    const { ctx: c2, file: f2 } = folder({ 'x/lonely.msh': makeMsh([]) });
+    await expect(loadMsh(f2('x/lonely.msh'), c2)).rejects.toThrow(/пустая модель/);
+  });
 });

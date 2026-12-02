@@ -7,7 +7,7 @@ import { matToTRS, mulCol, transpose } from '@gmvjs/core/math';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Mesh, Model, NodeChannel, NodeMotion, VFile } from '@gmvjs/core/types';
 import type { LoadContext } from '@gmvjs/core/plugin';
-import { GameFiles, normPath } from './files';
+import { GameFiles, fileBase, normPath } from './files';
 import { EL, readAnm, readMsh, type MshAnimation, type MshBone, type MshFile } from './msh';
 
 /** General 4×4 inverse (column-major). */
@@ -135,6 +135,17 @@ function animationFiles(main: VFile, ctx: LoadContext): Array<{ label: string; r
 
 export async function loadMsh(main: VFile, ctx: LoadContext): Promise<Model> {
   const file = readMsh(new Uint8Array(await main.arrayBuffer()));
+  // AMFP ships empty .msh stubs (header, no submeshes) next to entities whose <Mesh Filename> points elsewhere:
+  // show that entity's model instead
+  if (!file.submeshes.length) {
+    const me = normPath(main.path ?? main.name), ent = await new GameFiles(ctx).read(me.replace(/\.msh$/, '.ent'));
+    if (ent && fileBase(ent.path) === fileBase(me).replace(/\.msh$/, '.ent')) {
+      const name = fileBase(ent.path), u8 = ent.u8;
+      const m = await (await import('./ent')).loadEnt({ name, path: ent.path, size: u8.length, arrayBuffer: async () => u8.slice().buffer } as unknown as VFile, ctx, me);
+      return { ...m, info: [`${main.name}: пустая заглушка, показана модель сущности ${name}`, ...m.info] };
+    }
+    throw new Error(`${main.name}: пустая модель (заглушка без сеток)`);
+  }
   const files = new GameFiles(ctx);
   const meshes = await mshMeshes(file, { files });
   if (!meshes.length) throw new Error(`${main.name}: в модели нет геометрии`);

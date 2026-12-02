@@ -8,9 +8,24 @@ export const normPath = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, ''
 export const fileBase = (p: string) => normPath(p).split('/').pop() ?? '';
 export const setExt = (p: string, ext: string) => p.replace(/\.[^./]*$/, '') + '.' + ext;
 
+/** The root folder name all entries of a folder archive start with ("machine for pigs/"), or ''. */
+const roots = new WeakMap<Archive, string>();
+function rootOf(a: Archive): string {
+  let r = roots.get(a);
+  if (r === undefined) {
+    const first = a.entries[0]?.path ?? '', i = first.indexOf('/');
+    r = i > 0 && a.entries.every((e) => e.path.startsWith(first.slice(0, i + 1))) ? first.slice(0, i + 1) : '';
+    roots.set(a, r);
+  }
+  return r;
+}
+
 export function findEntry(archives: readonly Archive[], path: string): [Archive, ArchiveEntry] | null {
   const p = normPath(path);
   for (const a of archives) { const e = a.lookup(p); if (e) return [a, e]; }
+  // the same relative path under the game folder's root name ("Machine for Pigs/static_objects/…") before a mere
+  // name match: AMFP has same-named files in other folders (empty .msh stubs in entities/)
+  for (const a of archives) { const r = rootOf(a); const e = r ? a.lookup(r + p) : null; if (e) return [a, e]; }
   const b = fileBase(p);
   for (const a of archives) { const e = a.byBase?.get(b); if (e) return [a, e]; }
   // archives without a name index: by path tail

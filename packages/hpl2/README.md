@@ -49,7 +49,7 @@ const session = new ViewerSession(createRegistry([amfp.engine]), amfp.preset.id)
 
 | id | What | Files | Status |
 |---|---|---|---|
-| `hpl2-msh` | HPL2 mesh: submeshes, skeleton (up to 4 bones per vertex), embedded animations; `.anm` from the model folder (`animations/`) | `.msh` (+ `.anm`) | 🟡 beta |
+| `hpl2-msh` | HPL2 mesh: submeshes, skeleton (up to 4 bones per vertex), embedded animations; `.anm` from the model folder (`animations/`). An empty `.msh` stub (A Machine for Pigs ships 700 of them next to entities whose `<Mesh Filename>` points elsewhere) shows the model of the `.ent` with the same name. An `.ent` whose `<Mesh Filename>` is an `.fbx` without a compiled `.msh` (some AMFP characters) is read from the FBX through assimp. | `.msh` (+ `.anm`) | 🟡 beta |
 | `hpl2-map` | HPL2 level: static objects and entities (`.msh` next to the `.dae`, otherwise static Collada), plane primitives, decals | `.map` | 🟡 beta |
 | `hpl2-ent` | HPL2 entity: its mesh (`ModelData > Mesh`) with skeleton and animations | `.ent` | 🟡 beta |
 | `hpl2-dae` | HPL2 Collada (.dae) + .mat | `.dae` | 🟡 beta |
