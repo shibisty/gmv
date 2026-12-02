@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-HPL Engine 1 (Frictional Games; Penumbra: Overture, Black Plague, Requiem): Collada levels (`maps/*.dae`) assembled natively — portal rooms, `_ref_` entities from `.ent` files, `.mat` materials; `.ent` entities; Collada 1.3 models (old Overture props that assimp fails on) natively; other Collada models through the assimp bridge.
+HPL Engine 1 (Frictional Games; Penumbra: Overture, Black Plague, Requiem): Collada levels (`maps/*.dae`) assembled natively — portal rooms, `_ref_` entities from `.ent` files, `.mat` materials; `.ent` entities; characters with their skeleton, skin and the animation files listed by the `.ent`; animated props (doors, machines) with node animations; static Collada models (1.3 and 1.4) natively, assimp only as a fallback.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -48,22 +48,24 @@ const session = new ViewerSession(createRegistry([penumbra.engine]), penumbra.pr
 
 | id | What | Files | Status |
 |---|---|---|---|
-| `hpl1-dae` | HPL1 Collada: a level (nodes `_room…` / `_ref_…`) is assembled natively, Collada 1.3 models are read natively, other models go through assimp | `.dae` | 🟡 beta |
+| `hpl1-dae` | HPL1 Collada: a level (nodes `_room…` / `_ref_…`) is assembled natively; a skinned model (`…_base.dae`) opens with its skeleton and the animations of its `.ent` (found in the same folder by `GRAPHICS ModelFile`, else the sibling `<prefix>_*.dae` files); an animation-only `.dae` is added to the open model; static models are read natively (assimp as a fallback) | `.dae` | 🟡 beta |
 | `hpl1-ent` | HPL1 entity (`<ENTITY>`): its `GRAPHICS ModelFile` model with `SUBMESH MaterialFile` overrides | `.ent` | 🟡 beta |
 
 Level node conventions (from `cMeshLoaderCollada`): `_room<N>` — a portal room, its children are level geometry; `_ref_<file>_<name>` — the entity `<file>.ent` placed at the node (old style `_ref_<name>_<file>` is tried too); other names starting with `_` are helpers (colliders, sounds, areas, billboards, particle systems, AI nodes) and are skipped. Materials: `<texture name>.mat` → its `Diffuse` texture; `Modulative` / `ModulativeX2` / `Additive` materials are hidden by default. Skinned props are drawn in the bind pose.
+
+Characters (`cMeshLoaderCollada::LoadAnimation`): the scene nodes are the skeleton, skin joints are addressed by node id, `INV_BIND_MATRIX` gives the bone offsets; `<ANIMATIONS><Animation File Name Speed/>` of the `.ent` lists separate Collada files with `library_animations` (channels `Hips/translate`, `Spine/rotateX.ANGLE`…). Keys are linear (Bézier tangents are ignored, as in the engine); bones without keys take the animation file's node pose; `Speed` scales the playback.
 
 ## Dependencies
 
 - `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
 - `@gmvjs/hpl2` — `.mat` / XML parsing and game file lookup shared by both HPL engines
-- `@gmvjs/collada` — `parseCollada` (levels and entity models)
+- `@gmvjs/collada` — `parseCollada` (levels and entity models), `parseColladaRig` and `colladaMotion` (characters)
 - `@gmvjs/assimp` — `loadWithAssimp`
 
 ## Not done yet
 
 - Lights, billboards, particle systems of levels
-- Skeletal animations of characters in levels (they come through assimp when the model is opened on its own)
+- Characters inside levels are drawn in the bind pose (levels place them statically); `ModelOffset_Rot/Pos` of the `.ent` is not applied
 
 ## License
 

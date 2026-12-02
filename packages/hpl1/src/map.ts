@@ -17,7 +17,7 @@ const texBase = (p: string) => fileBase(p.replace(/\|/g, '/')).replace(/\.[^.]*$
 
 /** Collada meshes with HPL1 materials: <texture>.mat (or an override by geometry/node name) → its diffuse texture. */
 type SrcMesh = Mesh & Partial<Pick<ColladaMesh, 'nodeName' | 'geometryName'>>;
-async function withMaterials(files: GameFiles, meshes: SrcMesh[], label: string, overrides?: Map<string, string>): Promise<Mesh[]> {
+export async function withMaterials(files: GameFiles, meshes: SrcMesh[], label: string, overrides?: Map<string, string>): Promise<Mesh[]> {
   const out: Mesh[] = [];
   for (const m of meshes) {
     const node = m.nodeName ?? m.name;
@@ -85,7 +85,7 @@ export function bakeRest(model: Model): SrcMesh[] {
 }
 
 /** Engine helper nodes (everything starting with "_" except rooms). */
-const isHelper = (name: string) => name.startsWith('_') && !/^_room/i.test(name);
+export const isHelper = (name: string) => name.startsWith('_') && !/^_room/i.test(name);
 
 /** Is the Collada text an HPL1 level (portal rooms or entity references)? */
 export const isHpl1Map = (xml: string) => /name="_(room|ref_)/i.test(xml);
@@ -153,18 +153,25 @@ export async function loadHpl1Ent(main: VFile, ctx: LoadContext): Promise<Model>
   const model = (at(xmlFirst(text, 'GRAPHICS'), 'ModelFile') ?? '').trim() || own;
   const overrides = new Map<string, string>();
   for (const s of xmlAll(text, 'SUBMESH')) { const nm = at(s, 'Name'), mf = at(s, 'MaterialFile'); if (nm && mf) overrides.set(nm.toLowerCase(), mf); }
-  const src = await modelMeshes(files, /\.\w+$/.test(model) ? model : model + '.dae');
-  if (!src) throw new Error(`${main.name}: не найдена модель ${model}.dae — откройте «Папку игры…»`);
+  const modelPath = /\.\w+$/.test(model) ? model : model + '.dae';
+  const dae = await files.text(modelPath);
+  const { entAnimations, isSkinned, loadHpl1Character } = await import('./character');
+  if (dae && (isSkinned(dae.text) || entAnimations(text).length)) {
+    const vf = { name: fileBase(dae.path), path: dae.path } as VFile;
+    return loadHpl1Character(vf, ctx, dae.text, { path: main.path ?? main.name, text }, overrides);
+  }
+  const src = await modelMeshes(files, modelPath);
+  if (!src) throw new Error(`${main.name}: не найдена модель ${modelPath} — откройте «Папку игры…»`);
   const meshes = await withMaterials(files, src.meshes, '', overrides);
-  if (!meshes.length) throw new Error(`${main.name}: в ${model}.dae нет геометрии`);
+  if (!meshes.length) throw new Error(`${main.name}: в ${modelPath} нет геометрии`);
   const vis = meshes.filter((m) => !m.defaultHidden);
   return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [`HPL1 ent · ${main.name} → ${fileBase(src.path)}`] };
 }
 
-/** Collada 1.3 model (assimp does not read these): static meshes through parseCollada with HPL1 materials. */
+/** Static model (Collada 1.3, which assimp does not read, and 1.4): parseCollada meshes with HPL1 materials. */
 export async function loadHpl1Static(main: VFile, ctx: LoadContext, xml: string): Promise<Model> {
   const meshes = await withMaterials(new GameFiles(ctx), parseCollada(xml, { skip: isHelper }).meshes, '');
   if (!meshes.length) throw new Error(`${main.name}: в файле нет геометрии`);
   const vis = meshes.filter((m) => !m.defaultHidden);
-  return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [`HPL1 Collada 1.3 · ${main.name}`] };
+  return { meshes, skeleton: null, motions: [], bounds: boundsOf(vis.length ? vis : meshes), defaultZUp: false, cameraYaw: 0, info: [`HPL1 Collada · ${main.name}`] };
 }

@@ -1,9 +1,10 @@
-// Fast Collada (.dae) parsing without a DOM: static geometry only, nodes with matrices, materials and textures.
-// Needed where assimp is too slow (BeamNG: 80+ MB dae files) or where nodes must be picked by name.
-// Collada skins and animations are still read by the assimp bridge.
+// Fast Collada (.dae) parsing without a DOM: geometry, nodes with matrices, materials and textures; skins
+// (parseColladaRig) and node animations (colladaMotion) with linear keys.
+// Needed where assimp is too slow (BeamNG: 80+ MB dae files), where nodes must be picked by name, or where animations
+// live in separate files (HPL1 characters).
 import { computeNormals, makeIndices } from '@gmvjs/core/geometry';
-import { identity, mulCol, transpose } from '@gmvjs/core/math';
-import type { Mesh } from '@gmvjs/core/types';
+import { identity, matToTRS, mulCol, transpose } from '@gmvjs/core/math';
+import type { Mesh, NodeChannel, NodeMotion } from '@gmvjs/core/types';
 
 export interface ColladaMesh extends Mesh {
   /** Scene node name (name, otherwise id). */
@@ -12,6 +13,8 @@ export interface ColladaMesh extends Mesh {
   geometryName?: string;
   /** Node world matrix (column-major); vertices are already transformed to world coordinates. */
   world: Float64Array;
+  /** Source position index of every vertex (for skin weights). */
+  positionIndex?: Int32Array;
 }
 export interface ColladaScene {
   upAxis: 'Y_UP' | 'Z_UP' | 'X_UP';
@@ -135,39 +138,7 @@ function nodeMatrix(body: string): Float64Array {
 
 export function parseCollada(xml: string, opt: ColladaOptions = {}): ColladaScene {
   const upAxis = ((/<up_axis>\s*(\w+)\s*<\/up_axis>/.exec(xml)?.[1] ?? 'Y_UP') as ColladaScene['upAxis']);
-  // materials -> name and texture (material -> effect -> sampler/surface -> image)
-  const images = new Map<string, string>();
-  const libImg = library(xml, 'images');
-  if (libImg) for (const im of elements(libImg.body, 'image')) {
-    const init = /<init_from>\s*([^<]*?)\s*<\/init_from>/.exec(im.body)?.[1] ?? attr(im.tag, 'source') ?? '';
-    images.set(attr(im.tag, 'id') ?? '', decodeURIComponent(init.replace(/^file:\/+/, '')));
-  }
-  const effectTex = new Map<string, string>();
-  const libFx = first(xml, 'library_effects');
-  if (libFx) for (const fx of elements(libFx.body, 'effect')) {
-    const diffuse = first(fx.body, 'diffuse') ?? first(fx.body, 'emission');
-    const tex = diffuse ? /<texture\s[^>]*texture="([^"]*)"/.exec(diffuse.body)?.[1] : undefined;
-    if (!tex) continue;
-    // texture -> newparam sampler -> surface -> image (Collada 1.4) or image directly
-    let img = tex;
-    const samp = new RegExp(`<newparam sid="${tex}">[\\s\\S]*?<source>([^<]*)</source>`).exec(fx.body)?.[1];
-    if (samp) img = new RegExp(`<newparam sid="${samp}">[\\s\\S]*?<init_from>([^<]*)</init_from>`).exec(fx.body)?.[1] ?? img;
-    effectTex.set(attr(fx.tag, 'id') ?? '', images.get(img) ?? img);
-  }
-  // Collada 1.3: <library type="TEXTURE"><texture id><input semantic="IMAGE" source="#image"/>, used by a material pass input
-  const tex13 = new Map<string, string>();
-  const libTex = elements(xml, 'library').find((l) => attr(l.tag, 'type') === 'TEXTURE');
-  if (libTex) for (const t of elements(libTex.body, 'texture')) {
-    const src = /<input[^>]*semantic="IMAGE"[^>]*source="#([^"]*)"/.exec(t.body)?.[1];
-    if (src) tex13.set(attr(t.tag, 'id') ?? '', images.get(src) ?? src);
-  }
-  const materials = new Map<string, { name: string; texture: string }>();
-  const libMat = library(xml, 'materials');
-  if (libMat) for (const m of elements(libMat.body, 'material')) {
-    const fx = (/<instance_effect url="#([^"]*)"/.exec(m.body)?.[1]) ?? '';
-    const t13 = /<input[^>]*semantic="TEXTURE"[^>]*source="#([^"]*)"/.exec(m.body)?.[1];
-    materials.set(attr(m.tag, 'id') ?? '', { name: attr(m.tag, 'name') ?? attr(m.tag, 'id') ?? '', texture: effectTex.get(fx) ?? (t13 ? tex13.get(t13) ?? '' : '') });
-  }
+  const materials = materialsOf(xml);
   // geometry: position index of <geometry id> in the text; read lazily, only what is needed
   const geomAt = new Map<string, { tag: string; body: string }>();
   const libGeo = library(xml, 'geometries');
@@ -237,13 +208,13 @@ function buildMeshes(geo: ReturnType<typeof readGeometry>, nodeName: string, wor
       let c = 0;
       for (const n of pr.vcount) { for (let k = 1; k + 1 < n; k++) corners.push(c, c + k, c + k + 1); c += n; }
     }
-    const map = new Map<string, number>(), pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+    const map = new Map<string, number>(), pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], pix: number[] = [];
     for (const c of corners) {
       const base = c * stride, pi = pr.p[base + vin.offset]!, ni = nin ? pr.p[base + nin.offset]! : -1, ti = tin ? pr.p[base + tin.offset]! : -1;
       const key = `${pi}/${ni}/${ti}`;
       let v = map.get(key);
       if (v === undefined) {
-        v = map.size; map.set(key, v);
+        v = map.size; map.set(key, v); pix.push(pi);
         const s = posSrc.stride, x = posSrc.data[pi * s]!, y = posSrc.data[pi * s + 1]!, z = posSrc.data[pi * s + 2]!;
         pos.push(world[0]! * x + world[4]! * y + world[8]! * z + world[12]!, world[1]! * x + world[5]! * y + world[9]! * z + world[13]!, world[2]! * x + world[6]! * y + world[10]! * z + world[14]!);
         if (norSrc && ni >= 0) {
@@ -266,7 +237,274 @@ function buildMeshes(geo: ReturnType<typeof readGeometry>, nodeName: string, wor
     const m = mat(pr.material), weight = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) weight[i * 4] = 1;
     out.push({ name: nodeName, nodeName, world, texture: m.texture, material: m.name, shader: '', vertexCount: n, pos: P, nor: N, uv: Float32Array.from(uv),
-      bone: new Float32Array(n * 4), weight, indices: makeIndices(n, idx), skinned: false });
+      bone: new Float32Array(n * 4), weight, indices: makeIndices(n, idx), skinned: false, positionIndex: Int32Array.from(pix) });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Skeleton, skins and animations
+
+/** One transform element of a node (<translate|rotate|scale|matrix sid>), values as written. */
+interface Xform { type: string; sid: string; v: number[] }
+export interface ColladaRigNode {
+  id: string;
+  name: string;
+  sid: string;
+  parent: number;
+  /** Local matrix (column-major) and world matrix of the scene pose. */
+  local: Float64Array;
+  world: Float64Array;
+  /** Inverse bind matrix from a skin (INV_BIND_MATRIX), when the node is a skin joint. */
+  invBind: Float64Array | null;
+  /** The node carries geometry rigidly (instance_geometry): its meshes are in node space. */
+  rigid: boolean;
+}
+export interface ColladaRig {
+  upAxis: ColladaScene['upAxis'];
+  nodes: ColladaRigNode[];
+  /**
+   * Meshes: skin meshes in the bind pose (bind_shape_matrix · position) with up to 4 joints per vertex
+   * (bone = node index, weights normalised); rigid meshes in their node's space, bound to that node with weight 1.
+   */
+  meshes: ColladaMesh[];
+  /** Number of skin controllers used. */
+  skins: number;
+}
+
+const xformsOf = (body: string): Xform[] => {
+  const own = body.slice(0, (() => { const i = body.search(/<node[\s>]/); return i < 0 ? body.length : i; })());
+  const out: Xform[] = [], re = /<(matrix|translate|rotate|scale)([^>]*)>([^<]*)<\/\1>/g;
+  let x: RegExpExecArray | null;
+  while ((x = re.exec(own))) out.push({ type: x[1]!, sid: /\ssid="([^"]*)"/.exec(x[2]!)?.[1] ?? '', v: nums(x[3]!) });
+  return out;
+};
+const xformMatrix = (xs: readonly Xform[]): Float64Array => {
+  let m = identity();
+  for (const x of xs) {
+    const tag = x.type === 'matrix' ? 'matrix' : x.type;
+    m = mulCol(m, nodeMatrix(`<${tag}>${x.v.join(' ')}</${tag}>`));
+  }
+  return m;
+};
+
+/** Scene nodes with their transform elements (for the rig and for animation files). */
+function sceneNodes(xml: string, skip?: (name: string) => boolean) {
+  const out: Array<{ id: string; name: string; sid: string; parent: number; xf: Xform[]; body: string; local: Float64Array; world: Float64Array }> = [];
+  const walk = (body: string, parent: number) => {
+    for (const n of elements(body, 'node')) {
+      const id = attr(n.tag, 'id') ?? '', name = attr(n.tag, 'name') ?? id;
+      if (skip?.(name)) continue;
+      const xf = xformsOf(n.body), local = xformMatrix(xf), me = out.length;
+      out.push({ id, name, sid: attr(n.tag, 'sid') ?? '', parent, xf, body: n.body, local, world: parent >= 0 ? mulCol(out[parent]!.world, local) : local });
+      walk(n.body, me);
+    }
+  };
+  const vs = first(xml, 'library_visual_scenes');
+  if (vs) for (const scene of elements(vs.body, 'visual_scene')) walk(scene.body, -1);
+  return out;
+}
+
+/** Skinned model: scene nodes as the skeleton, skin controllers, rigid geometry attached to nodes. */
+export function parseColladaRig(xml: string, opt: Pick<ColladaOptions, 'skip'> = {}): ColladaRig {
+  const upAxis = ((/<up_axis>\s*(\w+)\s*<\/up_axis>/.exec(xml)?.[1] ?? 'Y_UP') as ColladaScene['upAxis']);
+  const sn = sceneNodes(xml, opt.skip);
+  const nodes: ColladaRigNode[] = sn.map((n) => ({ id: n.id, name: n.name, sid: n.sid, parent: n.parent, local: n.local, world: n.world, invBind: null, rigid: false }));
+  const byRef = new Map<string, number>();
+  sn.forEach((n, i) => { for (const k of [n.sid, n.name, n.id]) if (k) byRef.set(k, i); }); // id wins
+  const matScene = materialsOf(xml);
+  const geomAt = new Map<string, { tag: string; body: string }>();
+  const libGeo = library(xml, 'geometries');
+  if (libGeo) for (const g of elements(libGeo.body, 'geometry')) geomAt.set(attr(g.tag, 'id') ?? '', g);
+  const ctl = new Map<string, string>();
+  const libCtl = first(xml, 'library_controllers');
+  if (libCtl) for (const c of elements(libCtl.body, 'controller')) ctl.set(attr(c.tag, 'id') ?? '', c.body);
+  const meshes: ColladaMesh[] = [];
+  let skins = 0;
+  const bindOf = (ig: { body: string }) => {
+    const bind = new Map<string, string>();
+    for (const im of elements(ig.body, 'instance_material')) bind.set(attr(im.tag, 'symbol') ?? '', (attr(im.tag, 'target') ?? '').replace(/^#/, ''));
+    return (sym: string) => matScene.get(bind.get(sym) ?? sym) ?? { name: sym, texture: '' };
+  };
+  sn.forEach((n, ni) => {
+    const own = n.body.slice(0, (() => { const i = n.body.search(/<node[\s>]/); return i < 0 ? n.body.length : i; })());
+    for (const ig of [...elements(own, 'instance_geometry'), ...elements(own, 'instance')]) {
+      const g = geomAt.get((attr(ig.tag, 'url') ?? '').replace(/^#/, ''));
+      if (!g) continue;
+      for (const m of buildMeshes(readGeometry(g.body), n.name, identity(), bindOf(ig))) {
+        m.world = n.world;
+        m.bone.fill(0); for (let v = 0; v < m.vertexCount; v++) m.bone[v * 4] = ni;
+        m.skinned = true;
+        meshes.push({ ...m, geometryName: attr(g.tag, 'name') ?? attr(g.tag, 'id') ?? '' });
+      }
+      nodes[ni]!.rigid = true;
+    }
+    for (const ic of elements(own, 'instance_controller')) {
+      const body = ctl.get((attr(ic.tag, 'url') ?? '').replace(/^#/, ''));
+      const skin = body ? first(body, 'skin') : undefined;
+      if (!skin) continue;
+      const g = geomAt.get((attr(skin.tag, 'source') ?? '').replace(/^#/, ''));
+      if (!g) continue;
+      const bsm = /<bind_shape_matrix>([^<]*)<\/bind_shape_matrix>/.exec(skin.body)?.[1];
+      const bindShape = bsm ? transpose(nums(bsm)) : identity();
+      // sources by id: names (Name_array / IDREF_array) or numbers
+      const src = new Map<string, { names?: string[]; data?: number[] }>();
+      for (const s of elements(skin.body, 'source')) {
+        const na = first(s.body, 'Name_array') ?? first(s.body, 'IDREF_array'), fa = first(s.body, 'float_array');
+        src.set(attr(s.tag, 'id') ?? '', na ? { names: na.body.trim().split(/\s+/).filter(Boolean) } : { data: fa ? nums(fa.body) : [] });
+      }
+      const inputs = (b: string) => elements(b, 'input').map((i) => ({ sem: attr(i.tag, 'semantic') ?? '', src: src.get((attr(i.tag, 'source') ?? '').replace(/^#/, '')), off: +(attr(i.tag, 'offset') ?? 0) }));
+      const jt = first(skin.body, 'joints'), vw = first(skin.body, 'vertex_weights');
+      if (!jt || !vw) continue;
+      const ji = inputs(jt.body), jNames = ji.find((i) => i.sem === 'JOINT')?.src?.names ?? [], ibm = ji.find((i) => i.sem === 'INV_BIND_MATRIX')?.src?.data ?? [];
+      const jointNode = jNames.map((nm) => byRef.get(nm) ?? -1);
+      jointNode.forEach((nd, j) => { if (nd >= 0 && !nodes[nd]!.invBind && ibm.length >= (j + 1) * 16) nodes[nd]!.invBind = transpose(ibm.slice(j * 16, j * 16 + 16)); });
+      const wi = inputs(vw.body), jIn = wi.find((i) => i.sem === 'JOINT'), wIn = wi.find((i) => i.sem === 'WEIGHT');
+      const stride = Math.max(...wi.map((i) => i.off)) + 1, vc = nums(first(vw.body, 'vcount')?.body ?? ''), vv = nums(first(vw.body, 'v')?.body ?? '');
+      const wdata = wIn?.src?.data ?? [];
+      // influences per source position
+      const infl: Array<Array<[number, number]>> = [];
+      for (let p = 0, k = 0; p < vc.length; p++) {
+        const list: Array<[number, number]> = [];
+        for (let c = 0; c < vc[p]!; c++, k += stride) {
+          const j = vv[k + (jIn?.off ?? 0)]!, w = wdata[vv[k + (wIn?.off ?? 1)]!] ?? 0;
+          const nd = j >= 0 ? jointNode[j] ?? -1 : -1;
+          if (nd >= 0 && w > 0) list.push([nd, w]);
+        }
+        infl.push(list.sort((a, b) => b[1] - a[1]).slice(0, 4));
+      }
+      skins++;
+      for (const m of buildMeshes(readGeometry(g.body), n.name, bindShape, bindOf(ic))) {
+        const pix = m.positionIndex!;
+        for (let v = 0; v < m.vertexCount; v++) {
+          const list = infl[pix[v]!] ?? [];
+          const sum = list.reduce((s, x) => s + x[1], 0);
+          for (let k = 0; k < 4; k++) { m.bone[v * 4 + k] = list[k]?.[0] ?? 0; m.weight[v * 4 + k] = list[k] ? list[k]![1] / sum : k === 0 && !list.length ? 1 : 0; }
+        }
+        m.skinned = true;
+        meshes.push({ ...m, geometryName: attr(g.tag, 'name') ?? attr(g.tag, 'id') ?? '' });
+      }
+    }
+  });
+  return { upAxis, nodes, meshes, skins };
+}
+
+/** Materials: id → name and texture (material → effect → sampler/surface → image; Collada 1.3 texture library). */
+function materialsOf(xml: string): Map<string, { name: string; texture: string }> {
+  const images = new Map<string, string>();
+  const libImg = library(xml, 'images');
+  if (libImg) for (const im of elements(libImg.body, 'image')) {
+    const init = /<init_from>\s*([^<]*?)\s*<\/init_from>/.exec(im.body)?.[1] ?? attr(im.tag, 'source') ?? '';
+    images.set(attr(im.tag, 'id') ?? '', decodeURIComponent(init.replace(/^file:\/+/, '')));
+  }
+  const effectTex = new Map<string, string>();
+  const libFx = first(xml, 'library_effects');
+  if (libFx) for (const fx of elements(libFx.body, 'effect')) {
+    const diffuse = first(fx.body, 'diffuse') ?? first(fx.body, 'emission');
+    const tex = diffuse ? /<texture\s[^>]*texture="([^"]*)"/.exec(diffuse.body)?.[1] : undefined;
+    if (!tex) continue;
+    // texture -> newparam sampler -> surface -> image (Collada 1.4) or image directly
+    let img = tex;
+    const samp = new RegExp(`<newparam sid="${tex}">[\\s\\S]*?<source>([^<]*)</source>`).exec(fx.body)?.[1];
+    if (samp) img = new RegExp(`<newparam sid="${samp}">[\\s\\S]*?<init_from>([^<]*)</init_from>`).exec(fx.body)?.[1] ?? img;
+    effectTex.set(attr(fx.tag, 'id') ?? '', images.get(img) ?? img);
+  }
+  // Collada 1.3: <library type="TEXTURE"><texture id><input semantic="IMAGE" source="#image"/>, used by a material pass input
+  const tex13 = new Map<string, string>();
+  const libTex = elements(xml, 'library').find((l) => attr(l.tag, 'type') === 'TEXTURE');
+  if (libTex) for (const t of elements(libTex.body, 'texture')) {
+    const src = /<input[^>]*semantic="IMAGE"[^>]*source="#([^"]*)"/.exec(t.body)?.[1];
+    if (src) tex13.set(attr(t.tag, 'id') ?? '', images.get(src) ?? src);
+  }
+  const materials = new Map<string, { name: string; texture: string }>();
+  const libMat = library(xml, 'materials');
+  if (libMat) for (const m of elements(libMat.body, 'material')) {
+    const fx = (/<instance_effect url="#([^"]*)"/.exec(m.body)?.[1]) ?? '';
+    const t13 = /<input[^>]*semantic="TEXTURE"[^>]*source="#([^"]*)"/.exec(m.body)?.[1];
+    materials.set(attr(m.tag, 'id') ?? '', { name: attr(m.tag, 'name') ?? attr(m.tag, 'id') ?? '', texture: effectTex.get(fx) ?? (t13 ? tex13.get(t13) ?? '' : '') });
+  }
+  return materials;
+}
+
+/** Linear sample of a key list (clamped at the ends), as HPL1 CreateAnimTrack fills the gaps. */
+function sample(times: number[], values: number[], stride: number, t: number, comp: number): number {
+  const n = times.length;
+  if (!n) return 0;
+  if (t <= times[0]!) return values[comp]!;
+  if (t >= times[n - 1]!) return values[(n - 1) * stride + comp]!;
+  let i = 0;
+  while (i + 1 < n && times[i + 1]! < t) i++;
+  const a = times[i]!, b = times[i + 1]!, f = b > a ? (t - a) / (b - a) : 0;
+  return values[i * stride + comp]! * (1 - f) + values[(i + 1) * stride + comp]! * f;
+}
+
+export const COLLADA_TPS = 30;
+
+/**
+ * Node animation of a Collada file: <library_animations> channels "node/sid", "node/sid.X|Y|Z|ANGLE",
+ * "node/sid(i)(j)" (matrix element). For every node the times of all its channels are merged and the local matrix is
+ * rebuilt from the node's transform elements with the animated values (keys linear, tangents ignored), then split into
+ * TRS keys. Nodes of the file without channels get one key with their pose (as HPL1 does for unanimated bones).
+ * `target` maps a node (id, name, sid) to the skeleton index (-1: not in the skeleton).
+ */
+export function colladaMotion(xml: string, name: string, target: (id: string, name: string, sid: string) => number): NodeMotion {
+  const sn = sceneNodes(xml);
+  const byId = new Map(sn.map((n, i) => [n.id, i] as const));
+  // samplers and their sources
+  const lib = first(xml, 'library_animations');
+  const ch = new Map<number, Array<{ sid: string; member: string; times: number[]; values: number[]; stride: number }>>();
+  if (lib) {
+    const srcs = new Map<string, { data: number[]; stride: number }>();
+    for (const s of elements(lib.body, 'source')) {
+      const fa = first(s.body, 'float_array'), acc = first(s.body, 'accessor');
+      if (fa) srcs.set(attr(s.tag, 'id') ?? '', { data: nums(fa.body), stride: +(acc ? attr(acc.tag, 'stride') ?? '1' : '1') });
+    }
+    const samplers = new Map<string, { input?: string; output?: string }>();
+    for (const s of elements(lib.body, 'sampler')) {
+      const x: { input?: string; output?: string } = {};
+      for (const i of elements(s.body, 'input')) {
+        const sem = attr(i.tag, 'semantic'), src = (attr(i.tag, 'source') ?? '').replace(/^#/, '');
+        if (sem === 'INPUT') x.input = src; else if (sem === 'OUTPUT') x.output = src;
+      }
+      samplers.set(attr(s.tag, 'id') ?? '', x);
+    }
+    for (const c of elements(lib.body, 'channel')) {
+      const smp = samplers.get((attr(c.tag, 'source') ?? '').replace(/^#/, '')), tgt = attr(c.tag, 'target') ?? '';
+      const m = /^([^/]+)\/([^.(]+)(.*)$/.exec(tgt);
+      if (!smp?.input || !smp.output || !m) continue;
+      const ni = byId.get(m[1]!);
+      const ti = srcs.get(smp.input), vo = srcs.get(smp.output);
+      if (ni === undefined || !ti || !vo) continue;
+      (ch.get(ni) ?? ch.set(ni, []).get(ni)!).push({ sid: m[2]!, member: m[3]!.replace(/^\./, '').toUpperCase(), times: ti.data, values: vo.data, stride: vo.stride });
+    }
+  }
+  const chan = new Map<number, NodeChannel>();
+  let end = 0;
+  sn.forEach((n, i) => {
+    const bi = target(n.id, n.name, n.sid);
+    if (bi < 0) return;
+    const list = ch.get(i) ?? [];
+    const times = [...new Set(list.flatMap((c) => c.times))].sort((a, b) => a - b);
+    if (!times.length) times.push(0);
+    const pos: Array<[number, number[]]> = [], rot: Array<[number, number[]]> = [], scl: Array<[number, number[]]> = [];
+    for (const t of times) {
+      const xf = n.xf.map((x) => ({ ...x, v: x.v.slice() }));
+      for (const c of list) {
+        const x = xf.find((e) => e.sid === c.sid);
+        if (!x) continue;
+        const mem = c.member, idx = /^\((\d+)\)\((\d+)\)$/.exec(mem);
+        if (!mem) for (let k = 0; k < Math.min(c.stride, x.v.length); k++) x.v[k] = sample(c.times, c.values, c.stride, t, k);
+        else if (idx && x.type === 'matrix') x.v[+idx[1]! * 4 + +idx[2]!] = sample(c.times, c.values, c.stride, t, 0);
+        else {
+          const k = mem === 'ANGLE' ? 3 : mem === 'X' ? 0 : mem === 'Y' ? 1 : mem === 'Z' ? 2 : -1;
+          if (k >= 0) x.v[k] = sample(c.times, c.values, c.stride, t, 0);
+        }
+      }
+      const trs = matToTRS(xformMatrix(xf)), f = t * COLLADA_TPS;
+      pos.push([f, [...trs.t]]); rot.push([f, [...trs.q]]); scl.push([f, [...trs.s]]);
+      end = Math.max(end, t);
+    }
+    chan.set(bi, { pos, rot, scl });
+  });
+  return { kind: 'node', name, tps: COLLADA_TPS, chan, duration: end, frames: Math.round(end * COLLADA_TPS) + 1 };
 }

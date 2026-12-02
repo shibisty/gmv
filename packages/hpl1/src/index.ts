@@ -1,5 +1,7 @@
-// HPL Engine 1 (Penumbra): Collada levels with portal rooms and entity references (native), .ent entities, models via assimp.
+// HPL Engine 1 (Penumbra): Collada levels with portal rooms and entity references, .ent entities, skinned characters with
+// the entity's animation files, static models — all native (assimp only as a fallback for props parseCollada cannot read).
 import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
+import { MotionOnlyError } from '@gmvjs/core/types';
 import { EN } from './i18n';
 
 const ui: GamePreset['ui'] = { zUp: true };
@@ -19,7 +21,10 @@ export const hpl1Engine: EnginePlugin = defineEngine({
         const map = await import('./map');
         if (map.isHpl1Map(xml)) return map.loadHpl1Map(main, ctx, xml);
         if (/<COLLADA[^>]*\bversion="1\.[0-3]/.test(xml)) return map.loadHpl1Static(main, ctx, xml); // assimp fails on Collada 1.3
-        return (await import('@gmvjs/assimp')).loadWithAssimp(ctx.files, main);
+        const ch = await import('./character');
+        if (ch.isSkinned(xml)) return ch.loadHpl1Character(main, ctx, xml);
+        if (ch.isAnimationOnly(xml)) throw new MotionOnlyError(`${main.name}: в файле только анимация — откройте модель персонажа (…_base.dae или .ent) и добавьте её`);
+        try { return await map.loadHpl1Static(main, ctx, xml); } catch { return (await import('@gmvjs/assimp')).loadWithAssimp(ctx.files, main); }
       },
     },
     {
@@ -29,6 +34,6 @@ export const hpl1Engine: EnginePlugin = defineEngine({
     },
   ],
   games: [
-    game('penumbra', 'Penumbra: Overture / Black Plague / Requiem (HPL1)', 'Уровни maps/*.dae собираются целиком: комнаты, сущности _ref_ из .ent, материалы .mat. Модели персонажей (.dae со скелетом) — через assimp. Выберите «Папку игры» (redist) — модели и текстуры найдутся сами.'),
+    game('penumbra', 'Penumbra: Overture / Black Plague / Requiem (HPL1)', 'Уровни maps/*.dae собираются целиком: комнаты, сущности _ref_ из .ent, материалы .mat. Персонажи (…_base.dae или .ent) — со скелетом и анимациями из .ent. Выберите «Папку игры» (redist) — модели и текстуры найдутся сами.'),
   ],
 });
