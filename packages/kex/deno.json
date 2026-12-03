@@ -1,0 +1,21 @@
+{
+  "name": "@gmvjs/kex",
+  "version": "0.1.0",
+  "description": "gmv: KEX Engine (Nightdive) remasters — Doom 64, Quake, Quake II, DOOM + DOOM II: levels and models in 3D through @gmvjs/idtech1 / @gmvjs/idtech2, KEX .kpf packages",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./doom": "./src/remasters/doom.ts",
+    "./doom2": "./src/remasters/doom2.ts",
+    "./doom64": "./src/remasters/doom64.ts",
+    "./quake": "./src/remasters/quake.ts",
+    "./quake2": "./src/remasters/quake2.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}

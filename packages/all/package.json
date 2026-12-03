@@ -64,6 +64,7 @@
     "@gmvjs/idtech4": "^0.1.5",
     "@gmvjs/iw": "^0.1.2",
     "@gmvjs/j2me": "^0.1.2",
+    "@gmvjs/kex": "^0.1.0",
     "@gmvjs/lithtech": "^0.1.2",
     "@gmvjs/rage": "^0.1.2",
     "@gmvjs/real-virtuality3": "^0.1.2",

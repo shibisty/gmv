@@ -1,0 +1,86 @@
+{
+  "name": "@gmvjs/kex",
+  "version": "0.1.0",
+  "description": "gmv: KEX Engine (Nightdive) remasters — Doom 64, Quake, Quake II, DOOM + DOOM II: levels and models in 3D through @gmvjs/idtech1 / @gmvjs/idtech2, KEX .kpf packages",
+  "keywords": [
+    "gmv",
+    "kex",
+    "kex-engine",
+    "nightdive",
+    "remaster",
+    "doom-64",
+    "doom",
+    "doom-2",
+    "quake",
+    "quake-2",
+    "kpf",
+    "wad",
+    "bsp"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/kex#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/kex"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./doom": {
+      "gmv-source": "./src/remasters/doom.ts",
+      "types": "./dist/remasters/doom.d.ts",
+      "import": "./dist/remasters/doom.js"
+    },
+    "./doom2": {
+      "gmv-source": "./src/remasters/doom2.ts",
+      "types": "./dist/remasters/doom2.d.ts",
+      "import": "./dist/remasters/doom2.js"
+    },
+    "./doom64": {
+      "gmv-source": "./src/remasters/doom64.ts",
+      "types": "./dist/remasters/doom64.d.ts",
+      "import": "./dist/remasters/doom64.js"
+    },
+    "./quake": {
+      "gmv-source": "./src/remasters/quake.ts",
+      "types": "./dist/remasters/quake.d.ts",
+      "import": "./dist/remasters/quake.js"
+    },
+    "./quake2": {
+      "gmv-source": "./src/remasters/quake2.ts",
+      "types": "./dist/remasters/quake2.d.ts",
+      "import": "./dist/remasters/quake2.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.6",
+    "@gmvjs/idtech1": "^0.1.0",
+    "@gmvjs/idtech2": "^0.1.4"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

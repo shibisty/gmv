@@ -14,7 +14,7 @@ A package is named after the engine, not the publisher or series: `@gmvjs/4a` (M
 
 - the number is part of the engine's name: written together, `@gmvjs/unreal2`, `@gmvjs/idtech3`, `@gmvjs/cryengine1`, `@gmvjs/source2`, `@gmvjs/hpl2`, `@gmvjs/real-virtuality4`, `@gmvjs/creation1`, `@gmvjs/dunia1`, `@gmvjs/eagl4`;
 - the number is a product version rather than part of the name: with `-v`, `@gmvjs/xray-v1` (X-Ray 1.0–1.6), `@gmvjs/renderware-v3` (RenderWare 3.x);
-- the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/atmosfear`, `@gmvjs/silenthill`, `@gmvjs/segarally`, `@gmvjs/wolf3d`, `@gmvjs/black`, `@gmvjs/goldsrc`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
+- the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/atmosfear`, `@gmvjs/silenthill`, `@gmvjs/segarally`, `@gmvjs/wolf3d`, `@gmvjs/black`, `@gmvjs/goldsrc`, `@gmvjs/kex`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
 - the engine has no name: the package is named after the format, `@gmvjs/fce` (NFS III / High Stakes).
 
 Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. An engine branch that shares the package format stays in its family's package: Unreal Engine 1 games and Ubisoft's LEAD (Splinter Cell: Conviction, Blacklist) are presets of `@gmvjs/unreal2`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK). The other way round only for shared code: `@gmvjs/idtech2` → `@gmvjs/idtech4` (the MD5 parser for the Quake rerelease models).
@@ -64,6 +64,7 @@ viewer.start();
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
 | [`@gmvjs/idtech1`](packages/idtech1/README.md) | `doom` — Doom / The Ultimate Doom, SIGIL; `doom2` — Doom II, Final Doom, No Rest for the Living, the Master Levels, Legacy of Rust; `doom64` — Doom 64 remaster (WAD levels in 3D with textures, light and thing sprites) | core |
+| [`@gmvjs/kex`](packages/kex/README.md) | KEX Engine (Nightdive) remasters: `doom64` — Doom 64, `doom` / `doom2` — DOOM + DOOM II, `quake`, `quake2` (the presets of idtech1 / idtech2 under the KEX name), `.kpf` packages | core, idtech1, idtech2 |
 | [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake` — Quake (BSP maps, MDL); `quake2` — Quake II (BSP maps with the sky cube, MD2); rerelease MD5 models with their sequences, sprites `.spr` / `.sp2` | core, idtech4 |
 | [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` — Quake III Arena; `rtcw` — Return to Castle Wolfenstein; `et` — Wolfenstein: Enemy Territory (BSP maps, MD3 / MDC) | core, idtech2 |
 | [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3` — Doom 3; `doom3-bfg` — DOOM 3 BFG Edition (`.resources`, `.bproc`, `.bimage`); `quake4` — Quake 4 (.proc levels with entity models, MD5 models and animations) | core |
@@ -104,6 +105,7 @@ graph LR
   source2 --> source1
   creation1 --> gamebryo
   idtech3 --> idtech2
+  kex --> idtech1 & idtech2
   cryengine3 --> cryengine1
   rv4["real-virtuality4"] --> rv3
   unreal1 & unreal3 & unreal4 & unreal5 --> unreal2
@@ -133,7 +135,7 @@ gmv/
   packages/
     core/  renderer/  codecs/  collada/  assimp/  all/  test-utils/
     xray-v1/  4a/  vostok/  gamebryo/  creation1/  renderware-v3/  rage/  goldsrc/  source1/  source2/
-    idtech1/  idtech2/  idtech3/  idtech4/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
+    idtech1/  idtech2/  idtech3/  idtech4/  kex/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
     real-virtuality3/  real-virtuality4/  enfusion/  atmosfear/  silenthill/  segarally/  wolf3d/  black/  j2me/  lithtech/  fce/  eagl4/  spintires/  torque3d/
     hpl1/  hpl2/  iw/
   scripts/             build-package.mjs (one package), build-packages.mjs (all, by dependency),
