@@ -1,0 +1,64 @@
+{
+  "name": "@gmvjs/idtech1",
+  "version": "0.1.0",
+  "description": "gmv: id Tech 1 (Doom, Doom II, Final Doom, the rerelease, SIGIL, Legacy of Rust) — WAD levels in 3D: BSP-clipped floors and ceilings, composite wall textures, flats, sector light and thing sprites",
+  "keywords": [
+    "gmv",
+    "id-tech-1",
+    "doom",
+    "doom-2",
+    "wad",
+    "iwad",
+    "pwad",
+    "playpal"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/idtech1#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/idtech1"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./doom": {
+      "gmv-source": "./src/games/doom.ts",
+      "types": "./dist/games/doom.d.ts",
+      "import": "./dist/games/doom.js"
+    },
+    "./doom2": {
+      "gmv-source": "./src/games/doom2.ts",
+      "types": "./dist/games/doom2.d.ts",
+      "import": "./dist/games/doom2.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.6"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
