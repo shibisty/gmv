@@ -4,14 +4,19 @@ import type { Mesh, Model, Motion, VertexMotion } from '@gmvjs/core/types';
 
 export type FrameMesh = Mesh & { frames: { pos: Float32Array[]; nor: Float32Array[] } };
 
-/** Group frames into animations by name without trailing digits (stand01, stand02 -> stand). */
+/**
+ * Group frames into animations by name without trailing digits (stand01, stand02 -> stand; prowl_1 -> prowl).
+ * A name that comes back later in the list gets a number (attak, …, attak 2).
+ */
 export function groupMotions(names: string[], fps: number): VertexMotion[] {
-  const out: VertexMotion[] = [];
+  const out: VertexMotion[] = [], keyOf: string[] = [];
   names.forEach((n, i) => {
-    const base = n.replace(/\d+$/, '') || n, last = out[out.length - 1];
-    if (last && last.name === base) { last.count++; last.duration = last.count / fps; }
-    else out.push({ kind: 'vertex', name: base, start: i, count: 1, fps, duration: 1 / fps });
+    const base = n.replace(/\d+$/, '').replace(/[_\- ]+$/, '') || n, last = out[out.length - 1];
+    if (last && keyOf[keyOf.length - 1] === base) { last.count++; last.duration = last.count / fps; }
+    else { out.push({ kind: 'vertex', name: base, start: i, count: 1, fps, duration: 1 / fps }); keyOf.push(base); }
   });
+  const seen = new Map<string, number>();
+  for (const m of out) { const k = (seen.get(m.name) ?? 0) + 1; seen.set(m.name, k); if (k > 1) m.name = `${m.name} ${k}`; }
   return out.filter((m) => m.count > 1).length ? out : [{ kind: 'vertex', name: 'все кадры', start: 0, count: names.length, fps, duration: names.length / fps }];
 }
 

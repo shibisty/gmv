@@ -12,6 +12,18 @@ export const idtech2Engine: EnginePlugin = defineEngine({
   i18n: { en: EN },
   formats: [
     {
+      id: 'kex-md5', title: 'Quake / Quake II rerelease MD5', engine: 'idtech2', extensions: ['md5mesh'], status: 'beta',
+      // the KEX exporter's header; 2 > the Doom 3 MD5 format's 1, so rerelease models come here
+      sniff: (h) => (/MD5Version\s+10\s*\/\/\s*Parameters used during export/.test(String.fromCharCode(...h.subarray(0, 200))) && /commandline\s+""/.test(String.fromCharCode(...h.subarray(0, 256))) ? 2 : 0),
+      load: async (main, ctx) => (await import('./kexmd5')).loadKexMd5(main, ctx),
+    },
+    {
+      id: 'quake-sprite', title: 'Quake / Quake II sprite', engine: 'idtech2', extensions: ['spr', 'sp2'], status: 'beta',
+      // Quake IDSP v1 and Quake II IDS2; GoldSrc IDSP v2 sprites are not this format
+      sniff: (h) => (hasMagic(h, 'IDSP') && h[4] === 1 && !h[5] ? 1 : hasMagic(h, 'IDS2') ? 1 : 0),
+      load: async (main, ctx) => (await import('./sprite')).loadSprite(main, ctx),
+    },
+    {
       id: 'idtech-mdl', title: 'Quake MDL', engine: 'idtech2', extensions: ['mdl'], status: 'beta',
       sniff: (h) => (hasMagic(h, 'IDPO') ? 1 : 0),
       async load(main, ctx) {
@@ -45,9 +57,9 @@ export const idtech2Engine: EnginePlugin = defineEngine({
     },
   ],
   games: [
-    { id: 'quake', group: 'Игры', title: 'Quake (id Tech 2) — карты BSP, модели MDL', engine: 'idtech2', formats: ['quake-bsp', 'idtech-mdl'], ui: arch('pak'), status: 'beta', markers: ['id1/pak0.pak'],
+    { id: 'quake', group: 'Игры', title: 'Quake (id Tech 2) — карты BSP, модели MDL', engine: 'idtech2', formats: ['quake-bsp', 'idtech-mdl', 'kex-md5', 'quake-sprite'], ui: arch('pak'), status: 'beta', markers: ['id1/pak0.pak'],
       hint: 'Выберите «Папку игры» — id1 (или rerelease/id1, мод): pak-архивы откроются сами. Карты maps/*.bsp с освещением (цветным из .lit), монстрами и предметами; палитра gfx/palette.lmp берётся из pak0.pak.' },
-    { id: 'quake2', group: 'Игры', title: 'Quake II — карты BSP, модели MD2', engine: 'idtech2', formats: ['quake2-bsp', 'idtech-md2'], ui: arch('pak'), status: 'beta', markers: ['baseq2/pak0.pak'],
+    { id: 'quake2', group: 'Игры', title: 'Quake II — карты BSP, модели MD2', engine: 'idtech2', formats: ['quake2-bsp', 'idtech-md2', 'kex-md5', 'quake-sprite'], ui: arch('pak'), status: 'beta', markers: ['baseq2/pak0.pak'],
       hint: 'Выберите «Папку игры» — baseq2 (или rerelease/baseq2): pak-архивы откроются сами. Карты maps/*.bsp с текстурами .wal (палитра pics/colormap.pcx), освещением и моделями MD2 монстров и предметов.' },
   ],
 });

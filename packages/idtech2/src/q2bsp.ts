@@ -7,7 +7,7 @@ import { decodeTGA } from '@gmvjs/core/images/tga';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
-import { angleMatrix, buildFaces, entAngles, paletteImage, parseEntities, staticPart, vec3, type BspFace, type BspTex, type Ent } from './bspcommon';
+import { angleMatrix, skyCube, buildFaces, entAngles, paletteImage, parseEntities, staticPart, vec3, type BspFace, type BspTex, type Ent } from './bspcommon';
 import { loadMd2 } from './models';
 
 export const SURF = { LIGHT: 1, SKY: 4, WARP: 8, TRANS33: 0x10, TRANS66: 0x20, NODRAW: 0x80, HINT: 0x100, SKIP: 0x200, ALPHATEST: 0x02000000 } as const;
@@ -188,6 +188,16 @@ export async function loadQ2Bsp(main: VFile, ctx: LoadContext): Promise<Model> {
   const all = [...built.meshes, ...props];
   if (!all.length) throw new Error(`${main.name}: нет видимой геометрии`);
   const solid = all.filter((m) => !m.defaultHidden);
+  // 2D sky: worldspawn "sky" -> env/<sky><side>.tga (.pcx for the software renderer, .png in the rerelease)
+  const skyName = (world?.get('sky') ?? '').toLowerCase().trim();
+  if (skyName && solid.length) {
+    const found = new Map<string, string>();
+    for (const side of ['ft', 'rt', 'bk', 'lf', 'up', 'dn'])
+      for (const ext of ['tga', 'png', 'pcx']) { const p = `env/${skyName}${side}.${ext}`; if (await ctx.readPath(p)) { found.set(side, p); break; } }
+    const cube = skyCube(boundsOf(solid), skyName, (side) => found.get(side) ?? null, built.lightmap ? built.unlitUV : null);
+    all.push(...cube);
+    info.push(cube.length ? `Небо: ${skyName} — куб «небо · …» вокруг карты (${cube.length} сторон), по умолчанию скрыт` : `Небо: ${skyName} (env/${skyName}*.tga/.pcx не найдены)`);
+  }
   return { meshes: all, instances: B.scene, skeleton: null, motions: [], bounds: boundsOf(solid.length ? solid : all), flipZ: false, defaultZUp: true, cameraYaw: 0, info,
     ...(built.lightmap ? { lightmap: built.lightmap } : {}) };
 }

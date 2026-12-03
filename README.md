@@ -17,7 +17,7 @@ A package is named after the engine, not the publisher or series: `@gmvjs/4a` (M
 - the engine has no public version numbers: no number, `@gmvjs/4a`, `@gmvjs/vostok`, `@gmvjs/rage`, `@gmvjs/enfusion`, `@gmvjs/atmosfear`, `@gmvjs/silenthill`, `@gmvjs/segarally`, `@gmvjs/black`, `@gmvjs/goldsrc`, `@gmvjs/spintires`, `@gmvjs/lithtech`, `@gmvjs/gamebryo`, `@gmvjs/iw`;
 - the engine has no name: the package is named after the format, `@gmvjs/fce` (NFS III / High Stakes).
 
-Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. An engine branch that shares the package format stays in its family's package: Unreal Engine 1 games and Ubisoft's LEAD (Splinter Cell: Conviction, Blacklist) are presets of `@gmvjs/unreal2`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK).
+Bridges via export (Cast, PSK, glTF, Collada) live in their engine's package: `@gmvjs/iw/cod`, `@gmvjs/unreal4/ue4`, `@gmvjs/source2/gltf`, `@gmvjs/cryengine3/dae`. An engine branch that shares the package format stays in its family's package: Unreal Engine 1 games and Ubisoft's LEAD (Splinter Cell: Conviction, Blacklist) are presets of `@gmvjs/unreal2`. A newer engine version that needs code from an older one depends on it: `@gmvjs/creation1` → `@gmvjs/gamebryo`, `@gmvjs/idtech3` → `@gmvjs/idtech2`, `@gmvjs/cryengine3` → `@gmvjs/cryengine1`, `@gmvjs/real-virtuality4` → `@gmvjs/real-virtuality3`, `@gmvjs/unreal1/3/4/5` → `@gmvjs/unreal2` (PSK parsing), `@gmvjs/source2` → `@gmvjs/source1` (VPK). The other way round only for shared code: `@gmvjs/idtech2` → `@gmvjs/idtech4` (the MD5 parser for the Quake rerelease models).
 
 ```sh
 npm i @gmvjs/core @gmvjs/renderer @gmvjs/xray-v1             # npm
@@ -63,7 +63,7 @@ viewer.start();
 | [`@gmvjs/goldsrc`](packages/goldsrc/README.md) | `cs16` — Counter-Strike 1.6; `hl1` — Half-Life 1 (BSP v30 maps with WAD textures, MDL) | core |
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
-| [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake` — Quake (BSP maps, MDL); `quake2` — Quake II (BSP maps, MD2) | core |
+| [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake` — Quake (BSP maps, MDL); `quake2` — Quake II (BSP maps with the sky cube, MD2); rerelease MD5 models with their sequences, sprites `.spr` / `.sp2` | core, idtech4 |
 | [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` — Quake III Arena; `rtcw` — Return to Castle Wolfenstein; `et` — Wolfenstein: Enemy Territory (BSP maps, MD3 / MDC) | core, idtech2 |
 | [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3` — Doom 3; `doom3-bfg` — DOOM 3 BFG Edition (`.resources`, `.bproc`, `.bimage`); `quake4` — Quake 4 (.proc levels with entity models, MD5 models and animations) | core |
 | [`@gmvjs/unreal1`](packages/unreal1/README.md) | `ue1` — via PSK export (Unreal and UT99 are read natively by `@gmvjs/unreal2`) | core, unreal2 |

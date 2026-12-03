@@ -149,3 +149,28 @@ export function staticPart(m: Mesh, unlit: [number, number] | null): Mesh {
   return { ...rest, pos: Float32Array.from(m.pos), nor: Float32Array.from(m.nor), bone: new Float32Array(0), weight: new Float32Array(0), skinned: false,
     ...(unlit ? { uv2: new Float32Array(n * 2).map((_, k) => unlit[k & 1]!) } : {}) } as Mesh;
 }
+
+/**
+ * 2D sky cube around the level (Quake II R_DrawSkyBox, inherited by GoldSrc): sides ft +X, rt −Y, bk −X, lf +Y, up, dn,
+ * images `<prefix><side>`; hidden by default (it closes the view from outside). `texture(side)` gives the image path
+ * of a side or null when it is missing.
+ */
+export function skyCube(bounds: { min: number[]; max: number[] }, label: string, texture: (side: string) => string | null, unlit: [number, number] | null): Mesh[] {
+  const c = [0, 1, 2].map((k) => (bounds.min[k]! + bounds.max[k]!) / 2);
+  const s = 1.5 * Math.hypot(bounds.max[0]! - c[0]!, bounds.max[1]! - c[1]!, bounds.max[2]! - c[2]!) || 1000;
+  const sides: Array<[string, number[], number[]]> = [['ft', [1, 0, 0], [0, -1, 0]], ['rt', [0, -1, 0], [-1, 0, 0]], ['bk', [-1, 0, 0], [0, 1, 0]], ['lf', [0, 1, 0], [1, 0, 0]]];
+  const quads: Array<[string, (u: number, v: number) => number[], number[]]> = sides.map(([n, D, R]) => [n, (u: number, v: number) => [0, 1, 2].map((k) => c[k]! + s * (D[k]! + R[k]! * (2 * u - 1) + [0, 0, 1][k]! * (1 - 2 * v))), D]);
+  quads.push(['up', (u, v) => [c[0]! + s * (2 * v - 1), c[1]! + s * (1 - 2 * u), c[2]! + s], [0, 0, 1]]);
+  quads.push(['dn', (u, v) => [c[0]! + s * (1 - 2 * v), c[1]! + s * (1 - 2 * u), c[2]! - s], [0, 0, -1]]);
+  const out: Mesh[] = [];
+  for (const [n, P, D] of quads) {
+    const tex = texture(n);
+    if (!tex) continue;
+    const uv = [0, 0, 1, 0, 1, 1, 0, 1], pos = new Float32Array(12);
+    for (let i = 0; i < 4; i++) pos.set(P(uv[i * 2]!, uv[i * 2 + 1]!), i * 3);
+    out.push({ name: `небо · ${label}${n}`, texture: tex, vertexCount: 4, pos, nor: new Float32Array(12).map((_, i) => -D[i % 3]!), uv: Float32Array.from(uv),
+      ...(unlit ? { uv2: new Float32Array(8).map((_, k) => unlit[k & 1]!) } : {}),
+      bone: new Float32Array(0), weight: new Float32Array(0), indices: Uint16Array.from([0, 2, 1, 0, 3, 2]), skinned: false, defaultHidden: true });
+  }
+  return out;
+}
