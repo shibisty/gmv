@@ -54,6 +54,7 @@
     "./packages/unreal4",
     "./packages/unreal5",
     "./packages/vostok",
+    "./packages/wolf3d",
     "./packages/xray-v1"
   ]
 }

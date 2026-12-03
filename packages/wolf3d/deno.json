@@ -1,0 +1,18 @@
+{
+  "name": "@gmvjs/wolf3d",
+  "version": "0.1.0",
+  "description": "gmv: Wolfenstein 3D engine (Wolfenstein 3D, Spear of Destiny) — levels from GAMEMAPS in 3D with the walls, doors and sprites of VSWAP; the palette from the LZEXE-packed executable",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./wolf3d": "./src/games/wolf3d.ts",
+    "./sod": "./src/games/sod.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}
