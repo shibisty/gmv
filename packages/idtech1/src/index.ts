@@ -18,7 +18,7 @@ async function loadMap(main: VFile, ctx: LoadContext): Promise<Model> {
   const res = new Resources(chain);
   await res.init();
   const label = own ? own.name.toUpperCase() : 'Doom';
-  return buildLevel(parseMap(name, lumps), res, label);
+  return buildLevel(await parseMap(name, lumps), res, label);
 }
 
 export const idtech1Engine: EnginePlugin = defineEngine({

@@ -125,7 +125,8 @@ export async function openWad(file: BlobFile): Promise<Archive> {
 /**
  * The WADs a level of `own` takes its textures, flats, sprites and palette from, in lookup order: the level's own WAD,
  * its resource WADs (PWADs without levels named "<own>-*.wad" in the same folder, id24res.wad), then the IWAD of
- * its kind (E1M1… → the one with episodes, MAP01… → doom2.wad first), preferably from the same folder.
+ * its kind (E1M1… → the one with episodes, MAP01… → doom2.wad first), preferably from the same folder; then, for names
+ * still missing, the other PWADs without levels in the same folder.
  */
 export function wadChain(own: WadInfo, all: readonly WadInfo[], mapName: string): WadInfo[] {
   const chain = [own];
@@ -138,5 +139,7 @@ export function wadChain(own: WadInfo, all: readonly WadInfo[], mapName: string)
   const rank = (w: WadInfo) => (w.dir === own.dir ? 0 : 2) + (episodes ? (w.name === 'doom.wad' || w.name === 'doomu.wad' ? 0 : 1) : w.name === 'doom2.wad' ? 0 : 1);
   const iwad = iwads.sort((a, b) => rank(a) - rank(b))[0];
   if (iwad) chain.push(iwad);
+  // last resort: the other level-less PWADs of the folder (resource packs not named after the level's WAD)
+  for (const w of all) if (!chain.includes(w) && !w.iwad && !w.maps.length && w.dir === own.dir) chain.push(w);
   return chain;
 }

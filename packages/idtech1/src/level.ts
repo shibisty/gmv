@@ -150,8 +150,8 @@ async function build(map: DoomMap, res: Resources, label: string): Promise<Model
     polys++;
   };
   const walk = (child: number, poly: P2[], depth: number) => {
-    if (poly.length < 3 || depth > 200) return;
-    if (child & 0x8000) { leaf(child & 0x7fff, poly); return; }
+    if (poly.length < 3 || depth > 400) return;
+    if (child < 0) { leaf(-1 - child, poly); return; }
     const n = nodes[child];
     if (!n) return;
     walk(n.children[0], clip(poly, n.x, n.y, n.dx, n.dy, true), depth + 1);
@@ -165,8 +165,8 @@ async function build(map: DoomMap, res: Resources, label: string): Promise<Model
   const pointSector = (x: number, y: number) => {
     if (!nodes.length) return sectorOfSub(0);
     let c = nodes.length - 1;
-    for (let d = 0; d < 256 && !(c & 0x8000); d++) { const n = nodes[c]!; c = n.dy * (x - n.x) - n.dx * (y - n.y) > 0 ? n.children[0] : n.children[1]; }
-    return sectorOfSub(c & 0x7fff);
+    for (let d = 0; d < 400 && c >= 0; d++) { const n = nodes[c]; if (!n) return -1; c = n.dy * (x - n.x) - n.dx * (y - n.y) > 0 ? n.children[0] : n.children[1]; }
+    return c < 0 ? sectorOfSub(-1 - c) : -1;
   };
   const sprites = new Map<string, { b: Batch; name: string }>();
   const monsters = new Map<string, number>(), bySkill = [0, 0, 0];
@@ -228,7 +228,7 @@ async function build(map: DoomMap, res: Resources, label: string): Promise<Model
     `Секторов ${sectors.length}, линий ${lines.length}, подсекторов ${subsectors.length} (полигонов пола ${polys})${secrets ? `, секретов ${secrets}` : ''}`,
     `Объектов: ${things}; монстров на сложности «лёгкая» ${bySkill[0]}, «средняя» ${bySkill[1]}, «тяжёлая» ${bySkill[2]} (показаны все)${multi ? `; только для сетевой игры ${multi} не показаны` : ''}${unknown ? `; неизвестных типов ${unknown}` : ''}`,
     ...(monsters.size ? [`Монстры: ${[...monsters].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}`] : []),
-    ...(map.extendedNodes ? [`Узлы BSP в расширенном формате ${map.extendedNodes} — полы и потолки не построены`] : []),
+    ...(map.extendedNodes ? [map.extendedNodes.read ? `Узлы BSP в расширенном формате ${map.extendedNodes.format}` : `Узлы BSP в формате ${map.extendedNodes.format} не поддерживаются — полы и потолки не построены`] : []),
     `Ресурсы: ${res.chain.map((w) => w.name).join(' → ')}${res.palFound ? '' : ' (PLAYPAL не найден — в градациях серого)'}`,
     ...(missing.size ? [`Не найдены текстуры: ${[...missing].slice(0, 12).join(', ')}${missing.size > 12 ? '…' : ''}`] : []),
     ...(res.missingPatches.size ? [`Не найдены патчи: ${[...res.missingPatches].slice(0, 8).join(', ')}`] : []),

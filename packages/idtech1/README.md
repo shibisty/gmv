@@ -44,10 +44,10 @@ await session.openFolderArchives(folder);          // every WAD opens as an arch
 | `doom-map` | a level: walls, floors, ceilings (hidden), sector light, items and monsters | `.doommap` (virtual, inside the archive) | 🟡 beta |
 
 - **Walls:** per sidedef, as `r_segs.c` draws them: the middle texture of a one-sided line from floor to ceiling, the upper and lower textures of a two-sided line where the neighbouring ceiling is lower or the floor higher (no upper wall between two sky ceilings), the masked middle texture (alpha test, not tiled vertically). Pegging flags 8 / 16 and the sidedef offsets are applied; composite textures are assembled from `TEXTURE1/2` and `PNAMES` (tall patches too).
-- **Floors and ceilings:** the convex polygon of every subsector, cut from the map bounds by the BSP partition lines down to it and then by its own segs; world-aligned 64×64 flats. `F_SKY1` ceilings are left open.
+- **Floors and ceilings:** the convex polygon of every subsector (vanilla nodes or ZDoom extended XNOD / ZNOD), cut from the map bounds by the BSP partition lines down to it and then by its own segs; world-aligned 64×64 flats. `F_SKY1` ceilings are left open.
 - **Light:** the sector light level as vertex shade, with the game's fake contrast (walls along x darker, along y lighter).
 - **Things:** the spawn frame of every thing type (`info.c`) as two crossed quads of the front rotation (`A1`, `A0` or the mirrored half of a pair such as `A2A8`), with the sprite offsets; hanging things from the ceiling. Things of every skill level are shown; multiplayer-only things are not.
-- **Resources:** a level looks up textures, flats, sprites and `PLAYPAL` in its own WAD first, then in the resource WADs named after it in the same folder (`id1-res.wad`, `id1-tex.wad` for `id1.wad`) and `id24res.wad`, then in the IWAD of its kind (`E1M1`… → `doom.wad`, `MAP01`… → `doom2.wad`), preferably from the same folder.
+- **Resources:** a level looks up textures, flats, sprites and `PLAYPAL` in its own WAD first, then in the resource WADs named after it in the same folder (`id1-res.wad`, `id1-tex.wad` for `id1.wad`) and `id24res.wad`, then in the IWAD of its kind (`E1M1`… → `doom.wad`, `MAP01`… → `doom2.wad`), preferably from the same folder; names still missing are looked up in the other WADs without levels in the same folder.
 - **Units:** map units; X east, Y up, Z south.
 
 ## Dependencies
@@ -56,7 +56,7 @@ await session.openFolderArchives(folder);          // every WAD opens as an arch
 
 ## Not done yet
 
-- Hexen-format and UDMF levels; extended (ZDoom / DeePBSP) nodes — such a level is shown without floors and ceilings; the rerelease `.kpf` archives
+- Hexen-format and UDMF levels; GL nodes and DeePBSP nodes — such a level is shown without floors and ceilings (ZDoom XNOD / ZNOD nodes are read); the rerelease `.kpf` archives
 - The sky, animated flats and textures (`ANIMATED`, `SWITCHES`), light effects, moving sectors (doors and lifts are shown as in the map)
 - Thing types of ID24 / DEHACKED (shown in the info as unknown), sprite rotations other than the front
 - Full-screen graphics (menus, the status bar), sounds and music

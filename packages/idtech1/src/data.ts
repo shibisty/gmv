@@ -8,12 +8,14 @@
 // u8 topdelta (0xFF ends), u8 length, a pad byte, the pixels, a pad byte. Flats: 64×64 bytes. Composite wall textures:
 // TEXTURE1/2 = i32 count, i32 offsets; a texture is name[8], i32 masked, i16 width, height, i32 obsolete, i16 patch count,
 // then per patch i16 originx, originy, patch (an index in PNAMES: i32 count, name[8]…), stepdir, colormap.
+import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 import type { DecodedImage } from '@gmvjs/core/types';
 
 export interface Sector { floor: number; ceil: number; floorPic: string; ceilPic: string; light: number; special: number; tag: number }
 export interface Side { xoff: number; yoff: number; top: string; bottom: string; mid: string; sector: number }
 export interface Line { v1: number; v2: number; flags: number; special: number; tag: number; front: number; back: number }
 export interface Seg { v1: number; v2: number; line: number; side: number; offset: number }
+/** Children: a node number, or −1 − subsector number. */
 export interface Node { x: number; y: number; dx: number; dy: number; children: [number, number] }
 export interface Thing { x: number; y: number; angle: number; type: number; flags: number }
 export interface DoomMap {
@@ -22,35 +24,72 @@ export interface DoomMap {
   lines: Line[]; sides: Side[]; sectors: Sector[]; segs: Seg[];
   subsectors: Array<{ count: number; first: number }>;
   nodes: Node[]; things: Thing[];
-  /** NODES / SSECTORS / SEGS in an extended format (ZDoom XNOD / ZNOD, GL nodes): not read, the level has no floors. */
-  extendedNodes?: string;
+  /** Extended nodes read (XNOD / ZNOD), or a format not read (GL nodes): then the level has no floors. */
+  extendedNodes?: { format: string; read: boolean };
 }
 
 const dvOf = (u8: Uint8Array) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 export const name8 = (u8: Uint8Array, o: number) => { let s = ''; for (let i = 0; i < 8 && u8[o + i]; i++) s += String.fromCharCode(u8[o + i]!); return s.toUpperCase(); };
 
-export function parseMap(name: string, lumps: Map<string, Uint8Array>): DoomMap {
+export async function parseMap(name: string, lumps: Map<string, Uint8Array>): Promise<DoomMap> {
   if (lumps.has('BEHAVIOR')) throw new Error(`${name}: уровень в формате Hexen (BEHAVIOR) пока не поддерживается`);
   const need = (n: string) => { const l = lumps.get(n); if (!l) throw new Error(`${name}: нет лампа ${n}`); return l; };
-  const vx = need('VERTEXES'), v = dvOf(vx), verts = new Float64Array((vx.length >> 2) * 2);
-  for (let i = 0; i < verts.length; i++) verts[i] = v.getInt16(i * 2, true);
+  const vx = need('VERTEXES'), v = dvOf(vx), orgVerts = vx.length >> 2;
   const rows = <T>(u8: Uint8Array, size: number, f: (d: DataView, o: number) => T) => { const d = dvOf(u8), out: T[] = []; for (let o = 0; o + size <= u8.length; o += size) out.push(f(d, o)); return out; };
   const ld = need('LINEDEFS'), sd = need('SIDEDEFS'), sc = need('SECTORS');
   const none = (x: number) => (x === 0xffff ? -1 : x);
   const sig = (n: string) => { const l = lumps.get(n); return l && l.length >= 4 ? String.fromCharCode(l[0]!, l[1]!, l[2]!, l[3]!) : ''; };
   const ext = [sig('NODES'), sig('SSECTORS'), sig('SEGS')].find((s) => /^(XNOD|ZNOD|XGLN|ZGLN|XGL2|ZGL2|XGL3|ZGL3|gNd\d)/.test(s));
-  if (ext) for (const n of ['NODES', 'SSECTORS', 'SEGS']) lumps.set(n, new Uint8Array(0));
+  let segs: Seg[], subsectors: DoomMap['subsectors'], nodes: Node[], extra: number[] = [], extendedNodes: DoomMap['extendedNodes'];
+  if (ext === 'XNOD' || ext === 'ZNOD') {
+    const raw = lumps.get('NODES')!, x = ext === 'ZNOD' ? await inflateZlib(raw.subarray(4)) : raw.subarray(4);
+    ({ segs, subsectors, nodes, extra } = readXnod(x, orgVerts));
+    extendedNodes = { format: ext, read: true };
+  } else if (ext) {
+    segs = []; subsectors = []; nodes = []; extendedNodes = { format: ext, read: false };
+  } else {
+    const child = (c: number) => (c & 0x8000 ? -1 - (c & 0x7fff) : c);
+    segs = rows(lumps.get('SEGS') ?? new Uint8Array(0), 12, (d, o) => ({ v1: d.getUint16(o, true), v2: d.getUint16(o + 2, true), line: d.getUint16(o + 6, true), side: d.getInt16(o + 8, true), offset: d.getInt16(o + 10, true) }));
+    subsectors = rows(lumps.get('SSECTORS') ?? new Uint8Array(0), 4, (d, o) => ({ count: d.getUint16(o, true), first: d.getUint16(o + 2, true) }));
+    nodes = rows(lumps.get('NODES') ?? new Uint8Array(0), 28, (d, o) => ({ x: d.getInt16(o, true), y: d.getInt16(o + 2, true), dx: d.getInt16(o + 4, true), dy: d.getInt16(o + 6, true), children: [child(d.getUint16(o + 24, true)), child(d.getUint16(o + 26, true))] as [number, number] }));
+  }
+  const verts = new Float64Array(orgVerts * 2 + extra.length);
+  for (let i = 0; i < orgVerts * 2; i++) verts[i] = v.getInt16(i * 2, true);
+  verts.set(extra, orgVerts * 2);
   return {
-    ...(ext ? { extendedNodes: ext } : {}),
-    name, verts,
+    name, verts, segs, subsectors, nodes, ...(extendedNodes ? { extendedNodes } : {}),
     lines: rows(ld, 14, (d, o) => ({ v1: d.getUint16(o, true), v2: d.getUint16(o + 2, true), flags: d.getUint16(o + 4, true), special: d.getUint16(o + 6, true), tag: d.getUint16(o + 8, true), front: none(d.getUint16(o + 10, true)), back: none(d.getUint16(o + 12, true)) })),
     sides: rows(sd, 30, (d, o) => ({ xoff: d.getInt16(o, true), yoff: d.getInt16(o + 2, true), top: name8(sd, o + 4), bottom: name8(sd, o + 12), mid: name8(sd, o + 20), sector: d.getUint16(o + 28, true) })),
     sectors: rows(sc, 26, (d, o) => ({ floor: d.getInt16(o, true), ceil: d.getInt16(o + 2, true), floorPic: name8(sc, o + 4), ceilPic: name8(sc, o + 12), light: d.getInt16(o + 20, true), special: d.getInt16(o + 22, true), tag: d.getInt16(o + 24, true) })),
-    segs: rows(lumps.get('SEGS') ?? new Uint8Array(0), 12, (d, o) => ({ v1: d.getUint16(o, true), v2: d.getUint16(o + 2, true), line: d.getUint16(o + 6, true), side: d.getInt16(o + 8, true), offset: d.getInt16(o + 10, true) })),
-    subsectors: rows(lumps.get('SSECTORS') ?? new Uint8Array(0), 4, (d, o) => ({ count: d.getUint16(o, true), first: d.getUint16(o + 2, true) })),
-    nodes: rows(lumps.get('NODES') ?? new Uint8Array(0), 28, (d, o) => ({ x: d.getInt16(o, true), y: d.getInt16(o + 2, true), dx: d.getInt16(o + 4, true), dy: d.getInt16(o + 6, true), children: [d.getUint16(o + 24, true), d.getUint16(o + 26, true)] as [number, number] })),
     things: rows(need('THINGS'), 10, (d, o) => ({ x: d.getInt16(o, true), y: d.getInt16(o + 2, true), angle: d.getInt16(o + 4, true), type: d.getInt16(o + 6, true), flags: d.getInt16(o + 8, true) })),
   };
+}
+
+/**
+ * ZDoom extended nodes (XNOD; ZNOD is the same compressed with zlib), after the signature: u32 original vertices,
+ * u32 new vertices, new vertices as 16.16 x, y; u32 subsectors, u32 seg count each; u32 segs, each u32 v1, v2, u16 line,
+ * u8 side; u32 nodes, each i16 x, y, dx, dy, bbox[2][4], u32 children (bit 31: a subsector).
+ */
+export function readXnod(u8: Uint8Array, orgVerts: number): { segs: Seg[]; subsectors: DoomMap['subsectors']; nodes: Node[]; extra: number[] } {
+  const d = dvOf(u8);
+  let p = 0;
+  const u32 = () => { const x = d.getUint32(p, true); p += 4; return x; };
+  const org = u32(), nNew = u32(), extra: number[] = [];
+  for (let i = 0; i < nNew; i++) { extra.push(d.getInt32(p, true) / 65536, d.getInt32(p + 4, true) / 65536); p += 8; }
+  // vertex numbers ≥ the count stated here are new vertices, placed right after the map's own ones
+  const vert = (i: number) => (i < org ? i : orgVerts + (i - org));
+  const subsectors: DoomMap['subsectors'] = [];
+  let first = 0;
+  for (let i = 0, n = u32(); i < n; i++) { const c = u32(); subsectors.push({ count: c, first }); first += c; }
+  const segs: Seg[] = [];
+  for (let i = 0, n = u32(); i < n; i++) { segs.push({ v1: vert(d.getUint32(p, true)), v2: vert(d.getUint32(p + 4, true)), line: d.getUint16(p + 8, true), side: u8[p + 10]!, offset: 0 }); p += 11; }
+  const nodes: Node[] = [];
+  const child = (c: number) => (c & 0x80000000 ? -1 - (c & 0x7fffffff) : c);
+  for (let i = 0, n = u32(); i < n; i++) {
+    nodes.push({ x: d.getInt16(p, true), y: d.getInt16(p + 2, true), dx: d.getInt16(p + 4, true), dy: d.getInt16(p + 6, true), children: [child(d.getUint32(p + 24, true)), child(d.getUint32(p + 28, true))] });
+    p += 32;
+  }
+  return { segs, subsectors, nodes, extra };
 }
 
 /** An 8-bit picture: palette indices with 0..255 and −1 (transparent). */

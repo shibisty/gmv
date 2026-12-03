@@ -72,7 +72,7 @@ describe('Doom WAD', () => {
     const { name, lumps } = unpackMap(await a.read(a.lookup('maps/map01.doommap')!));
     const res = new Resources([own]);
     await res.init();
-    const m = await buildLevel(parseMap(name, lumps), res, 'DOOM2.WAD');
+    const m = await buildLevel(await parseMap(name, lumps), res, 'DOOM2.WAD');
     const names = m.meshes.map((x) => x.name);
     expect(names).toEqual(['WALL', 'пол FLOOR', 'потолок CEIL', 'имп']);
     const wall = m.meshes[0]!;
@@ -94,8 +94,8 @@ describe('Doom WAD', () => {
     const id1 = await mk('id1.wad', 'PWAD', 'MAP01'), res = await mk('id1-res.wad', 'PWAD', null), extras = await mk('extras.wad', 'PWAD', null);
     const sigil = await mk('sigil.wad', 'PWAD', 'E5M1');
     const all: WadInfo[] = [tnt, doom2, doom, id1, res, extras, sigil];
-    expect(wadChain(id1, all, 'MAP01').map((w) => w.name)).toEqual(['id1.wad', 'id1-res.wad', 'doom2.wad']);
-    expect(wadChain(sigil, all, 'E5M1').map((w) => w.name)).toEqual(['sigil.wad', 'doom.wad']);
+    expect(wadChain(id1, all, 'MAP01').map((w) => w.name)).toEqual(['id1.wad', 'id1-res.wad', 'doom2.wad', 'extras.wad']);
+    expect(wadChain(sigil, all, 'E5M1').map((w) => w.name)).toEqual(['sigil.wad', 'doom.wad', 'id1-res.wad', 'extras.wad']);
     expect(wadChain(tnt, all, 'MAP01').map((w) => w.name)).toEqual(['tnt.wad']);
   });
 });
