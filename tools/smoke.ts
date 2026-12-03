@@ -87,10 +87,12 @@ async function checkRoots(roots: string[]): Promise<void> {
   }
   const archives = files.filter((f) => reg.isArchive(f.name)), loose = files.filter((f) => !reg.isArchive(f.name));
   if (loose.length) s.addFolder(loose);
+  // companions named by the archive plugins (Wolf3D MAPHEAD / VSWAP, game executables) go along with every archive, as when selected together
+  const companion = (f: BlobFile) => reg.archives.some((p) => p.companionNames?.test(f.name));
   for (const a of archives) {
     const before = s.archives.length;
     const off = s.on('status', (e) => { if (e.error) archiveLog.push(`- ${a.name}: ${e.text}`); });
-    await s.addArchives([a, ...archives.filter((x) => x !== a && /\.(dir|vpk)$/i.test(x.name))]);
+    await s.addArchives([a, ...archives.filter((x) => x !== a && (/\.(dir|vpk)$/i.test(x.name) || companion(x))), ...loose.filter(companion)]);
     off();
     const added = s.archives.slice(before);
     for (const x of added) archiveLog.push(`- ${x.name} (${x.kind} v${x.version}): записей ${x.entries.length}`);
