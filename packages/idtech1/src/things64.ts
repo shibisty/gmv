@@ -1,0 +1,17 @@
+// Doom 64 (Doom 64 EX info.cc): doomednum → spawn sprite frame; ":m" a monster, ":c<h>" hangs from the ceiling,
+// ":p<n>" drawn through the palette lump PAL<sprite><n>.
+export const THINGS64: Record<number, string> = {
+  0: 'SPOTA', 5: 'BKEYA', 6: 'YKEYA', 8: 'BPAKA', 9: 'POSSA:m:p1', 13: 'RKEYA', 14: 'SPOTA', 16: 'CYBRF:m', 17: 'CELPA', 24: 'A027A',
+  34: 'CANDA', 38: 'RSKUA', 39: 'YSKUA', 40: 'BSKUA', 58: 'SARGB:m:p1', 67: 'FATTA:m', 68: 'BSPIA:m', 69: 'BOSSA:m', 71: 'PAINA:m',
+  82: 'SGN2A', 83: 'MEGAA', 84: 'LSRGA', 89: 'SPOTA', 90: 'SPOTA', 1001: 'BAR1A', 1003: 'A031A', 1005: 'A006A', 1006: 'A021A:c95',
+  1007: 'A003A:c83', 1008: 'A020A', 1009: 'A014A', 1010: 'A016A', 1011: 'A027A', 1012: 'A008A', 1013: 'A007A', 1014: 'A015A:c95',
+  1015: 'LMP1A:c54', 1016: 'LMP2A:c12', 1017: 'A001A:c91', 1018: 'A012A:c101', 1019: 'A010A:c58', 1020: 'A018A:c80', 1022: 'A017A',
+  1023: 'A026A', 1024: 'A022A', 1025: 'A032A', 1028: 'A028A', 1029: 'A029A', 1031: 'A035A', 1032: 'A036A', 1033: 'BFLMA', 1034: 'RFLMA',
+  1035: 'YFLMA', 1036: 'TRE3A', 1037: 'TRE2A', 1038: 'TRE1A', 1039: 'A030A', 1042: 'ART1A', 1043: 'ART2A', 1044: 'ART3A', 1045: 'A013A',
+  1046: 'A019A:c56', 1047: 'A004A:c64', 1048: 'A005A:c60', 1049: 'A023A:c98', 1050: 'A033A', 1051: 'A034A', 2001: 'SHOTA', 2002: 'MGUNA',
+  2003: 'LAUNA', 2004: 'PLSMA', 2005: 'CSAWA', 2006: 'BFUGA', 2007: 'CLIPA', 2008: 'SHELA', 2010: 'RCKTA', 2011: 'STIMA', 2012: 'MEDIA',
+  2013: 'SOULA', 2014: 'BON1A', 2015: 'BON2A', 2018: 'ARM1A', 2019: 'ARM2A', 2022: 'PINVA', 2023: 'PSTRA', 2024: 'PINSA', 2025: 'SUITA',
+  2026: 'PMAPA', 2045: 'PVISA', 2046: 'BROKA', 2047: 'CELLA', 2048: 'AMMOA', 2049: 'SBOXA', 2050: 'SPOTA', 2051: 'FIREA', 3001: 'TROOA:m',
+  3002: 'SARGB:m', 3003: 'BOSSA:m:p1', 3004: 'POSSA:m', 3005: 'HEADA:m', 3006: 'SKULA:m', 3007: 'TROOA:m:p1', 3008: 'PLAYE:m:p1',
+  3009: 'PLAYE:m:p2', 3010: 'PLAYE:m', 3013: 'RECTA:m', 3014: 'CYBRF:m',
+};

@@ -1,6 +1,7 @@
 // WAD (Doom, Doom II, Final Doom, the 2024 rerelease, SIGIL, Legacy of Rust): "IWAD"/"PWAD", i32 lump count,
 // i32 directory offset; directory entries are i32 offset, i32 size, char name[8].
-// Lumps between markers form namespaces: F_START…F_END / FF_START…FF_END (flats), S_/SS_ (sprites), P_/PP_ (patches).
+// Lumps between markers form namespaces: F_START…F_END / FF_START…FF_END (flats), S_/SS_ (sprites), P_/PP_ (patches),
+// T_ (Doom 64: wall and floor textures, PNG in the remaster). Doom 64 levels are WADs of their own inside MAP01….
 // A map is a marker lump (E1M1, MAP01…) followed by THINGS, LINEDEFS, SIDEDEFS, VERTEXES, SEGS, SSECTORS, NODES,
 // SECTORS, REJECT, BLOCKMAP (BEHAVIOR in the Hexen format).
 // The archive lists maps/<name>.doommap (a virtual file packing the map lumps) and the other lumps by namespace:
@@ -9,12 +10,12 @@
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import type { Archive, ArchiveEntry, BlobFile } from '@gmvjs/core/types';
 
-export type Namespace = 'flats' | 'sprites' | 'patches' | 'lumps';
+export type Namespace = 'flats' | 'sprites' | 'patches' | 'textures' | 'lumps';
 export interface Lump { name: string; off: number; size: number }
 interface Entry extends ArchiveEntry { read: () => Promise<Uint8Array> }
 
-export const MAP_LUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP', 'BEHAVIOR'];
-const KEEP = new Set(['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'BEHAVIOR']);
+export const MAP_LUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP', 'BEHAVIOR', 'LEAFS', 'LIGHTS', 'MACROS'];
+const KEEP = new Set(['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'BEHAVIOR', 'LEAFS', 'LIGHTS']);
 
 /** A WAD opened as an archive: what levels need to find their textures. */
 export interface WadInfo {
@@ -28,6 +29,8 @@ export interface WadInfo {
   ns: Record<Namespace, Map<string, Lump>>;
   /** Sprite lump names (for the frame and rotation lookup). */
   spriteNames: string[];
+  /** Doom 64: the lumps between T_START and T_END in order (levels refer to them by a hash of the name). */
+  textureNames: string[];
   read(l: Lump): Promise<Uint8Array>;
 }
 
@@ -46,9 +49,11 @@ export function readDirectory(head: Uint8Array, dir: Uint8Array): { iwad: boolea
 }
 
 /** Namespaces by marker lumps; map lumps are left out. */
-export function classify(lumps: readonly Lump[]): { maps: Array<{ name: string; lumps: Lump[] }>; ns: Record<Namespace, Map<string, Lump>> } {
-  const ns: Record<Namespace, Map<string, Lump>> = { flats: new Map(), sprites: new Map(), patches: new Map(), lumps: new Map() };
-  const maps: Array<{ name: string; lumps: Lump[] }> = [];
+export interface MapLumps { name: string; lumps: Lump[]; /** Doom 64: the level is a WAD of its own inside this lump. */ nested?: Lump }
+
+export function classify(lumps: readonly Lump[]): { maps: MapLumps[]; ns: Record<Namespace, Map<string, Lump>>; textureNames: string[] } {
+  const ns: Record<Namespace, Map<string, Lump>> = { flats: new Map(), sprites: new Map(), patches: new Map(), textures: new Map(), lumps: new Map() };
+  const maps: MapLumps[] = [], textureNames: string[] = [];
   let cur: Namespace = 'lumps';
   for (let i = 0; i < lumps.length; i++) {
     const l = lumps[i]!, n = l.name;
@@ -56,13 +61,15 @@ export function classify(lumps: readonly Lump[]): { maps: Array<{ name: string; 
       const own: Lump[] = [];
       while (i + 1 < lumps.length && MAP_LUMPS.includes(lumps[i + 1]!.name)) own.push(lumps[++i]!);
       if (own.some((x) => x.name === 'THINGS')) { maps.push({ name: n, lumps: own }); continue; }
+      if (l.size >= 12 && isMapName(n)) { maps.push({ name: n, lumps: [], nested: l }); continue; }
     }
-    const m = /^([FSP])\d?\1?_(START|END)$/.exec(n);
-    if (m) { cur = m[2] === 'END' ? 'lumps' : m[1] === 'F' ? 'flats' : m[1] === 'S' ? 'sprites' : 'patches'; continue; }
+    const m = /^([FSPT])\d?\1?_(START|END)$/.exec(n);
+    if (m) { cur = m[2] === 'END' ? 'lumps' : m[1] === 'F' ? 'flats' : m[1] === 'S' ? 'sprites' : m[1] === 'T' ? 'textures' : 'patches'; continue; }
+    if (cur === 'textures') textureNames.push(n);
     if (l.size === 0) continue;
-    ns[cur].set(n, l);
+    if (cur !== 'textures' || !ns.textures.has(n)) ns[cur].set(n, l);
   }
-  return { maps, ns };
+  return { maps, ns, textureNames };
 }
 
 /** Virtual map file: "DMAP", u8 name length, name, u8 lump count, then per lump name[8], u32 size, data. */
@@ -98,7 +105,7 @@ export function unpackMap(u8: Uint8Array): { name: string; lumps: Map<string, Ui
 }
 
 const dirOf = (f: BlobFile) => { const p = ((f as { webkitRelativePath?: string }).webkitRelativePath || f.name).replace(/\\/g, '/'); return p.slice(0, p.lastIndexOf('/') + 1).toLowerCase(); };
-const EXT: Record<Namespace, string> = { flats: 'flat', sprites: 'lmp', patches: 'lmp', lumps: 'lmp' };
+const EXT: Record<Namespace, string> = { flats: 'flat', sprites: 'lmp', patches: 'lmp', textures: 'lmp', lumps: 'lmp' };
 
 export async function openWad(file: BlobFile): Promise<Archive> {
   const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
@@ -106,19 +113,30 @@ export async function openWad(file: BlobFile): Promise<Archive> {
   const hv = new DataView(head.buffer), count = hv.getInt32(4, true), dirOff = hv.getInt32(8, true);
   if (count < 0 || dirOff < 12 || dirOff + count * 16 > file.size) throw new Error(`${file.name}: повреждённый каталог WAD`);
   const { iwad, lumps } = readDirectory(head, await readRange(file, dirOff, dirOff + count * 16));
-  const { maps, ns } = classify(lumps);
+  const { maps, ns, textureNames } = classify(lumps);
   const read = (l: Lump) => readRange(file, l.off, l.off + l.size);
   const entries: Entry[] = [];
   for (const m of [...maps].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))) {
+    if (m.nested) {
+      // Doom 64: MAP01… is a WAD holding the level's lumps
+      const nested = m.nested;
+      entries.push({ path: `maps/${m.name.toLowerCase()}.doommap`, size: nested.size, read: async () => {
+        const u8 = await read(nested), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+        const count = dv.getInt32(4, true), off = dv.getInt32(8, true);
+        const inner = readDirectory(u8.subarray(0, 12), u8.subarray(off, off + count * 16)).lumps.filter((l) => KEEP.has(l.name));
+        return packMap(m.name, inner.map((l) => ({ name: l.name, data: u8.subarray(l.off, l.off + l.size) })));
+      } });
+      continue;
+    }
     const own = m.lumps.filter((l) => KEEP.has(l.name));
     entries.push({ path: `maps/${m.name.toLowerCase()}.doommap`, size: own.reduce((n, l) => n + l.size, 0),
       read: async () => packMap(m.name, await Promise.all(own.map(async (l) => ({ name: l.name, data: await read(l) })))) });
   }
-  for (const k of ['flats', 'sprites', 'patches', 'lumps'] as Namespace[])
+  for (const k of ['flats', 'sprites', 'patches', 'textures', 'lumps'] as Namespace[])
     for (const [n, l] of ns[k]) entries.push({ path: `${k}/${n.toLowerCase()}.${EXT[k]}`, size: l.size, read: () => read(l) });
   const archive = createArchive<Entry>({ name: file.name, kind: 'doom-wad', version: iwad ? 1 : 2, entries, read: (e) => e.read() });
   WADS.set(archive, { archive, name: file.name.replace(/^.*[\\/]/, '').toLowerCase(), dir: dirOf(file), iwad, maps: maps.map((m) => m.name), ns,
-    spriteNames: [...ns.sprites.keys()], read });
+    spriteNames: [...ns.sprites.keys()], textureNames, read });
   return archive;
 }
 

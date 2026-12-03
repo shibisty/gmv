@@ -1,5 +1,5 @@
 // id Tech 1 (id Software, 1993): Doom, Doom II, Final Doom (TNT: Evilution, The Plutonia Experiment), the 2024
-// rerelease (No Rest for the Living, the Master Levels, SIGIL, Legacy of Rust). WADs open as archives of levels; a level
+// rerelease (No Rest for the Living, the Master Levels, SIGIL, Legacy of Rust) and the Doom 64 remaster (2020). WADs open as archives of levels; a level
 // is built in 3D with its walls, BSP-cut floors and ceilings, sector light and thing sprites, with the textures, flats,
 // sprites and palette of its WAD, its resource WADs and the IWAD (wad.ts wadChain).
 import { defineEngine, type EnginePlugin, type LoadContext } from '@gmvjs/core/plugin';
@@ -18,7 +18,8 @@ async function loadMap(main: VFile, ctx: LoadContext): Promise<Model> {
   const res = new Resources(chain);
   await res.init();
   const label = own ? own.name.toUpperCase() : 'Doom';
-  return buildLevel(await parseMap(name, lumps), res, label);
+  const textures = chain.find((w) => w.textureNames.length)?.textureNames ?? [];
+  return buildLevel(await parseMap(name, lumps, textures), res, label);
 }
 
 export const idtech1Engine: EnginePlugin = defineEngine({
@@ -49,5 +50,9 @@ export const idtech1Engine: EnginePlugin = defineEngine({
       markers: ['base/DOOM2.WAD', 'DOOM2.WAD', 'rerelease/doom2.wad', 'doom2.wad', 'TNT.WAD', 'PLUTONIA.WAD'],
       ui: { archives: true, archiveExts: ['wad'], archiveLabel: 'Открыть WAD…' },
       hint: 'Выберите «Папку игры» (Doom 2 или rerelease) — WAD откроются сами: уровни maps/map01.doommap… PWAD (nerve.wad, masterlevels.wad, id1.wad «Legacy of Rust») берут текстуры у своих ресурсных WAD (id1-res, id1-tex) и у doom2.wad.' },
+    { id: 'doom64', group: 'Игры', title: 'Doom 64 (ремастер 2020) — уровни в 3D (DOOM64.WAD)', engine: 'idtech1', formats: ['doom-map'], status: 'beta',
+      markers: ['DOOM64.WAD'],
+      ui: { archives: true, archiveExts: ['wad'], archiveLabel: 'Открыть DOOM64.WAD…' },
+      hint: 'Выберите «Папку игры» Doom 64 или откройте DOOM64.WAD — уровни maps/map01.doommap… с цветным светом секторов, текстурами и спрайтами ремастера (PNG), предметами и монстрами всех уровней сложности. Потолки скрыты по умолчанию.' },
   ],
 });

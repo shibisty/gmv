@@ -3,6 +3,7 @@
 import { composeTexture, readPicture, readPnames, readTextures, toImage, type Picture, type TexDef } from './data';
 import type { Lump, Namespace, WadInfo } from './wad';
 import type { DecodedImage } from '@gmvjs/core/types';
+import { decodePng, isPng, paint, type PngImage } from './png';
 
 export interface Tex { image: DecodedImage; masked: DecodedImage; width: number; height: number }
 export interface SpriteImg { image: DecodedImage; left: number; top: number; flip: boolean }
@@ -47,8 +48,26 @@ export class Resources {
   }
 
   /** A composite wall texture: opaque (holes black, as the game draws one-sided walls) and masked (holes see-through). */
+  private pngs = new Map<string, PngImage | null>();
+  private async png(ns: Namespace[], name: string): Promise<PngImage | null> {
+    const key = ns.join() + ':' + name;
+    if (this.pngs.has(key)) return this.pngs.get(key)!;
+    const hit = this.find(ns, name);
+    let img: PngImage | null = null;
+    if (hit) { const u8 = await this.read(...hit); if (isPng(u8)) img = await decodePng(u8); }
+    this.pngs.set(key, img);
+    return img;
+  }
+
   async texture(name: string): Promise<Tex | null> {
     if (!name || name === '-') return null;
+    // Doom 64 remaster: textures are PNG lumps between T_START and T_END
+    const png = await this.png(['textures'], name);
+    if (png) {
+      const opaque = { width: png.width, height: png.height, rgba: png.image.rgba!.slice() };
+      for (let i = 3; i < opaque.rgba.length; i += 4) opaque.rgba[i] = 255;
+      return { image: opaque, masked: png.image, width: png.width, height: png.height };
+    }
     for (const w of this.chain) {
       const def = this.texDefs.get(w)?.get(name);
       if (!def) continue;
@@ -62,6 +81,8 @@ export class Resources {
   }
 
   async flat(name: string): Promise<DecodedImage | null> {
+    const png = (await this.png(['flats'], name)) ?? (await this.png(['textures'], name));
+    if (png) return png.image;
     const hit = this.find(['flats'], name);
     if (!hit) return null;
     const u8 = await this.read(...hit), size = u8.length >= 4096 ? 64 : Math.floor(Math.sqrt(u8.length));
@@ -70,7 +91,7 @@ export class Resources {
   }
 
   /** The front view of a sprite frame ("TROOA"): rotation 0 or 1, possibly the mirrored half of a pair (TROOA2A8). */
-  async sprite(frame: string): Promise<SpriteImg | null> {
+  async sprite(frame: string, palette = 0): Promise<SpriteImg | null> {
     for (const w of this.chain) {
       let lump: string | null = null, flip = false;
       for (const n of w.spriteNames) {
@@ -79,6 +100,14 @@ export class Resources {
         if (n.length >= 8 && n.slice(6, 8) === frame[4] + '1') { lump = n; flip = true; }
       }
       if (!lump) continue;
+      const png = await this.png(['sprites'], lump);
+      if (png) {
+        let image = png.image;
+        // Doom 64: monster variants are the same sprite through another palette (PALTROO1: the nightmare imp)
+        const pal = palette && png.indices ? this.find(['lumps'], `PAL${frame.slice(0, 4)}${palette}`) : null;
+        if (pal) { image = { width: png.width, height: png.height, rgba: new Uint8Array(png.width * png.height * 4) }; paint(image, png.indices!, await this.read(...pal), png.trns); }
+        return { image, left: png.left, top: png.top, flip };
+      }
       const pic = await this.picture(['sprites'], lump);
       if (!pic) continue;
       return { image: toImage(pic, this.pal), left: pic.left, top: pic.top, flip };

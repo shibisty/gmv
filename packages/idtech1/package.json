@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/idtech1",
   "version": "0.1.0",
-  "description": "gmv: id Tech 1 (Doom, Doom II, Final Doom, the rerelease, SIGIL, Legacy of Rust) — WAD levels in 3D: BSP-clipped floors and ceilings, composite wall textures, flats, sector light and thing sprites",
+  "description": "gmv: id Tech 1 (Doom, Doom II, Final Doom, the rerelease, SIGIL, Legacy of Rust, Doom 64) — WAD levels in 3D: BSP-clipped floors and ceilings, composite wall textures, flats, sector light and thing sprites",
   "keywords": [
     "gmv",
     "id-tech-1",
@@ -10,7 +10,8 @@
     "wad",
     "iwad",
     "pwad",
-    "playpal"
+    "playpal",
+    "doom-64"
   ],
   "license": "MIT",
   "author": "Alexander Shibisty",
@@ -40,6 +41,11 @@
       "gmv-source": "./src/games/doom2.ts",
       "types": "./dist/games/doom2.d.ts",
       "import": "./dist/games/doom2.js"
+    },
+    "./doom64": {
+      "gmv-source": "./src/games/doom64.ts",
+      "types": "./dist/games/doom64.d.ts",
+      "import": "./dist/games/doom64.js"
     }
   },
   "main": "./dist/index.js",

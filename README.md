@@ -63,7 +63,7 @@ viewer.start();
 | [`@gmvjs/goldsrc`](packages/goldsrc/README.md) | `cs16` — Counter-Strike 1.6; `hl1` — Half-Life 1 (BSP v30 maps with WAD textures, MDL) | core |
 | [`@gmvjs/source1`](packages/source1/README.md) | `hl2` — HL2, CS:S, TF2, GMod…; `vtmb` — Vampire: The Masquerade – Bloodlines | core |
 | [`@gmvjs/source2`](packages/source2/README.md) | `cs2` — Counter-Strike 2 (vmdl_c models, vmap_c maps, vmat_c / vtex_c); `gltf` — Dota 2, HL: Alyx via glTF export | core, codecs, source1, assimp |
-| [`@gmvjs/idtech1`](packages/idtech1/README.md) | `doom` — Doom / The Ultimate Doom, SIGIL; `doom2` — Doom II, Final Doom, No Rest for the Living, the Master Levels, Legacy of Rust (WAD levels in 3D with textures, light and thing sprites) | core |
+| [`@gmvjs/idtech1`](packages/idtech1/README.md) | `doom` — Doom / The Ultimate Doom, SIGIL; `doom2` — Doom II, Final Doom, No Rest for the Living, the Master Levels, Legacy of Rust; `doom64` — Doom 64 remaster (WAD levels in 3D with textures, light and thing sprites) | core |
 | [`@gmvjs/idtech2`](packages/idtech2/README.md) | `quake` — Quake (BSP maps, MDL); `quake2` — Quake II (BSP maps with the sky cube, MD2); rerelease MD5 models with their sequences, sprites `.spr` / `.sp2` | core, idtech4 |
 | [`@gmvjs/idtech3`](packages/idtech3/README.md) | `quake3` — Quake III Arena; `rtcw` — Return to Castle Wolfenstein; `et` — Wolfenstein: Enemy Territory (BSP maps, MD3 / MDC) | core, idtech2 |
 | [`@gmvjs/idtech4`](packages/idtech4/README.md) | `doom3` — Doom 3; `doom3-bfg` — DOOM 3 BFG Edition (`.resources`, `.bproc`, `.bimage`); `quake4` — Quake 4 (.proc levels with entity models, MD5 models and animations) | core |

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { composeTexture, parseMap, readPicture, readPnames, readTextures } from '../src/data';
+import { deflateSync } from 'node:zlib';
+import { composeTexture, parseMap, readPicture, readPnames, readTextures, textureHash } from '../src/data';
+import { decodePng } from '../src/png';
 import { buildLevel } from '../src/level';
 import { Resources } from '../src/res';
 import { classify, openWad, packMap, unpackMap, wadChain, wadInfo, type WadInfo } from '../src/wad';
@@ -97,5 +99,60 @@ describe('Doom WAD', () => {
     expect(wadChain(id1, all, 'MAP01').map((w) => w.name)).toEqual(['id1.wad', 'id1-res.wad', 'doom2.wad', 'extras.wad']);
     expect(wadChain(sigil, all, 'E5M1').map((w) => w.name)).toEqual(['sigil.wad', 'doom.wad', 'id1-res.wad', 'extras.wad']);
     expect(wadChain(tnt, all, 'MAP01').map((w) => w.name)).toEqual(['tnt.wad']);
+  });
+});
+
+describe('Doom 64 (remaster)', () => {
+  const chunk = (type: string, data: number[]) => { const b = [...type].map((c) => c.charCodeAt(0)); return [...be32(data.length), ...b, ...data, 0, 0, 0, 0]; };
+  const be32 = (...v: number[]) => v.flatMap((x) => [(x >>> 24) & 255, (x >> 16) & 255, (x >> 8) & 255, x & 255]);
+  /** An indexed 4-bit PNG (filter 0 rows) with a 16-colour palette, index 0 transparent, and grAb offsets. */
+  const png = (w: number, h: number, index: number, grab?: [number, number]) => {
+    const rows: number[] = [];
+    for (let y = 0; y < h; y++) { rows.push(0); for (let x = 0; x < Math.ceil(w / 2); x++) rows.push((index << 4) | index); }
+    const pal = new Array(48).fill(0).map((_, i) => (i % 3 === 0 ? (i / 3) * 16 : 0));
+    return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [...be32(w, h), 4, 3, 0, 0, 0]), ...chunk('PLTE', pal), ...chunk('tRNS', [0]),
+      ...(grab ? chunk('grAb', be32(...grab)) : []), ...chunk('IDAT', Array.from(deflateSync(Uint8Array.from(rows)))), ...chunk('IEND', [])];
+  };
+
+  it('the texture name hash of Doom 64 EX', () => {
+    expect([textureHash('C1'), textureHash('SPACEBE'), textureHash('wall')]).toEqual([19904, 7988, 49639]);
+  });
+
+  it('indexed PNG lumps with grAb offsets', async () => {
+    const p = (await decodePng(new Uint8Array(png(3, 2, 5, [1, 2]))))!;
+    expect([p.width, p.height, p.left, p.top, Array.from(p.indices!)]).toEqual([3, 2, 1, 2, [5, 5, 5, 5, 5, 5]]);
+    expect(Array.from(p.image.rgba!.slice(0, 4))).toEqual([80, 0, 0, 255]);
+  });
+
+  it('a level inside MAP01: hashed textures, LEAFS floors, coloured light, a nightmare imp through PALTROO1', async () => {
+    const W = textureHash('WALL'), F = textureHash('FLOOR');
+    const verts = le32(...[0, 0, 0, 128, 128, 128, 128, 0].map((v) => v * 65536));
+    const lines = [[0, 1], [1, 2], [2, 3], [3, 0]].flatMap(([a, b], i) => [...le16(a!, b!), ...le32(0x800000), ...le16(0, 0, i, 0xffff)]);
+    const sides = [0, 1, 2, 3].flatMap(() => le16(0, 0, 0, 0, W, 0));
+    // colours: floor grey 200, ceiling grey 100, things LIGHTS[0], upper LIGHTS[1], lower grey 0
+    const sectors = [...le16(0, 96, F, F), ...le16(200, 100, 256, 257, 0), ...le16(0, 0, 0)];
+    const lights = [255, 0, 0, 255, ...le16(0), 0, 0, 255, 255, ...le16(0)];
+    const leafs = [...le16(4), ...le16(0, 0, 1, 1, 2, 2, 3, 3)];
+    const things = le16(64, 64, 8, 90, 3007, 7, 0);
+    const map = wad('IWAD', [['THINGS', things], ['LINEDEFS', lines], ['SIDEDEFS', sides], ['VERTEXES', verts], ['SEGS', [[0, 1], [1, 2], [2, 3], [3, 0]].flatMap(([a, b], i) => le16(a!, b!, 0, i, 0, 0))],
+      ['SSECTORS', le16(4, 0)], ['NODES', []], ['SECTORS', sectors], ['LEAFS', leafs], ['LIGHTS', lights]]);
+    const paltroo1 = new Array(768).fill(0).map((_, i) => (i % 3 === 2 ? 200 : 0));
+    const d64 = wad('IWAD', [['S_START', []], ['TROOA1', png(4, 8, 2, [2, 8])], ['S_END', []], ['PALTROO1', paltroo1],
+      ['T_START', []], ['?', png(2, 2, 1)], ['BLANK', png(2, 2, 1)], ['WALL', png(64, 64, 3)], ['FLOOR', png(64, 64, 4)], ['T_END', []], ['MAP01', Array.from(map)]]);
+    const a = await openWad(file('DOOM64.WAD', d64));
+    const own = wadInfo(a)!;
+    expect(own.textureNames).toEqual(['?', 'BLANK', 'WALL', 'FLOOR']);
+    const { name, lumps } = unpackMap(await a.read(a.lookup('maps/map01.doommap')!));
+    const res = new Resources([own]);
+    await res.init();
+    const m = await buildLevel(await parseMap(name, lumps, own.textureNames), res, 'DOOM64.WAD');
+    expect(m.meshes.map((x) => x.name)).toEqual(['WALL', 'пол FLOOR', 'потолок FLOOR', 'ночной имп']);
+    const wall = m.meshes[0]!, shade = (i: number) => Array.from(wall.vertexShade!.slice(i * 4, i * 4 + 3));
+    expect(shade(0)).toEqual([0, 0, 158]); // the top of the wall: the upper colour LIGHTS[1] = blue (×0.62)
+    expect(shade(1)).toEqual([0, 0, 0]); // the bottom: the lower colour, grey 0
+    expect(Array.from(m.meshes[1]!.vertexShade!.slice(0, 3))).toEqual([124, 124, 124]);
+    const imp = m.meshes[3]!;
+    expect(Array.from(imp.image!.rgba!.slice(0, 3))).toEqual([0, 0, 200]); // PALTROO1
+    expect(Math.min(...Array.from(imp.pos).filter((_, i) => i % 3 === 1))).toBe(8); // thing z 8 above the floor
   });
 });

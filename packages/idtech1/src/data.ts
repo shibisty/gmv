@@ -11,13 +11,17 @@
 import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 import type { DecodedImage } from '@gmvjs/core/types';
 
-export interface Sector { floor: number; ceil: number; floorPic: string; ceilPic: string; light: number; special: number; tag: number }
+export interface Sector {
+  floor: number; ceil: number; floorPic: string; ceilPic: string; light: number; special: number; tag: number;
+  /** Doom 64: RGB of the floor, ceiling, things, upper and lower walls. */
+  colors?: number[][];
+}
 export interface Side { xoff: number; yoff: number; top: string; bottom: string; mid: string; sector: number }
 export interface Line { v1: number; v2: number; flags: number; special: number; tag: number; front: number; back: number }
 export interface Seg { v1: number; v2: number; line: number; side: number; offset: number }
 /** Children: a node number, or −1 − subsector number. */
 export interface Node { x: number; y: number; dx: number; dy: number; children: [number, number] }
-export interface Thing { x: number; y: number; angle: number; type: number; flags: number }
+export interface Thing { x: number; y: number; angle: number; type: number; flags: number; /** Doom 64: height above the floor. */ z?: number }
 export interface DoomMap {
   name: string;
   verts: Float64Array; // x, y pairs
@@ -26,12 +30,66 @@ export interface DoomMap {
   nodes: Node[]; things: Thing[];
   /** Extended nodes read (XNOD / ZNOD), or a format not read (GL nodes): then the level has no floors. */
   extendedNodes?: { format: string; read: boolean };
+  /** Doom 64: the level format, and the convex polygon (vertex numbers) of every subsector from LEAFS. */
+  doom64?: boolean;
+  leafs?: number[][];
+}
+
+/** Doom 64 EX / the remaster: levels name textures by this hash of the T_START…T_END lump names (wad::LumpHash). */
+export function textureHash(name: string): number {
+  let h = 1315423911;
+  for (let i = 0; i < 8 && i < name.length; i++) h = (h ^ (((h << 5) >>> 0) + name.toUpperCase().charCodeAt(i) + (h >>> 2))) >>> 0;
+  return h & 0xffff;
+}
+
+/**
+ * A Doom 64 level (doomdata.h of Doom 64 EX): VERTEXES are 16.16 x, y; THINGS i16 x, y, z, angle, type, flags, tid;
+ * LINEDEFS u16 v1, v2, u32 flags, i16 special, tag, u16 sides[2]; SIDEDEFS i16 offsets, u16 texture hashes ×3, sector;
+ * SECTORS i16 heights, u16 flat hashes ×2, u16 colours ×5 (below 256 a grey level, else LIGHTS[n − 256]), special,
+ * tag, flags; LIGHTS u8 r, g, b, a, i16 tag; LEAFS per subsector u16 count, then (u16 vertex, i16 seg) ×count.
+ */
+function parseMap64(name: string, lumps: Map<string, Uint8Array>, textures: readonly string[]): DoomMap {
+  const need = (n: string) => { const l = lumps.get(n); if (!l) throw new Error(`${name}: нет лампа ${n}`); return l; };
+  const rows = <T>(u8: Uint8Array, size: number, f: (d: DataView, o: number) => T) => { const d = dvOf(u8), out: T[] = []; for (let o = 0; o + size <= u8.length; o += size) out.push(f(d, o)); return out; };
+  const byHash = new Map<number, string>();
+  textures.forEach((t) => { const h = textureHash(t); if (!byHash.has(h)) byHash.set(h, t); });
+  const tex = (h: number) => { const t = byHash.get(h) ?? textures[0] ?? '-'; return t === 'BLANK' || t === '?' ? '-' : t; };
+  const vx = need('VERTEXES'), vd = dvOf(vx), verts = new Float64Array((vx.length >> 3) * 2);
+  for (let i = 0; i < verts.length; i++) verts[i] = vd.getInt32(i * 4, true) / 65536;
+  const lt = lumps.get('LIGHTS') ?? new Uint8Array(0), lights: number[][] = [];
+  for (let o = 0; o + 6 <= lt.length; o += 6) lights.push([lt[o]!, lt[o + 1]!, lt[o + 2]!]);
+  const colour = (c: number) => (c < 256 ? [c, c, c] : lights[c - 256] ?? [255, 255, 255]);
+  const none = (x: number) => (x === 0xffff ? -1 : x);
+  const child = (c: number) => (c & 0x8000 ? -1 - (c & 0x7fff) : c);
+  const sd = need('SIDEDEFS'), sc = need('SECTORS');
+  const leafs: number[][] = [], lf = lumps.get('LEAFS');
+  if (lf) {
+    const d = dvOf(lf);
+    for (let p = 0; p + 2 <= lf.length;) {
+      const n = d.getUint16(p, true), poly: number[] = [];
+      p += 2;
+      for (let k = 0; k < n && p + 4 <= lf.length; k++, p += 4) poly.push(d.getUint16(p, true));
+      leafs.push(poly);
+    }
+  }
+  return {
+    name, verts, doom64: true, leafs,
+    lines: rows(need('LINEDEFS'), 16, (d, o) => ({ v1: d.getUint16(o, true), v2: d.getUint16(o + 2, true), flags: d.getUint32(o + 4, true), special: d.getUint16(o + 8, true), tag: d.getUint16(o + 10, true), front: none(d.getUint16(o + 12, true)), back: none(d.getUint16(o + 14, true)) })),
+    sides: rows(sd, 12, (d, o) => ({ xoff: d.getInt16(o, true), yoff: d.getInt16(o + 2, true), top: tex(d.getUint16(o + 4, true)), bottom: tex(d.getUint16(o + 6, true)), mid: tex(d.getUint16(o + 8, true)), sector: d.getUint16(o + 10, true) })),
+    sectors: rows(sc, 24, (d, o) => ({ floor: d.getInt16(o, true), ceil: d.getInt16(o + 2, true), floorPic: tex(d.getUint16(o + 4, true)), ceilPic: tex(d.getUint16(o + 6, true)),
+      colors: [0, 1, 2, 3, 4].map((k) => colour(d.getUint16(o + 8 + k * 2, true))), light: 255, special: d.getInt16(o + 18, true), tag: d.getInt16(o + 20, true) })),
+    segs: rows(lumps.get('SEGS') ?? new Uint8Array(0), 12, (d, o) => ({ v1: d.getUint16(o, true), v2: d.getUint16(o + 2, true), line: d.getUint16(o + 6, true), side: d.getInt16(o + 8, true), offset: d.getInt16(o + 10, true) })),
+    subsectors: rows(lumps.get('SSECTORS') ?? new Uint8Array(0), 4, (d, o) => ({ count: d.getUint16(o, true), first: d.getUint16(o + 2, true) })),
+    nodes: rows(lumps.get('NODES') ?? new Uint8Array(0), 28, (d, o) => ({ x: d.getInt16(o, true), y: d.getInt16(o + 2, true), dx: d.getInt16(o + 4, true), dy: d.getInt16(o + 6, true), children: [child(d.getUint16(o + 24, true)), child(d.getUint16(o + 26, true))] as [number, number] })),
+    things: rows(need('THINGS'), 14, (d, o) => ({ x: d.getInt16(o, true), y: d.getInt16(o + 2, true), z: d.getInt16(o + 4, true), angle: d.getInt16(o + 6, true), type: d.getInt16(o + 8, true), flags: d.getInt16(o + 10, true) })),
+  };
 }
 
 const dvOf = (u8: Uint8Array) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 export const name8 = (u8: Uint8Array, o: number) => { let s = ''; for (let i = 0; i < 8 && u8[o + i]; i++) s += String.fromCharCode(u8[o + i]!); return s.toUpperCase(); };
 
-export async function parseMap(name: string, lumps: Map<string, Uint8Array>): Promise<DoomMap> {
+export async function parseMap(name: string, lumps: Map<string, Uint8Array>, textures: readonly string[] = []): Promise<DoomMap> {
+  if (lumps.has('LEAFS') || lumps.has('LIGHTS')) return parseMap64(name, lumps, textures);
   if (lumps.has('BEHAVIOR')) throw new Error(`${name}: уровень в формате Hexen (BEHAVIOR) пока не поддерживается`);
   const need = (n: string) => { const l = lumps.get(n); if (!l) throw new Error(`${name}: нет лампа ${n}`); return l; };
   const vx = need('VERTEXES'), v = dvOf(vx), orgVerts = vx.length >> 2;
