@@ -5,7 +5,8 @@ import { memFolder } from '@gmvjs/test-utils/folder';
 import { createRegistry } from '@gmvjs/core';
 import { openXrp } from '../src/xrp';
 import { parseOldOgf, fvfLayout } from '../src/ogf-old';
-import { oldLevelModel, pickTexture } from '../src/level-old';
+import { oldLevelModel, oldLevelCForm, pickTexture } from '../src/level-old';
+import { parseCForm, parseDetails } from '../src/details';
 import { loadOgf } from '../src/load';
 import { BUILDS_GROUP, xrayV1Engine } from '../src/index';
 import b2001 from '../src/games/build-2001';
@@ -106,6 +107,49 @@ describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, ур
     const ogfF = reg.formats.find((f) => f.id === 'xray-ogf')!, lvF = reg.formats.find((f) => f.id === 'xray-level-old')!;
     expect(ogfF.sniff!(level.subarray(0, 64), 'level')).toBe(0);
     expect(lvF.sniff!(level.subarray(0, 64), 'level')).toBeGreaterThan(0.9);
+  });
+
+  it('уровень XRLC 9: общие буферы индексов (ICONTAINER), LOD-группы пропускаются; CFORM v2 с треугольниками по 32 байта', () => {
+    const hdr = new Bin(); hdr.u32(9); hdr.bytes(new Uint8Array(124));
+    const st = new Bin(); st.u32(2); st.bytes(z('terrain\\grass')); st.bytes(z('default'));
+    const vb = new Bin(); vb.u32(1); vb.u32(0x102); vb.u32(4); // XYZ + TEX1: 20 bytes
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { vb.f32(x!); vb.f32(0); vb.f32(y!); vb.f32(x!); vb.f32(y!); }
+    const ib = new Bin(); ib.u32(1); ib.u32(6); for (const k of [9, 9, 9, 0, 1, 2]) ib.u16(k);
+    const tl = new Bin(); tl.u32(0); tl.u32(1);
+    const vc = new Bin(); vc.u32(0); vc.u32(1); vc.u32(3);
+    const ic = new Bin(); ic.u32(0); ic.u32(3); ic.u32(3);
+    const vis0 = cat(chunk(1, Uint8Array.from([3, 0, 0, 0])), chunk(3, tl.toU8()), chunk(10, vc.toU8()), chunk(19, ic.toU8()));
+    const lod = cat(chunk(1, Uint8Array.from([3, 11, 0, 0])), chunk(12, Uint8Array.from([1, 0, 0, 0, 0, 0, 0, 0])), chunk(21, new Uint8Array(8)));
+    const cf = new Bin(); cf.u32(2); cf.u32(3); cf.u32(1); for (let i = 0; i < 6; i++) cf.f32(0);
+    for (const v of [0, 0, 0, 10, 0, 0, 0, 0, 10]) cf.f32(v);
+    cf.u32(0); cf.u32(1); cf.u32(2); for (let i = 0; i < 5; i++) cf.u32(0xffffffff); // RAPID::tri, 32 bytes
+    const level = cat(chunk(1, hdr.toU8()), chunk(2, st.toU8()), chunk(3, cat(chunk(0, vis0), chunk(1, lod))), chunk(4, vb.toU8()), chunk(0x80000005, lzhufCompress(cf.toU8())), chunk(11, ib.toU8()));
+    const m = oldLevelModel(level, 'v9');
+    expect(m.meshes).toHaveLength(1);
+    expect(m.meshes[0]).toMatchObject({ texture: 'terrain\\grass', vertexCount: 3 });
+    expect(Array.from(m.meshes[0]!.indices)).toEqual([0, 1, 2]);
+    expect(m.info[1]).not.toMatch(/пропущено/);
+    const c = parseCForm(oldLevelCForm(level)!);
+    expect(Array.from(c.tris)).toEqual([0, 1, 2]);
+    expect(c.verts[3]).toBe(10);
+  });
+
+  it('level.details v2: ячейки по 22 байта переводятся в раскладку v3; нулевой хвост файла не затирает заголовок', () => {
+    const h = new Bin(); h.u32(2); h.u32(1); h.i32(0); h.i32(0); h.u32(1); h.u32(1);
+    const dm = new Bin(); dm.bytes(z('details\\blend')); dm.bytes(z('det\\grass')); dm.u32(0); dm.f32(1); dm.f32(1); dm.u32(3); dm.u32(3);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1]]) { dm.f32(x!); dm.f32(y!); dm.f32(0); dm.f32(0); dm.f32(0); }
+    dm.u16(0); dm.u16(1); dm.u16(2);
+    const sl = new Bin(); sl.f32(1.5); sl.f32(3); sl.u8(0); sl.u16(0xffff); for (let k = 0; k < 3; k++) { sl.u8(0xff); sl.u16(0); } sl.u16(0);
+    const det = cat(chunk(0, h.toU8()), chunk(1, chunk(0, dm.toU8())), chunk(2, sl.toU8()), new Uint8Array(64));
+    const map = parseDetails(det);
+    expect(map).toMatchObject({ version: 2, sizeX: 1, sizeZ: 1 });
+    expect(map.models[0]!.texture).toBe('det\\grass');
+    const a = map.slots.getUint32(0, true), b = map.slots.getUint32(4, true);
+    const base = (a & 0xfff) * 0.2 - 200, top = base + ((a >>> 12) & 0xff) * 0.1;
+    expect(base).toBeLessThanOrEqual(1.5); expect(base).toBeGreaterThan(1.2);
+    expect(top).toBeGreaterThanOrEqual(3);
+    expect([(a >>> 20) & 63, (a >>> 26) & 63, b & 63, (b >>> 6) & 63]).toEqual([0, 63, 63, 63]);
+    expect(map.slots.getUint16(8, true)).toBe(0xffff);
   });
 
   it('группа пресетов «Билды S.T.A.L.K.E.R.: Тень Чернобыля» и подпути /build-<эра>', () => {

@@ -17,7 +17,8 @@ function chunks(u: Uint8Array): Map<number, Uint8Array> {
   for (let p = 0; p + 8 <= u.length; ) {
     const id = d.getUint32(p, true) & 0x7fffffff, size = d.getUint32(p + 4, true);
     if (p + 8 + size > u.length) break;
-    out.set(id, u.subarray(p + 8, p + 8 + size));
+    // the first chunk with an id wins: early builds pad level.details with zeros (empty "chunks 0")
+    if (!out.has(id)) out.set(id, u.subarray(p + 8, p + 8 + size));
     p += 8 + size;
   }
   return out;
@@ -51,20 +52,42 @@ export function parseDetails(u: Uint8Array): DetailsMap {
   const c = chunks(u), h = c.get(0), objs = c.get(1), sl = c.get(2);
   if (!h || h.length < 24 || !objs || !sl) throw new Error('level.details: нет заголовка, моделей или ячеек');
   const hd = dvOf(h), [version, , offsX, offsZ, sizeX, sizeZ] = [0, 4, 8, 12, 16, 20].map((o) => hd.getUint32(o, true)) as [number, number, number, number, number, number];
-  if (version !== 3) throw new Error(`level.details версии ${version} не поддерживается`);
-  if (sizeX * sizeZ * 16 > sl.length) throw new Error('level.details: ячейки обрезаны');
+  if (version !== 3 && version !== 2) throw new Error(`level.details версии ${version} не поддерживается`);
+  if (sizeX * sizeZ * (version === 2 ? 22 : 16) > sl.length) throw new Error('level.details: ячейки обрезаны');
   const models = [...chunks(objs)].sort((a, b) => a[0] - b[0]).map(([, b]) => parseDM(b));
-  return { version, offsX, offsZ, sizeX, sizeZ, models, slots: dvOf(sl) };
+  return { version, offsX, offsZ, sizeX, sizeZ, models, slots: version === 2 ? slotsV2toV3(dvOf(sl), sizeX * sizeZ) : dvOf(sl) };
+}
+
+/**
+ * Early builds (DETAIL_VERSION 2, 2002 – 2003): a cell is 22 bytes — f32 y_min, y_max, 4 × (u8 id, 0xff = empty;
+ * u16 densities, 4 bits per corner), u16 colour. Packed into the version 3 layout (y_base 0.2 m down, height 0.1 m up).
+ */
+export function slotsV2toV3(src: DataView, n: number): DataView {
+  const out = new DataView(new ArrayBuffer(n * 16));
+  for (let i = 0; i < n; i++) {
+    const o = i * 22, yMin = src.getFloat32(o, true), yMax = src.getFloat32(o + 4, true);
+    const ids = [0, 1, 2, 3].map((k) => { const id = src.getUint8(o + 8 + k * 3); return id === 0xff ? 63 : Math.min(id, 63); });
+    const base = Math.max(0, Math.min(4095, Math.floor((yMin + 200) / 0.2))), lo = base * 0.2 - 200;
+    const h = Math.max(0, Math.min(255, Math.ceil((yMax - lo) / 0.1)));
+    out.setUint32(i * 16, (base | (h << 12) | (ids[0]! << 20) | (ids[1]! << 26)) >>> 0, true);
+    out.setUint32(i * 16 + 4, ids[2]! | (ids[3]! << 6), true);
+    for (let k = 0; k < 4; k++) out.setUint16(i * 16 + 8 + k * 2, src.getUint16(o + 9 + k * 3, true), true);
+  }
+  return out;
 }
 
 /** Level collision (level.cform): u32 version 4, vertices, triangles, box (6×f32); vertices f32×3; triangles {u32×3, u32 material}. */
 export interface CForm { verts: Float32Array; tris: Uint32Array }
 export function parseCForm(u: Uint8Array): CForm {
   const d = dvOf(u), ver = d.getUint32(0, true), nv = d.getUint32(4, true), nt = d.getUint32(8, true);
-  if (ver !== 4 || 36 + nv * 12 + nt * 16 > u.length) throw new Error('level.cform: неизвестный формат');
+  // version 4: triangles of 16 bytes; early builds (versions 2–3, a CFORM chunk inside "level"): 32 bytes (RAPID::tri),
+  // the first three words are vertex indices as well
+  const stride = ver === 4 ? 16 : nt ? (u.length - 36 - nv * 12) / nt : 0;
+  if (ver < 2 || ver > 4 || !Number.isInteger(stride) || stride < 12 || 36 + nv * 12 + nt * stride > u.length) throw new Error('level.cform: неизвестный формат');
   const verts = new Float32Array(nv * 3), tris = new Uint32Array(nt * 3);
   for (let i = 0, p = 36; i < nv * 3; i++, p += 4) verts[i] = d.getFloat32(p, true);
-  for (let i = 0, p = 36 + nv * 12; i < nt; i++, p += 16) { tris[i * 3] = d.getUint32(p, true); tris[i * 3 + 1] = d.getUint32(p + 4, true); tris[i * 3 + 2] = d.getUint32(p + 8, true); }
+  for (let i = 0, p = 36 + nv * 12; i < nt; i++, p += stride) { tris[i * 3] = d.getUint32(p, true); tris[i * 3 + 1] = d.getUint32(p + 4, true); tris[i * 3 + 2] = d.getUint32(p + 8, true); }
+  if (tris.some((k) => k >= nv)) throw new Error('level.cform: индекс вершины вне списка');
   return { verts, tris };
 }
 

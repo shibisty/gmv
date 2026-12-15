@@ -12,8 +12,8 @@ export const EN: EngineTexts = {
       "archiveLabel": "Open .xrp…"
     },
     "stalker-build-2002": {
-      "title": "2002 – early 2003: builds 1096–1154",
-      "hint": "The data.xrp archive (table and files packed with LZHUF) opens from “Game folder” by itself or with “Open .xrp…”; an unpacked data folder may sit next to it. OGF version 3 (static meshes, hierarchies, skeletons made of name#N.ogf parts with animations inside), XRLC 5 and 8 levels. Skeletons have no bind pose: the model is assembled in the first frame of its idle animation.",
+      "title": "2002 – early 2003: builds 1096–1465",
+      "hint": "The data.xrp / GameData.xrp archive (table and files packed with LZHUF) opens from “Game folder” by itself or with “Open .xrp…”; an unpacked data / GameData folder next to it takes precedence over the archive, as in the game. OGF version 3 (static meshes, hierarchies, skeletons made of name#N.ogf parts with animations inside), XRLC 5, 8 and 9 levels with grass from level.details (heights from the level’s own collision). Skeletons have no bind pose: the model is assembled in the first frame of its idle animation.",
       "archiveLabel": "Open .xrp…"
     },
     "stalker-soc": {
