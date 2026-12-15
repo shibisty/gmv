@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./build-2001": "./src/games/build-2001.ts",
     "./build-2002": "./src/games/build-2002.ts",
+    "./build-2003": "./src/games/build-2003.ts",
     "./cop": "./src/games/cop.ts",
     "./cs": "./src/games/cs.ts",
     "./sdk": "./src/games/sdk.ts",

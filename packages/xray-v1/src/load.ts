@@ -77,7 +77,8 @@ async function loadOldOgf(main: VFile, buf: ArrayBuffer, ctx?: LoadContext): Pro
   const verts = meshes.reduce((a, x) => a + x.vertexCount, 0), tris = meshes.reduce((a, x) => a + x.indices.length / 3, 0);
   const info = [`OGF версии ${m.version} (ранние билды), тип: ${m.type}`, `Мешей: ${meshes.length}, вершин: ${verts}, треугольников: ${tris}`];
   if (m.children.length) info.push(`Части: ${m.children.join(', ')}${m.missing.length ? ` (не найдены: ${m.missing.join(', ')})` : ''}`);
-  if (skel) info.push(`Костей: ${m.bones.length}, анимаций: ${m.motions.length}; bind-позы в файле нет — модель собрана в первом кадре анимации`);
+  if (skel && m.bindFrom === 'ik') skel.bindVariant = 'IK-данные костей';
+  if (skel) info.push(`Костей: ${m.bones.length}, анимаций: ${m.motions.length}; ${m.bindFrom === 'ik' ? 'bind-поза — из IK-данных костей' : 'bind-позы в файле нет — модель собрана в первом кадре анимации'}`);
   return {
     meshes, skeleton: skel, motions: m.motions, bounds: boundsOf(meshes), flipZ: true, info,
     ...(skel ? { detectInvert: (motion) => (motion.kind === 'xray' ? skel.detectInvert(meshes, motion) : false) } : {}),

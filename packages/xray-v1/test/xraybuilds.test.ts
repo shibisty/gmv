@@ -11,6 +11,7 @@ import { loadOgf } from '../src/load';
 import { BUILDS_GROUP, xrayV1Engine } from '../src/index';
 import b2001 from '../src/games/build-2001';
 import b2002 from '../src/games/build-2002';
+import b2003 from '../src/games/build-2003';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const chunk = (id: number, body: Uint8Array) => { const b = new Bin(); b.u32(id >>> 0); b.u32(body.length); b.bytes(body); return b.toU8(); };
@@ -25,7 +26,7 @@ function ogf3(type = 0, extra: Uint8Array[] = [], ver = 3, tex = 'wpn\\wpn_ak74'
   return cat(chunk(1, Uint8Array.from([ver, type, 0, 0])), chunk(2, cat(z(tex), z('models\\model'))), chunk(7, v.toU8()), chunk(8, i.toU8()), ...extra);
 }
 
-describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, уровни XRLC 4–8)', () => {
+describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, уровни XRLC 4–12)', () => {
   it('.xrp: таблица сжата LZHUF, файл со флагом 0 сжат LZHUF, со флагом 1 — как есть', async () => {
     const a = enc('meshes-data-0123456789-0123456789'), b = enc('[section]\nkey = value\n');
     const pa = lzhufCompress(a);
@@ -152,10 +153,57 @@ describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, ур
     expect(map.slots.getUint16(8, true)).toBe(0xffff);
   });
 
+  it('уровень XRLC 12: 4-байтный заголовок, общие шейдеры «шейдер/текстура», буферы DX9 (D3DCOLOR, SHORT4 ×2048), матрица MU-модели', () => {
+    const hdr = new Bin(); hdr.u32(12);
+    const sh = new Bin(); sh.u32(2); sh.bytes(z('')); sh.bytes(z('def_shaders\\def_vertex/prop\\prop_box,lmap#1'));
+    const vb = new Bin(); vb.u32(1);
+    for (const [off, type, usage] of [[0, 2, 0], [12, 4, 3], [16, 7, 5]]) { vb.u16(0); vb.u16(off!); vb.u8(type!); vb.u8(0); vb.u8(usage!); vb.u8(0); }
+    vb.u16(0xff); vb.u16(0); vb.u8(17); vb.u8(0); vb.u8(0); vb.u8(0);
+    vb.u32(3);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1]]) { vb.f32(x!); vb.f32(0); vb.f32(y!); vb.u8(128); vb.u8(255); vb.u8(128); vb.u8(0); vb.i16(x! * 2048); vb.i16(y! * 1024); vb.i16(0); vb.i16(0); }
+    const ib = new Bin(); ib.u32(1); ib.u32(3); for (const k of [0, 1, 2]) ib.u16(k);
+    const vc = new Bin(); vc.u32(0); vc.u32(0); vc.u32(3);
+    const ic = new Bin(); ic.u32(0); ic.u32(0); ic.u32(3);
+    const td = new Bin(); for (const v of [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1]) td.f32(v); td.bytes(new Uint8Array(32));
+    const vis = cat(chunk(1, Uint8Array.from([3, 12, 1, 0])), chunk(10, vc.toU8()), chunk(19, ic.toU8()), chunk(22, td.toU8()));
+    const fx = cat(chunk(1, Uint8Array.from([3, 13, 0, 0])));
+    const level = cat(chunk(1, hdr.toU8()), chunk(2, sh.toU8()), chunk(3, cat(chunk(0, vis), chunk(1, fx))), chunk(0x80000009, lzhufCompress(ib.toU8())), chunk(10, vb.toU8()));
+    const m = oldLevelModel(level, 'v12');
+    expect(m.meshes).toHaveLength(1);
+    expect(m.meshes[0]).toMatchObject({ texture: 'prop\\prop_box', shader: 'def_shaders\\def_vertex' });
+    expect(Array.from(m.meshes[0]!.pos.subarray(3, 6))).toEqual([11, 20, 30]);
+    expect(Array.from(m.meshes[0]!.uv.subarray(2, 6))).toEqual([1, 0, 0, 0.5]);
+    expect(m.meshes[0]!.nor[1]).toBeCloseTo(1, 1);
+    const reg = createRegistry([xrayV1Engine]);
+    expect(reg.formats.find((f) => f.id === 'xray-level-old')!.sniff!(level.subarray(0, 64), 'level')).toBeGreaterThan(0.9);
+    expect(reg.formats.find((f) => f.id === 'xray-level')!.sniff!(level.subarray(0, 64), 'level')).toBe(0);
+  });
+
+  it('OGF v3 (1580+): bind-поза из IKDATA (25), анимации MOTIONS2 (26) по порядку костей, части тела из SMPARAMS2 (20)', async () => {
+    const bn = new Bin(); bn.u32(2); bn.bytes(z('root')); bn.bytes(z('')); bn.bytes(new Uint8Array(60)); bn.bytes(z('hand')); bn.bytes(z('root')); bn.bytes(new Uint8Array(60));
+    const ik = new Bin();
+    for (const t of [[0, 1, 0], [0, 0, 2]]) { ik.bytes(z('default')); ik.bytes(new Uint8Array(112 + 60)); for (const v of [0, 0, 0, ...t]) ik.f32(v); ik.f32(1); ik.f32(0); ik.f32(0); ik.f32(0); }
+    const mo = new Bin(); mo.bytes(z('idle')); mo.u32(2);
+    for (let b = 0; b < 2; b++) { mo.u8(0); mo.u32(0); for (let f = 0; f < 2; f++) { mo.i16(0); mo.i16(0); mo.i16(0); mo.i16(32767); } mo.f32(0); mo.f32(b); mo.f32(0); }
+    const motions = cat(chunk(0, Uint8Array.from([1, 0, 0, 0])), chunk(1, mo.toU8()));
+    const sp = new Bin(); sp.u16(1); sp.u16(1); sp.bytes(z('default')); sp.u16(2); sp.u32(0); sp.u32(1); sp.u16(0);
+    const v = new Bin(); v.u32(0x12071980); v.u32(3);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1]]) { v.f32(x!); v.f32(y!); v.f32(0); v.f32(0); v.f32(0); v.f32(1); v.f32(0); v.f32(0); v.u32(1); }
+    const ix = new Bin(); ix.u32(3); ix.u16(0); ix.u16(1); ix.u16(2);
+    const part = cat(chunk(1, Uint8Array.from([3, 7, 0, 0])), chunk(2, cat(z('act\\x'), z('models\\model'))), chunk(7, v.toU8()), chunk(8, ix.toU8()));
+    const ogf = cat(chunk(1, Uint8Array.from([3, 4, 0, 0])), chunk(17, chunk(0, part)), chunk(13, bn.toU8()), chunk(25, ik.toU8()), chunk(26, motions), chunk(20, sp.toU8()));
+    const m = await parseOldOgf(ogf.slice().buffer, async () => null);
+    expect(m.bindFrom).toBe('ik');
+    expect(Array.from(m.meshes[0]!.pos.subarray(0, 6))).toEqual([0, 1, 2, 1, 1, 2]); // bone 1 at (0, 1, 2) in the model
+    expect(m.motions).toHaveLength(1);
+    expect(m.motions[0]!.tracks.filter(Boolean)).toHaveLength(2);
+    expect(m.motions[0]!.tracks[1]!.trans[1]).toBe(1);
+  });
+
   it('группа пресетов «Билды S.T.A.L.K.E.R.: Тень Чернобыля» и подпути /build-<эра>', () => {
     const ids = (xrayV1Engine.games ?? []).filter((g) => g.group === BUILDS_GROUP).map((g) => g.id);
-    expect(ids).toEqual(['stalker-build-2001', 'stalker-build-2002']);
-    expect([b2001.preset.id, b2002.preset.id]).toEqual(ids);
+    expect(ids).toEqual(['stalker-build-2001', 'stalker-build-2002', 'stalker-build-2003']);
+    expect([b2001.preset.id, b2002.preset.id, b2003.preset.id]).toEqual(ids);
     expect(b2002.engine.formats!.map((f) => f.id).sort()).toEqual(['xray-dm', 'xray-level-old', 'xray-ogf']);
     expect(xrayV1Engine.i18n!.en!.groups![BUILDS_GROUP]).toBe('S.T.A.L.K.E.R.: Shadow of Chernobyl builds');
   });

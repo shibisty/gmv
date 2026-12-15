@@ -227,7 +227,7 @@ function parseMotion(buf: ArrayBuffer, s: OgfChunk, nTracks: number): XrayMotion
 }
 
 /** Animations of the S_MOTIONS chunk; tracks are mapped to model bones by the names from S_SMPARAMS (if present). */
-function parseMotionsChunk(buf: ArrayBuffer, c: OgfChunk, bones: readonly OgfBone[], params: XraySMParams | null): XrayMotion[] {
+export function parseMotionsChunk(buf: ArrayBuffer, c: OgfChunk, bones: readonly OgfBone[], params: XraySMParams | null): XrayMotion[] {
   const out: XrayMotion[] = [];
   const byName = new Map(bones.map((b, i) => [b.name.toLowerCase(), i]));
   const idx = (n: string | undefined) => byName.get((n ?? '').toLowerCase()) ?? -1;

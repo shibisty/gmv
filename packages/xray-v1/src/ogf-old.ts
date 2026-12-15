@@ -9,12 +9,13 @@
 // A skeleton has no bind pose in the file: its part vertices lie in their bone's space, so the model is put together in
 // the first frame of its first animation, which then serves as the bind pose.
 import type { XrayMotion, XrayTrack } from './motion';
-import type { OgfBone, OgfMesh } from './ogf';
+import { parseMotionsChunk, type OgfBone, type OgfMesh, type XraySMParams } from './ogf';
+import { XraySkeleton } from './skeleton';
 
 const BONED1 = 0x12071980, BONED2 = (2 * 0x12071980) >>> 0;
 const OLD_TYPES: Record<number, Record<number, string>> = {
   2: { 0: 'NORMAL', 1: 'HIERRARHY', 2: 'PROGRESSIVE', 4: 'SKELETON (?)', 7: 'SKELETON_PART (?)', 8: 'CACHED (?)', 9: 'PARTICLE_SYSTEM (?)' },
-  3: { 0: 'NORMAL', 1: 'HIERRARHY', 2: 'PROGRESSIVE', 3: 'SKELETON_PART', 4: 'SKELETON', 5: 'SPRITE', 6: 'DETAIL_PATCH', 7: 'SKELETON_PART_STRIPPED', 8: 'CACHED', 9: 'PARTICLE_SYSTEM', 10: 'PROGRESSIVE_STRIPS' },
+  3: { 0: 'NORMAL', 1: 'HIERRARHY', 2: 'PROGRESSIVE', 3: 'SKELETON_PART', 4: 'SKELETON', 5: 'SPRITE', 6: 'DETAIL_PATCH', 7: 'SKELETON_PART_STRIPPED', 8: 'CACHED', 9: 'PARTICLE_SYSTEM', 10: 'PROGRESSIVE_STRIPS', 11: 'LOD', 12: 'TREE', 13: 'PARTICLE_EFFECT', 14: 'PARTICLE_GROUP', 15: 'SKELETON_RIGID' },
 };
 
 interface Chunk { id: number; offset: number; size: number }
@@ -50,6 +51,8 @@ export interface OldOgf {
   version: number; type: string; meshes: OgfMesh[]; bones: OgfBone[]; motions: XrayMotion[];
   /** Bone matrices of the bind pose (row vectors, local to the parent), when the model is a skeleton. */
   bindLocal: Float32Array[] | null; children: string[]; missing: string[];
+  /** Where the bind pose came from: IK data of the bones (2003–2004) or a frame of an animation. */
+  bindFrom?: 'ik' | 'motion';
 }
 
 function geometry(u8: Uint8Array, dv: DataView, top: Chunk[], name: string): OgfMesh | null {
@@ -215,10 +218,99 @@ export async function parseOldOgf(buf: ArrayBuffer, child: (name: string) => Pro
   const bn = top.find((c) => c.id === 13), mc = top.find((c) => c.id === 14);
   if (bn) {
     res.bones = boneNames(u8, bn);
-    if (mc) res.motions = motionsOf(dv, u8, mc, res.bones.length);
-    assemble(res);
+    // 2003–2004: MOTIONS2 (26) — keys as in OGF v4 (t_present, quantized quaternions, translation ×size + init),
+    // body parts and descriptions in SMPARAMS2 (20); bind angles of the bones in IKDATA (25, earlier 23)
+    const m2 = top.find((c) => c.id === 26);
+    if (m2) {
+      const pc = top.find((c) => c.id === 20);
+      try { res.motions = parseMotionsChunk(buf, { ...m2, comp: false }, res.bones, pc ? smParams2(u8, pc, res.bones) : null); } catch { /* keep the model */ }
+    } else if (mc) res.motions = motionsOf(dv, u8, mc, res.bones.length);
+    // IKDATA 25 (1580 on) holds the bind angles (setXYZi). IKDATA 23 (1475 – 1569) has bind_hpb, but the models of those
+    // builds do not assemble by it (checked on 1475), so there the first animation frame is used while there is one
+    const ik25 = top.find((c) => c.id === 25), ik = ik25 ?? (res.motions.length ? undefined : top.find((c) => c.id === 23));
+    if (ik && ikBind(u8, ik, res.bones, !ik25)) bindFromIK(res);
+    else assemble(res);
   }
   return res;
+}
+
+/**
+ * SMPARAMS2 of 2003–2004 builds (version 1): u16 version, u16 parts × (name\0, u16 n, u32 bone ids), u16 descriptions ×
+ * (name\0, u32 flags, u16 part or bone, u16 motion, f32 speed, power, accrue, falloff). Tracks go in bone order.
+ */
+function smParams2(u8: Uint8Array, c: Chunk, bones: readonly OgfBone[]): XraySMParams | null {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), end = c.offset + c.size;
+  try {
+    let p = c.offset;
+    const version = dv.getUint16(p, true), nParts = dv.getUint16(p + 2, true), parts: XraySMParams['parts'] = [];
+    p += 4;
+    for (let i = 0; i < nParts; i++) {
+      let name: string; [name, p] = strz(u8, p, end);
+      const n = dv.getUint16(p, true); p += 2;
+      const list: string[] = [];
+      for (let k = 0; k < n; k++, p += 4) list.push(bones[dv.getUint32(p, true)]?.name ?? '');
+      parts.push({ name, bones: list });
+    }
+    const defs: XraySMParams['defs'] = [];
+    const nd = p + 2 <= end ? dv.getUint16(p, true) : 0; p += 2;
+    for (let k = 0; k < nd && p < end; k++) {
+      let name: string; [name, p] = strz(u8, p, end);
+      if (p + 24 > end) break;
+      defs.push({ name, flags: dv.getUint32(p, true), boneOrPart: dv.getUint16(p + 4, true), motion: dv.getUint16(p + 6, true), speed: dv.getFloat32(p + 8, true) });
+      p += 24;
+    }
+    if (p > end + 2) return null;
+    return { version, trackBones: bones.map((b) => b.name), parts, defs };
+  } catch { return null; }
+}
+
+/**
+ * IKDATA of 2003–2004 builds (CKinematics::Load): per bone game_mtl\0, SBoneShape (112 bytes), SJointIKData, bind angles
+ * (setXYZi) and position, mass, centre of mass. The IK record size changed between builds, so it is taken as the one that
+ * makes every bone fit the chunk exactly.
+ */
+function ikBind(u8: Uint8Array, c: Chunk, bones: OgfBone[], hpb: boolean): boolean {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), end = c.offset + c.size;
+  for (let K = 16; K <= 160; K += 4) {
+    let p = c.offset, ok = true;
+    const got: Array<[number[], number[]]> = [];
+    for (let i = 0; i < bones.length && ok; i++) {
+      const [, q] = strz(u8, p, end);
+      p = q + 112 + K;
+      if (p + 40 > end) { ok = false; break; }
+      got.push([[0, 1, 2].map((k) => dv.getFloat32(p + k * 4, true)), [0, 1, 2].map((k) => dv.getFloat32(p + 12 + k * 4, true))]);
+      p += 40;
+    }
+    if (!ok || p !== end || got.some(([r, t]) => [...r, ...t].some((x) => !Number.isFinite(x) || Math.abs(x) > 1e4))) continue;
+    got.forEach(([r, t], i) => { bones[i]!.rot = hpb ? [-r[1]!, -r[0]!, -r[2]!] : r; bones[i]!.pos = t; });
+    return true;
+  }
+  return false;
+}
+
+/** Bind pose from IK data: part vertices go from their bone's space to the model's by the bind matrices. */
+function bindFromIK(m: OldOgf): void {
+  const s = new XraySkeleton(m.bones, false), world = s.bindWorldV;
+  m.bindLocal = s.bindLocalV.map((x) => Float32Array.from(x));
+  m.bindFrom = 'ik';
+  toModelSpace(m, world);
+}
+
+function toModelSpace(m: OldOgf, world: ArrayLike<Float32Array | undefined>): void {
+  const n = m.bones.length;
+  for (const mesh of m.meshes) {
+    if (!mesh.skinned) continue;
+    for (let v = 0; v < mesh.vertexCount; v++) {
+      const W = world[Math.min(n - 1, mesh.bone[v * 4]!)];
+      if (!W) continue;
+      const x = mesh.pos[v * 3]!, y = mesh.pos[v * 3 + 1]!, z = mesh.pos[v * 3 + 2]!;
+      const nx = mesh.nor[v * 3]!, ny = mesh.nor[v * 3 + 1]!, nz = mesh.nor[v * 3 + 2]!;
+      for (let k = 0; k < 3; k++) {
+        mesh.pos[v * 3 + k] = x * W[k]! + y * W[4 + k]! + z * W[8 + k]! + W[12 + k]!;
+        mesh.nor[v * 3 + k] = nx * W[k]! + ny * W[4 + k]! + nz * W[8 + k]!;
+      }
+    }
+  }
 }
 
 /**
@@ -244,17 +336,6 @@ function assemble(m: OldOgf): void {
   };
   for (let i = 0; i < n; i++) visit(i);
   m.bindLocal = local;
-  for (const mesh of m.meshes) {
-    if (!mesh.skinned) continue;
-    for (let v = 0; v < mesh.vertexCount; v++) {
-      const W = world[Math.min(n - 1, mesh.bone[v * 4]!)];
-      if (!W) continue;
-      const x = mesh.pos[v * 3]!, y = mesh.pos[v * 3 + 1]!, z = mesh.pos[v * 3 + 2]!;
-      const nx = mesh.nor[v * 3]!, ny = mesh.nor[v * 3 + 1]!, nz = mesh.nor[v * 3 + 2]!;
-      for (let k = 0; k < 3; k++) {
-        mesh.pos[v * 3 + k] = x * W[k]! + y * W[4 + k]! + z * W[8 + k]! + W[12 + k]!;
-        mesh.nor[v * 3 + k] = nx * W[k]! + ny * W[4 + k]! + nz * W[8 + k]!;
-      }
-    }
-  }
+  m.bindFrom = 'motion';
+  toModelSpace(m, world);
 }

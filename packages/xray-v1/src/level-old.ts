@@ -2,7 +2,11 @@
 // xr_creator.cpp of the X-Ray 1.0 sources describe them. The header (chunk 1) is u32 XRLC version + a 124-byte name.
 //   versions 4–5 (2001 demos, builds 1097/1098): 2 TEXTURES, 3 SHADERS (u32 n + strings), 4 VISUALS, 5 VBUFFERS, 6 CFORM;
 //   version 8 (builds 1096, 1114, 1154): 2 STRINGS (textures and shaders in one list), 3 VISUALS, 4 VBUFFERS, 5 CFORM;
-//   version 9 (builds 1230 – 1465): as 8 plus 11 IBUFFERS (u32 n, per buffer u32 count + u16), visuals take indices by 19 ICONTAINER.
+//   version 9 (builds 1230 – 1472): as 8 plus 11 IBUFFERS (u32 n, per buffer u32 count + u16), visuals take indices by
+//     19 ICONTAINER; 1472 stores vertices as 12 VBUFFERS_DX9 (D3DVERTEXELEMENT9 declarations);
+//   versions 10–11 (1475 – 1569): 2 STRINGS, 3 VISUALS, 9 IBUFFERS, 10 VBUFFERS_DX9; collision in level.cform;
+//   version 12 (1580 – 1865, 4-byte header): 2 SHADERS ("shader/texture,lightmap"; a visual names one by shader_id in its
+//     header), 3 VISUALS, 9 IB, 10 VB. MU models and trees carry a placement matrix (22 TREEDEF2).
 // A chunk whose id has the high bit set is LZHUF-packed (u32 unpacked size first).
 // VBUFFERS: u32 n, then per buffer u32 FVF, u32 count, vertices. VISUALS: sub-chunks 0, 1, … — OGF v2/v3 visuals:
 // 3 TEXTURE_L (u32 texture, u32 shader — indices into the lists), 10 VCONTAINER (11 in OGF v2) (u32 buffer, u32 first, u32 count),
@@ -34,14 +38,74 @@ function strings(u: Uint8Array): string[] {
 }
 
 /** Early level layout by the XRLC version in its header; null for versions this reader does not know. */
-export function oldLevelLayout(ver: number): { textures: number; shaders: number; visuals: number; vbuffers: number; cform: number; ibuffers?: number } | null {
-  if (ver === 4 || ver === 5) return { textures: 2, shaders: 3, visuals: 4, vbuffers: 5, cform: 6 };
-  if (ver === 8) return { textures: 2, shaders: 2, visuals: 3, vbuffers: 4, cform: 5 };
-  if (ver === 9) return { textures: 2, shaders: 2, visuals: 3, vbuffers: 4, cform: 5, ibuffers: 11 };
+export interface OldLevelLayout {
+  /** String lists: textures and shaders (the same chunk from version 8 on); 0 — none. */
+  textures: number; shaders: number; visuals: number;
+  /** FVF vertex buffers (up to version 9), DX9-declaration buffers (from 1472), index buffers; 0 — none. */
+  vbuffers: number; vbDx9: number; ibuffers: number;
+  /** Collision chunk inside "level"; 0 — a separate level.cform file (from version 10). */
+  cform: number;
+  /** Version 12: the shader list holds "shader/texture,lightmap", visuals name it by shader_id in their header. */
+  combined: boolean;
+}
+export function oldLevelLayout(ver: number): OldLevelLayout | null {
+  const L = (o: Partial<OldLevelLayout>): OldLevelLayout => ({ textures: 2, shaders: 2, visuals: 3, vbuffers: 0, vbDx9: 0, ibuffers: 0, cform: 0, combined: false, ...o });
+  if (ver === 4 || ver === 5) return L({ shaders: 3, visuals: 4, vbuffers: 5, cform: 6 });
+  if (ver === 8) return L({ vbuffers: 4, cform: 5 });
+  if (ver === 9) return L({ vbuffers: 4, cform: 5, ibuffers: 11, vbDx9: 12 }); // 1472: VBUFFERS_DX9 instead of VBUFFERS
+  if (ver === 10 || ver === 11) return L({ ibuffers: 9, vbDx9: 10 });
+  if (ver === 12) return L({ textures: 0, ibuffers: 9, vbDx9: 10, combined: true });
   return null;
 }
 
-interface VB { fvf: number; count: number; stride: number; pos: number; nor: number; uv: number; data: DataView }
+/** A vertex buffer: offsets and D3DDECLTYPE of the position (2 FLOAT3), normal (2 FLOAT3, 4 D3DCOLOR) and first UV
+ *  (1 FLOAT2, 6 SHORT2 ×1024 with the fraction in the tangent/binormal alpha, 7 SHORT4 ×2048 — 32768 / max_tile 16). */
+interface VB { count: number; stride: number; nor: number; norType: number; uv: number; uvType: number; tan: number; bin: number; data: DataView }
+const fvfVB = (fvf: number, count: number, data: DataView): VB | null => {
+  const L = fvfLayout(fvf);
+  return L ? { count, stride: L.stride, nor: L.nor, norType: 2, uv: L.uv, uvType: 1, tan: -1, bin: -1, data } : null;
+};
+
+/** VBUFFERS_DX9: u32 n; per buffer a D3DVERTEXELEMENT9 declaration up to D3DDECL_END, u32 count, vertices. */
+function parseVBuffersDx9(u: Uint8Array): VB[] {
+  const d = dvOf(u), n = d.getUint32(0, true), out: VB[] = [];
+  const SIZE: Record<number, number> = { 0: 4, 1: 8, 2: 12, 3: 16, 4: 4, 5: 4, 6: 4, 7: 8, 8: 4, 9: 8, 10: 4, 11: 8, 12: 4, 13: 8, 15: 4, 16: 8 };
+  let p = 4;
+  for (let k = 0; k < n && p < u.length; k++) {
+    let stride = 0, nor = -1, norType = 4, uv = -1, uvType = 1, tan = -1, bin = -1;
+    for (;;) {
+      const stream = d.getUint16(p, true), off = d.getUint16(p + 2, true), type = d.getUint8(p + 4), usage = d.getUint8(p + 6), ui = d.getUint8(p + 7);
+      p += 8;
+      if (stream === 0xff) break;
+      stride = Math.max(stride, off + (SIZE[type] ?? 4));
+      if (usage === 3) { nor = off; norType = type; } else if (usage === 6) tan = off; else if (usage === 7) bin = off;
+      else if (usage === 5 && ui === 0) { uv = off; uvType = type; }
+    }
+    const count = d.getUint32(p, true);
+    p += 4;
+    out.push({ count, stride, nor, norType, uv, uvType, tan, bin, data: new DataView(u.buffer, u.byteOffset + p, stride * count) });
+    p += stride * count;
+  }
+  return out;
+}
+
+function readVertex(vb: VB, i: number, pos: number[], nor: number[], uv: number[]) {
+  const d = vb.data, o = i * vb.stride;
+  pos.push(d.getFloat32(o, true), d.getFloat32(o + 4, true), d.getFloat32(o + 8, true));
+  if (vb.nor < 0) nor.push(0, 1, 0);
+  else if (vb.norType === 2) nor.push(d.getFloat32(o + vb.nor, true), d.getFloat32(o + vb.nor + 4, true), d.getFloat32(o + vb.nor + 8, true));
+  else { // D3DCOLOR: color_rgba(x, y, z) — x in the third byte
+    const x = (d.getUint8(o + vb.nor + 2) / 255) * 2 - 1, y = (d.getUint8(o + vb.nor + 1) / 255) * 2 - 1, z = (d.getUint8(o + vb.nor) / 255) * 2 - 1, l = Math.hypot(x, y, z) || 1;
+    nor.push(x / l, y / l, z / l);
+  }
+  if (vb.uv < 0) uv.push(0, 0);
+  else if (vb.uvType === 1) uv.push(d.getFloat32(o + vb.uv, true), d.getFloat32(o + vb.uv + 4, true));
+  else if (vb.uvType === 7) uv.push(d.getInt16(o + vb.uv, true) / 2048, d.getInt16(o + vb.uv + 2, true) / 2048);
+  else {
+    const du = vb.tan >= 0 ? d.getUint8(o + vb.tan + 3) / 255 : 0, dv = vb.bin >= 0 ? d.getUint8(o + vb.bin + 3) / 255 : 0;
+    uv.push((d.getInt16(o + vb.uv, true) + du) / 1024, (d.getInt16(o + vb.uv + 2, true) + dv) / 1024);
+  }
+}
 /** IBUFFERS (XRLC 9): u32 n, then per buffer u32 count + u16 indices. */
 function parseIBuffers(u: Uint8Array): Uint16Array[] {
   const d = dvOf(u), n = d.getUint32(0, true), out: Uint16Array[] = [];
@@ -61,16 +125,16 @@ function parseVBuffers(u: Uint8Array): VB[] {
     const fvf = d.getUint32(p, true), count = d.getUint32(p + 4, true), L = fvfLayout(fvf);
     if (!L) throw new Error(`буфер ${i}: неизвестный FVF 0x${fvf.toString(16)}`);
     const bytes = count * L.stride;
-    out.push({ fvf, count, stride: L.stride, pos: 0, nor: L.nor, uv: L.uv, data: new DataView(u.buffer, u.byteOffset + p + 8, bytes) });
+    out.push(fvfVB(fvf, count, new DataView(u.buffer, u.byteOffset + p + 8, bytes))!);
     p += 8 + bytes;
   }
   return out;
 }
 
-/** "LMAP:L#1,STD:Tiles1", "L#4,Mtl_Walls10" → the base texture (lightmaps "L#n" are skipped). */
+/** "LMAP:L#1,STD:Tiles1", "L#4,Mtl_Walls10", "prop\\box,lmap#1" → the base texture (lightmaps "L#n", "lmap#n" are skipped). */
 export function pickTexture(list: string): string {
   const parts = list.split(',').map((x) => x.replace(/^[A-Z]+:/, '').replace(/\.(bmp|tga|dds)$/i, '').trim()).filter(Boolean);
-  return parts.find((x) => !/^L#\d+$/i.test(x)) ?? parts[0] ?? '';
+  return parts.find((x) => !/^(l|lmap)#\d+$/i.test(x)) ?? parts[0] ?? '';
 }
 
 export function oldLevelModel(level: Uint8Array, name: string): Model {
@@ -80,9 +144,11 @@ export function oldLevelModel(level: Uint8Array, name: string): Model {
   const ver = dvOf(hd.data).getUint32(0, true), L = oldLevelLayout(ver);
   if (!L) throw new Error(`Уровень X-Ray версии ${ver}: эта версия пока не поддерживается`);
   const get = (id: number) => top.find((c) => c.id === id)?.data;
-  const texC = get(L.textures), shC = get(L.shaders), visC = get(L.visuals), vbC = get(L.vbuffers);
-  if (!texC || !shC || !visC || !vbC) throw new Error(`Уровень X-Ray версии ${ver}: нет текстур, шейдеров, визуалов или буферов`);
-  const textures = strings(texC), shaders = L.shaders === L.textures ? textures : strings(shC), vbs = parseVBuffers(vbC);
+  const shC = get(L.shaders), texC = L.textures ? get(L.textures) : shC, visC = get(L.visuals);
+  const vbC = L.vbuffers ? get(L.vbuffers) : undefined, dxC = L.vbDx9 ? get(L.vbDx9) : undefined;
+  if (!texC || !shC || !visC || (!vbC && !dxC)) throw new Error(`Уровень X-Ray версии ${ver}: нет текстур, шейдеров, визуалов или буферов`);
+  const textures = strings(texC), shaders = L.shaders === L.textures || !L.textures ? textures : strings(shC);
+  const vbs = dxC ? parseVBuffersDx9(dxC) : parseVBuffers(vbC!);
   const ibC = L.ibuffers ? get(L.ibuffers) : undefined, ibs = ibC ? parseIBuffers(ibC) : [];
   const groups = new Map<string, { texture: string; shader: string; pos: number[]; nor: number[]; uv: number[]; idx: number[] }>();
   const types = new Map<number, number>();
@@ -94,8 +160,10 @@ export function oldLevelModel(level: Uint8Array, name: string): Model {
     if (!h) { skipped++; continue; }
     const type = h[1]!, ogfV = h[0]!;
     types.set(type, (types.get(type) ?? 0) + 1);
-    // hierarchy (1) and LOD groups (11, XRLC 9: children + a LODDEF billboard): their children are visuals of their own
+    // hierarchy (1) and LOD groups (11: children + a LODDEF billboard): their children are visuals of their own
     if (type === 1 || (type === 11 && find(12))) continue;
+    // particle systems and effects (9, 13, 14 from 1475) have no level geometry
+    if (ver >= 10 && (type === 9 || type === 13 || type === 14)) continue;
     // indices: the visual's own (8 INDICES) or a range of a shared buffer (19 ICONTAINER: buffer, first, count; XRLC 9)
     let idx: Uint16Array | null = null;
     const ic = find(8), icon = find(19);
@@ -109,25 +177,27 @@ export function oldLevelModel(level: Uint8Array, name: string): Model {
     else if (own) {
       const d = dvOf(own), fvf = d.getUint32(0, true), lay = fvfLayout(fvf);
       count = d.getUint32(4, true);
-      if (lay && 8 + count * lay.stride <= own.length) vb = { fvf, count, stride: lay.stride, pos: 0, nor: lay.nor, uv: lay.uv, data: new DataView(own.buffer, own.byteOffset + 8, count * lay.stride) };
+      if (lay && 8 + count * lay.stride <= own.length) vb = fvfVB(fvf, count, new DataView(own.buffer, own.byteOffset + 8, count * lay.stride)) ?? undefined;
     }
     if (!vb || first + count > vb.count) { skipped++; continue; }
     let texture = '', shader = '';
     const tl = find(3), tx = find(2);
-    if (tl && tl.length >= 8) { const d = dvOf(tl); texture = textures[d.getUint32(0, true)] ?? ''; shader = shaders[d.getUint32(4, true)] ?? ''; }
+    if (L.combined) { // "shader/texture,lightmap" by shader_id of the header
+      const sh = shaders[h.length >= 4 ? dvOf(h).getUint16(2, true) : 0] ?? '', k = sh.indexOf('/');
+      shader = k < 0 ? sh : sh.slice(0, k); texture = k < 0 ? '' : sh.slice(k + 1);
+    } else if (tl && tl.length >= 8) { const d = dvOf(tl); texture = textures[d.getUint32(0, true)] ?? ''; shader = shaders[d.getUint32(4, true)] ?? ''; }
     else if (tx) { const s = new TextDecoder('latin1').decode(tx).split('\0'); texture = s[0] ?? ''; shader = s[1] ?? ''; }
+    // MU models and trees (TREEDEF2, 22): a placement matrix (row vectors) in front of the colour data
+    const td = ver >= 9 ? find(22) : undefined, X = td && td.length >= 64 ? Array.from({ length: 16 }, (_, k) => dvOf(td).getFloat32(k * 4, true)) : null;
     texture = pickTexture(texture);
     const key = `${shader}|${texture}`;
     let gr = groups.get(key);
     if (!gr) groups.set(key, (gr = { texture, shader, pos: [], nor: [], uv: [], idx: [] }));
-    const base = gr.pos.length / 3, d = vb.data;
-    for (let i = 0; i < count; i++) {
-      const o = (first + i) * vb.stride;
-      gr.pos.push(d.getFloat32(o, true), d.getFloat32(o + 4, true), d.getFloat32(o + 8, true));
-      if (vb.nor >= 0) gr.nor.push(d.getFloat32(o + vb.nor, true), d.getFloat32(o + vb.nor + 4, true), d.getFloat32(o + vb.nor + 8, true));
-      else gr.nor.push(0, 1, 0);
-      if (vb.uv >= 0) gr.uv.push(d.getFloat32(o + vb.uv, true), d.getFloat32(o + vb.uv + 4, true));
-      else gr.uv.push(0, 0);
+    const base = gr.pos.length / 3;
+    for (let i = 0; i < count; i++) readVertex(vb, first + i, gr.pos, gr.nor, gr.uv);
+    if (X) for (let i = base; i < base + count; i++) {
+      const [x, y, z] = [gr.pos[i * 3]!, gr.pos[i * 3 + 1]!, gr.pos[i * 3 + 2]!], [a, b, c] = [gr.nor[i * 3]!, gr.nor[i * 3 + 1]!, gr.nor[i * 3 + 2]!];
+      for (let k = 0; k < 3; k++) { gr.pos[i * 3 + k] = x * X[k]! + y * X[4 + k]! + z * X[8 + k]! + X[12 + k]!; gr.nor[i * 3 + k] = a * X[k]! + b * X[4 + k]! + c * X[8 + k]!; }
     }
     if (idx.some((k) => k >= count)) { gr.pos.length = base * 3; gr.nor.length = base * 3; gr.uv.length = base * 2; skipped++; continue; }
     for (const k of idx) gr.idx.push(base + k);
@@ -153,7 +223,7 @@ export function oldLevelModel(level: Uint8Array, name: string): Model {
 export function oldLevelCForm(level: Uint8Array): Uint8Array | null {
   const top = chunks(level, false), hd = top.find((c) => c.id === 1);
   const L = hd && hd.data.length >= 4 ? oldLevelLayout(dvOf(hd.data).getUint32(0, true)) : null;
-  const c = L ? top.find((x) => x.id === L.cform) : undefined;
+  const c = L?.cform ? top.find((x) => x.id === L.cform) : undefined;
   if (!c) return null;
   const raw = level.subarray(c.data.byteOffset - level.byteOffset - 8, c.data.byteOffset - level.byteOffset);
   return dvOf(raw).getUint32(0, true) & 0x80000000 ? lzhufDecompress(c.data) : c.data;
@@ -168,8 +238,9 @@ export async function loadOldLevel(main: VFile, ctx?: LoadContext): Promise<Mode
   if (det) {
     try {
       const { parseDetails, parseCForm, buildDetails } = await import('./details');
-      const map = parseDetails(new Uint8Array(det)), cf = oldLevelCForm(level);
-      if (!cf) model.info.push('Трава: в уровне нет CFORM — высоты не найти, трава не показана');
+      const own = await ctx?.sibling('level.cform').catch(() => null);
+      const map = parseDetails(new Uint8Array(det)), cf = oldLevelCForm(level) ?? (own ? new Uint8Array(own) : null);
+      if (!cf) model.info.push('Трава: нет коллизии (CFORM в уровне или level.cform рядом) — высоты не найти, трава не показана');
       else {
         const r = buildDetails(map, parseCForm(cf));
         model.meshes.push(...r.meshes);

@@ -47,7 +47,7 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
       pathPattern: /(^|\/)levels\/[^/]+\/level$/,
       status: 'beta',
       // the first chunk is the level header (id 1, 4 bytes: version and quality)
-      sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 4 && u32le(h, 8) !== 16 ? 0.9 : 0), // 16 is the Metro 2033 (4A) level version
+      sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 4 && u32le(h, 8) !== 16 && (u32le(h, 8) & 0xffff) >= 13 ? 0.9 : 0), // 16 is the Metro 2033 (4A) level version; below 13 — early builds
       load: async (main, ctx) => (await import('./level')).loadLevel(main, ctx),
     },
     {
@@ -58,7 +58,8 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
       extensions: [],
       pathPattern: /(^|\/)level$/i,
       status: 'beta',
-      sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 128 && [4, 5, 8, 9].includes(u32le(h, 8)) ? 0.95 : 0),
+      // 2001 – 2003: a 128-byte header (XRLC 4–10); 2003 – 2004: 4 bytes, u32 version 11–12 (the games: u16 version ≥ 14 + u16 quality)
+      sniff: (h) => (u32le(h, 0) === 1 && ((u32le(h, 4) === 128 && [4, 5, 8, 9, 10].includes(u32le(h, 8))) || (u32le(h, 4) === 4 && [11, 12].includes(u32le(h, 8)))) ? 0.95 : 0),
       load: async (main, ctx) => (await import('./level-old')).loadOldLevel(main, ctx),
     },
     {
@@ -142,6 +143,7 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
     game('stalker-cop', 'S.T.A.L.K.E.R.: Зов Припяти', 'OGF v4, в том числе 3/4-весовые вершины. Архивы .db — как у Чистого неба. Внешние .omf из ссылок модели подключаются сами, если открыта папка gamedata или архивы; анимации торса играют вместе с ногами (выбор — «Другие части тела»). Уровни — с травой из level.details; исходники SDK: .object со скелетом и анимациями, .skl/.skls.'),
     build('stalker-build-2001', '2001: демо 749, 756, 788', 'Демо 2001 года (до архива VSS): OGF версий 2 и 3, уровни XRLC 4–5 (один файл level со своими буферами вершин, текстуры TGA/BMP из maps или textures). Откройте папку билда целиком — части моделей (имя#0.ogf…) и текстуры найдутся сами. В скелетах нет bind-позы: модель собирается в первом кадре анимации покоя.', ['xr_3da.exe', 'system.ltx', 'startup.ltx']),
     build('stalker-build-2002', '2002 – начало 2003: билды 1096–1465', 'Архив data.xrp / GameData.xrp (таблица и файлы сжаты LZHUF) открывается из «Папки игры» сам или кнопкой «Открыть .xrp…»; распакованная папка data / GameData рядом важнее архива, как в игре. OGF версии 3 (статика, иерархии, скелеты из частей имя#N.ogf с анимациями внутри), уровни XRLC 5, 8 и 9 с травой из level.details (высоты — по коллизии самого уровня). В скелетах нет bind-позы: модель собирается в первом кадре анимации покоя.', ['xr_3da.exe', 'system.ltx', 'data.xrp']),
+    build('stalker-build-2003', '2003 – 2004: билды 1469–1865', 'Архивы gamedata.xp0… (таблица — смещение, размер, сжатый размер; файлы сжаты LZO) открываются из «Папки игры» сами или кнопкой «Открыть .xrp…»; распакованная gamedata рядом важнее архива. OGF версии 3: скелеты с 1580 — с bind-позой из IK-данных костей и анимациями нового вида (MOTIONS2, части тела), раньше — сборка в первом кадре анимации. Уровни XRLC 9–12 (буферы вершин DX9, MU-модели с матрицами) с травой из level.details по level.cform.', ['xr_3da.exe', 'gamedata.xp0']),
   ],
 });
 
