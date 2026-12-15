@@ -22,6 +22,25 @@ describe('ViewerSession', () => {
     expect(newSession('doom3').s.preset.id).toBe('doom3');
   });
 
+  it('образ / архив игры как папка: .zip игры → вложенный pak и образ .iso внутри открываются, «Все файлы» видит всё', async () => {
+    const pal = new Uint8Array(768);
+    const { s } = newSession('quake');
+    const pak = makePak({ 'gfx/palette.lmp': pal, 'progs/ogre.mdl': u8(makeQuakeMdl()) });
+    const inner = makeZip({ 'readme.txt': 'hi' }, false);
+    await s.addFiles([file(makeZip({ 'Quake/id1/pak0.pak': u8(pak), 'Quake/extra.zip': inner, 'Quake/quake.exe': 'MZ' }), 'quake-cd.zip')]);
+    expect(s.archives.map((a) => a.kind)).toEqual(['zip', 'pak', 'zip']);
+    expect(s.archiveModels().items.map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
+    const all = s.allEntries();
+    expect(all.total).toBe(6);
+    expect(all.items.filter((i) => s.isModelEntry(i)).map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
+    expect(new TextDecoder().decode(await s.readEntry(s.allEntries('readme').items[0]!))).toBe('hi');
+    expect(s.allEntries('PAK0').total).toBe(1);
+    // the button "Disc image / installer…": images, archives of a game, not game archives (.pak/.pk3)
+    const ce = s.registry.containerExtensions();
+    expect(ce).toEqual(expect.arrayContaining(['iso', 'bin', 'cue', 'zip']));
+    expect(ce).not.toContain('pk3');
+  });
+
   it('clearResources: закрывает архивы, папки, спутники и текстуры — ресурсы игр не смешиваются', async () => {
     const pal = new Uint8Array(768);
     const { s, log } = newSession('quake');

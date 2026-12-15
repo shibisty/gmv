@@ -53,6 +53,8 @@ export interface NormalResult {
 export interface ArchiveItem { archive: Archive; entry: ArchiveEntry }
 
 const MAX_SAME_DIR_MOTIONS = 80;
+/** How much a compressed container (.zip/.7z of a game) may unpack into memory for its nested archives and images. */
+const UNPACK_BUDGET = 1.5 * 2 ** 30;
 
 export class ViewerSession {
   readonly archives: Archive[] = [];
@@ -156,7 +158,7 @@ export class ViewerSession {
           if (a) {
             this.archives.push(a); opened++;
             // a disc image: the game's own archives inside open like in a game folder
-            if (plugin.container) await this.openFolderArchives(a);
+            if (this.registry.isContainerPlugin(plugin, f.name)) await this.openFolderArchives(a);
           }
         } catch (e) {
           console.error(e);
@@ -195,24 +197,29 @@ export class ViewerSession {
    * Returns the number of opened archives.
    */
   async openFolderArchives(folder: Archive): Promise<number> {
-    if (!folder.blobOf) return 0;
-    const exts = new Set(this.registry.archives.filter((a) => a.openFromFolder).flatMap((a) => a.extensions));
+    // nested containers (an .iso in a .7z, a .zip of the game in a folder) open like game archives
+    const budget = { left: UNPACK_BUDGET };
+    // only inside images and archives: a game folder with stray .zip/.iso next to it is not unpacked
+    const isCont = (name: string) => folder.kind !== 'folder' && this.registry.archives.some((a) => this.registry.isContainerPlugin(a, name) && a.extensions.includes(extOf(name)));
+    const exts = new Set(this.registry.archives.filter((a) => a.openFromFolder || (a.container && folder.kind !== 'folder')).flatMap((a) => a.extensions));
     // companion files (.dat for Far Cry 2 .fat) are passed along with archives and are not opened on their own
     const companions = new Set(this.registry.archives.filter((a) => a.openFromFolder).flatMap((a) => a.companionExtensions ?? []));
     const companionNames = this.registry.archives.filter((a) => a.openFromFolder && a.companionNames).map((a) => a.companionNames!);
     const files: BlobFile[] = [], extra: BlobFile[] = [];
     this.progress(tr('session.findArchives'));
     for (const e of folder.entries) {
-      if ((companions.has(extOf(e.path)) && !exts.has(extOf(e.path))) || companionNames.some((r) => r.test(baseName(e.path)))) { const f = folder.blobOf(e); if (f) extra.push(f); continue; }
+      if ((companions.has(extOf(e.path)) && !exts.has(extOf(e.path))) || companionNames.some((r) => r.test(baseName(e.path)))) { const f = await this.entryBlob(folder, e, budget); if (f) extra.push(f); continue; }
       if (!exts.has(extOf(e.path))) continue;
-      const f = folder.blobOf(e);
+      const f = await this.entryBlob(folder, e, budget);
       // another engine's archives may have the same extension (X-Ray .db): leave them alone
       const plugin = f ? await this.registry.archiveFor(f) : null;
-      if (!f || !plugin?.openFromFolder) continue;
+      if (!f || !plugin) continue;
+      const nested = isCont(f.name);
+      if (!plugin.openFromFolder && !nested) continue;
       // files with the same extension that are not archives (F.E.A.R. Online: encrypted a3.Arch01…) are skipped
       const head = new Uint8Array(await f.slice(0, 64).arrayBuffer());
       if (plugin.sniff && !plugin.sniff(head, f.name)) continue;
-      if (typeof plugin.openFromFolder === 'function' && !plugin.openFromFolder(head, f.name)) continue;
+      if (!nested && typeof plugin.openFromFolder === 'function' && !plugin.openFromFolder(head, f.name)) continue;
       files.push(f);
     }
     this.progress();
@@ -234,6 +241,23 @@ export class ViewerSession {
     this.overrides.clear();
     this.mapsCache.clear();
     this.archivesChanged(tr('session.cleared'));
+  }
+
+  /**
+   * A file of an archive as a Blob: a slice of the source (folders, disc images) or, for compressed archives, the unpacked
+   * bytes in memory — within the budget of one opening (UNPACK_BUDGET), the rest is skipped.
+   */
+  private async entryBlob(folder: Archive, e: ArchiveEntry, budget: { left: number }): Promise<BlobFile | null> {
+    const b = folder.blobOf?.(e);
+    if (b) return b;
+    if ((e.size ?? 0) > budget.left) return null;
+    try {
+      const u = await folder.read(e);
+      budget.left -= u.length;
+      const f = new File([u as Uint8Array<ArrayBuffer>], baseName(e.path));
+      Object.defineProperty(f, 'webkitRelativePath', { value: e.path });
+      return f;
+    } catch { return null; }
   }
 
   private archivesChanged(msg: string): void {
@@ -514,6 +538,29 @@ export class ViewerSession {
       }
     return { items, total };
   }
+
+  /**
+   * All files of all archives — the "All files" mode (a disc image / installer explorer). The archives opened from inside a
+   * container are listed too; filter is a substring of the path (lower case).
+   */
+  allEntries(filter = '', limit = 2000): { items: ArchiveItem[]; total: number; bytes: number } {
+    const q = filter.trim().toLowerCase(), items: ArchiveItem[] = [];
+    let total = 0, bytes = 0;
+    for (const archive of this.archives)
+      for (const entry of archive.entries) {
+        if (q && !entry.path.includes(q)) continue;
+        total++; bytes += entry.size ?? 0;
+        if (items.length < limit) items.push({ archive, entry });
+      }
+    return { items, total, bytes };
+  }
+  /** Whether the entry opens as a model / animation of the current preset (otherwise the explorer offers only extraction). */
+  isModelEntry(item: ArchiveItem): boolean {
+    const p = item.entry.path;
+    return [...this.modelExtensions, ...this.motionExtensions].some((x) => p.endsWith('.' + x)) || this.registry.isPathModel(p, this.preset.formats);
+  }
+  /** Bytes of an entry for extraction. */
+  readEntry(item: ArchiveItem): Promise<Uint8Array> { return item.archive.read(item.entry); }
 
   /** Open an archive entry: add an animation, load a model. */
   async openEntry(item: ArchiveItem): Promise<void> {

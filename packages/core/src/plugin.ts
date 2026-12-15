@@ -72,8 +72,12 @@ export interface ArchivePlugin {
   openFromFolder?: boolean | ((head: Uint8Array, name: string) => boolean);
   /** Companion files recognized by name (Silent Hill: the executable SLUS_007.07 that holds the table of SILENT.). */
   companionNames?: RegExp;
-  /** The archive holds a whole game (a disc image): after opening, the archives inside open as in the "Game folder". */
-  container?: boolean;
+  /**
+   * The archive holds a whole game (a disc image, an installer, a .zip/.7z of the game): after opening, the archives inside —
+   * game archives (openFromFolder) and nested containers (an .iso inside a .7z) — open as in the "Game folder".
+   * A function decides by file name (ZIP: a .zip is a container, a .pk3 is a game archive).
+   */
+  container?: boolean | ((name: string) => boolean);
   sniff?(head: Uint8Array, name: string): number;
   /** null: the file is part of another archive (for example *_001.vpk) and is skipped. */
   open(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive | null>;

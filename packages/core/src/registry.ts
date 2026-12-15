@@ -119,6 +119,12 @@ export class Registry implements ImageDecoder {
     return [...new Set(this.archives.flatMap((a) => [...a.extensions, ...(a.companionExtensions ?? [])]))];
   }
   isArchive(name: string): boolean { return this.archiveExtensions().includes(extOf(name)); }
+  /** Whether a plugin treats this file as a container (disc image, installer, archive of a whole game). */
+  isContainerPlugin(a: ArchivePlugin, name: string): boolean { return typeof a.container === 'function' ? a.container(name) : !!a.container; }
+  /** Extensions of disc images and installers (with their companion files) — the "Open disc image / installer…" button. */
+  containerExtensions(): string[] {
+    return [...new Set(this.archives.filter((a) => a.container).flatMap((a) => [...a.extensions.filter((x) => typeof a.container !== 'function' || a.container('x.' + x)), ...(a.companionExtensions ?? [])]))];
+  }
   dictionaryFor(name: string): TextureDictionaryPlugin | undefined {
     const ext = extOf(name);
     return this.dictionaries.find((d) => d.extensions.includes(ext));
