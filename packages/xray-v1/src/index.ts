@@ -3,8 +3,14 @@ import { ascii, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
+const XRP_EXTS: string[] = ['xrp', 'xp', ...'0123456789'.split('').map((d) => 'xp' + d)];
 const DB_EXTS: string[] = ['db', 'xdb', ...'0123456789'.split('').flatMap((d) => ['db' + d, 'xdb' + d]), 'dba', 'dbb', 'dbc', 'dbd'];
 const ui: GamePreset['ui'] = { motionLabel: '+ .omf', invertQuat: true, archives: true, archiveExts: [...DB_EXTS, 'exe'], archiveLabel: 'Открыть .db…' };
+// early builds of Shadow of Chernobyl (X-Ray 1.0 sources, 2001 – 2007) — their own group, one preset per format era
+export const BUILDS_GROUP = 'Билды S.T.A.L.K.E.R.: Тень Чернобыля';
+const buildUi: GamePreset['ui'] = { motionLabel: '+ .omf', archives: true, archiveExts: XRP_EXTS, archiveLabel: 'Открыть .xrp…' };
+const BUILD_FORMATS = ['xray-ogf', 'xray-level-old', 'xray-dm'];
+const build = (id: string, title: string, hint: string, markers: string[]): GamePreset => ({ id, group: BUILDS_GROUP, title, engine: 'xray-v1', formats: BUILD_FORMATS, hint, ui: buildUi, status: 'beta', markers });
 const game = (id: string, title: string, hint: string): GamePreset => ({ id, group: 'Игры', title, engine: 'xray-v1', formats: ['xray-ogf', 'xray-object', 'xray-level', 'xray-dm', 'xray-scene'], hint, ui, status: 'beta', markers: ['gamedata', 'fsgame.ltx'] });
 
 export const xrayV1Engine: EnginePlugin = defineEngine({
@@ -20,7 +26,7 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
       motionExtensions: ['omf', 'skl', 'skls'],
       status: 'beta',
       // the first chunk is OGF_HEADER (id 1), then a version byte; otherwise not certain, but not excluded either
-      sniff: (h) => (u32le(h, 0) === 1 ? (h[8] === 4 ? 1 : 0.6) : 0.2),
+      sniff: (h) => (u32le(h, 0) === 1 ? (u32le(h, 4) === 128 ? 0 : h[8] === 4 ? 1 : 0.6) : 0.2), // 128: a level header of the early builds
       load: async (main, ctx) => (await import('./load')).loadOgf(main, ctx),
     },
     {
@@ -43,6 +49,17 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
       // the first chunk is the level header (id 1, 4 bytes: version and quality)
       sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 4 && u32le(h, 8) !== 16 ? 0.9 : 0), // 16 is the Metro 2033 (4A) level version
       load: async (main, ctx) => (await import('./level')).loadLevel(main, ctx),
+    },
+    {
+      // early builds (2001 – 2003): one "level" file with its own vertex buffers; header = XRLC version + 124-byte name
+      id: 'xray-level-old',
+      title: 'X-Ray: уровень ранних билдов (level)',
+      engine: 'xray-v1',
+      extensions: [],
+      pathPattern: /(^|\/)level$/i,
+      status: 'beta',
+      sniff: (h) => (u32le(h, 0) === 1 && u32le(h, 4) === 128 && [4, 5, 8].includes(u32le(h, 8)) ? 0.95 : 0),
+      load: async (main, ctx) => (await import('./level-old')).loadOldLevel(main, ctx),
     },
     {
       id: 'xray-dm',
@@ -71,6 +88,16 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
     },
   ],
   archives: [
+    {
+      // early builds: .xrp (2002 – March 2003), .xp / .xp0… (May 2003 – 2005); opened from the "Game folder" by themselves
+      id: 'xray-xrp',
+      title: 'X-Ray .xrp / .xp (ранние билды S.T.A.L.K.E.R.)',
+      engine: 'xray-v1',
+      extensions: XRP_EXTS,
+      openFromFolder: true,
+      sniff: (h) => (u32le(h, 0) === 0 ? 1 : 0),
+      open: async (file) => (await import('./xrp')).openXrp(file),
+    },
     {
       id: 'xray-db',
       title: 'X-Ray .db / .xdb (Чистое небо, Зов Припяти)',
@@ -113,6 +140,8 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
     game('stalker-soc', 'S.T.A.L.K.E.R.: Тень Чернобыля', 'OGF v4. Анимации — внутри модели или во внешнем .omf. Архивы gamedata.db* открываются через «Папку игры» (ключ таблиц файлов берётся из bin/XR_3DA.exe вашей игры) или кнопкой «Открыть .db…» вместе с XR_3DA.exe; .xdb модов и распакованная gamedata тоже открываются. Внешние .omf из ссылок модели подключаются сами, если открыта папка gamedata или архивы; анимации торса играют вместе с ногами (выбор — «Другие части тела»). Уровни — с травой из level.details; исходники SDK: .object со скелетом и анимациями, .skl/.skls.'),
     game('stalker-cs', 'S.T.A.L.K.E.R.: Чистое небо', 'OGF v4. Откройте resources.db0–db2 (модели и текстуры) и patches/xpatch_*.db или папку gamedata. Внешние .omf из ссылок модели подключаются сами, если открыта папка gamedata или архивы; анимации торса играют вместе с ногами (выбор — «Другие части тела»). Уровни — с травой из level.details; исходники SDK: .object со скелетом и анимациями, .skl/.skls.'),
     game('stalker-cop', 'S.T.A.L.K.E.R.: Зов Припяти', 'OGF v4, в том числе 3/4-весовые вершины. Архивы .db — как у Чистого неба. Внешние .omf из ссылок модели подключаются сами, если открыта папка gamedata или архивы; анимации торса играют вместе с ногами (выбор — «Другие части тела»). Уровни — с травой из level.details; исходники SDK: .object со скелетом и анимациями, .skl/.skls.'),
+    build('stalker-build-2001', '2001: демо 749, 756, 788', 'Демо 2001 года (до архива VSS): OGF версий 2 и 3, уровни XRLC 4–5 (один файл level со своими буферами вершин, текстуры TGA/BMP из maps или textures). Откройте папку билда целиком — части моделей (имя#0.ogf…) и текстуры найдутся сами. В скелетах нет bind-позы: модель собирается в первом кадре анимации покоя.', ['xr_3da.exe', 'system.ltx', 'startup.ltx']),
+    build('stalker-build-2002', '2002 – начало 2003: билды 1096–1154', 'Архив data.xrp (таблица и файлы сжаты LZHUF) открывается из «Папки игры» сам или кнопкой «Открыть .xrp…»; рядом может лежать распакованная папка data. OGF версии 3 (статика, иерархии, скелеты из частей имя#N.ogf с анимациями внутри), уровни XRLC 5 и 8. В скелетах нет bind-позы: модель собирается в первом кадре анимации покоя.', ['xr_3da.exe', 'system.ltx', 'data.xrp']),
   ],
 });
 

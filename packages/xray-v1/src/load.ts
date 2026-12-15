@@ -36,7 +36,10 @@ const refsInfo = (refs: readonly string[], n: number, missing: readonly string[]
   `Внешние анимации (.omf): ${refs.join(', ')}${n ? ` — подключено ${n}` : ''}${missing.length ? ` (не найдены: ${missing.join(', ')} — откройте папку gamedata или архивы игры)` : ''}`;
 
 export async function loadOgf(main: VFile, ctx?: LoadContext): Promise<Model> {
-  const m = parseOGF(await main.arrayBuffer());
+  const buf = await main.arrayBuffer();
+  // early OGF (v2: 2001 demos, v3: builds before 1893) — their own reader
+  if (buf.byteLength > 9 && new DataView(buf).getUint32(0, true) === 1 && new Uint8Array(buf)[8]! < 4) return loadOldOgf(main, buf, ctx);
+  const m = parseOGF(buf);
   const { list: ext, missing } = await referencedMotions(m.info.motionRefs, m.bones, ctx);
   m.motions.push(...ext);
   m.meshes.forEach((x, i) => { x.name = `#${i}`; });
@@ -53,6 +56,31 @@ export async function loadOgf(main: VFile, ctx?: LoadContext): Promise<Model> {
     meshes, skeleton: skel.n ? skel : null, motions: m.motions, bounds: m.bounds, flipZ: true, info,
     detectInvert: (motion) => (motion.kind === 'xray' ? skel.detectInvert(meshes, motion) : false),
     loadMotions: async (file) => motionsFromFile(file, m.bones, skel),
+  };
+}
+
+/** Children of an early OGF are files next to it (barby.ogf → barby#0.ogf): the same folder or archive directory. */
+async function loadOldOgf(main: VFile, buf: ArrayBuffer, ctx?: LoadContext): Promise<Model> {
+  const { parseOldOgf } = await import('./ogf-old');
+  const dir = (main.path ?? '').replace(/[^/]*$/, '');
+  const child = async (name: string): Promise<ArrayBuffer | null> => {
+    const base = name.replace(/\\/g, '/').split('/').pop()!;
+    const own = await ctx?.sibling(base).catch(() => null);
+    if (own) return own;
+    const u = dir ? await ctx?.readPath(dir + base.toLowerCase()).catch(() => null) : null;
+    return u ? (u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer) : null;
+  };
+  const m = await parseOldOgf(buf, child);
+  if (!m.meshes.length) throw new Error(`OGF v${m.version} (${m.type}): геометрии нет${m.missing.length ? ` — не найдены части ${m.missing.join(', ')} (откройте папку модели)` : ''}`);
+  const meshes: Mesh[] = m.meshes.map((x, i) => ({ ...x, name: x.name || `#${i}` }));
+  const skel = m.bindLocal ? XraySkeleton.fromBind(m.bones, m.bindLocal) : null;
+  const verts = meshes.reduce((a, x) => a + x.vertexCount, 0), tris = meshes.reduce((a, x) => a + x.indices.length / 3, 0);
+  const info = [`OGF версии ${m.version} (ранние билды), тип: ${m.type}`, `Мешей: ${meshes.length}, вершин: ${verts}, треугольников: ${tris}`];
+  if (m.children.length) info.push(`Части: ${m.children.join(', ')}${m.missing.length ? ` (не найдены: ${m.missing.join(', ')})` : ''}`);
+  if (skel) info.push(`Костей: ${m.bones.length}, анимаций: ${m.motions.length}; bind-позы в файле нет — модель собрана в первом кадре анимации`);
+  return {
+    meshes, skeleton: skel, motions: m.motions, bounds: boundsOf(meshes), flipZ: true, info,
+    ...(skel ? { detectInvert: (motion) => (motion.kind === 'xray' ? skel.detectInvert(meshes, motion) : false) } : {}),
   };
 }
 

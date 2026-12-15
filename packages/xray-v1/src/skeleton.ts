@@ -84,6 +84,20 @@ export class XraySkeleton implements SkeletonRuntime {
     this.world.set(this.bindWorld);
   }
 
+  /** A skeleton whose bind pose is given as local bone matrices (early OGF: a frame of an animation). */
+  static fromBind(bones: OgfBone[], locals: readonly Float32Array[]): XraySkeleton {
+    const s = new XraySkeleton(bones, false);
+    for (const i of s.order) {
+      s.bindLocalV[i]!.set(locals[i]!);
+      const p = s.parent[i]!;
+      if (p < 0) s.bindWorldV[i]!.set(s.bindLocalV[i]!); else mulRow(s.bindLocalV[i]!, s.bindWorldV[p]!, s.bindWorldV[i]!);
+      rigidInv(s.bindWorldV[i]!, s.invV[i]!);
+    }
+    s.world.set(s.bindWorld);
+    s.bindVariant = 'первый кадр анимации';
+    return s;
+  }
+
   /** Bone matrix from setXYZi angles and position, interpreted the same way as the bind pose (for SDK animations). */
   local(rot: number[], pos: number[], o: Float32Array): void { eulerLocal(rot, pos, o, this.transposeBind); }
 

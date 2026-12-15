@@ -2,7 +2,20 @@
 import type { EngineTexts } from '@gmvjs/core/plugin';
 
 export const EN: EngineTexts = {
+  "groups": {
+    "Билды S.T.A.L.K.E.R.: Тень Чернобыля": "S.T.A.L.K.E.R.: Shadow of Chernobyl builds"
+  },
   "presets": {
+    "stalker-build-2001": {
+      "title": "2001: demos 749, 756, 788",
+      "hint": "2001 demos (before the VSS archive): OGF versions 2 and 3, XRLC 4–5 levels (a single level file with its own vertex buffers, TGA/BMP textures from maps or textures). Open the whole build folder — model parts (name#0.ogf…) and textures are found automatically. Skeletons have no bind pose: the model is assembled in the first frame of its idle animation.",
+      "archiveLabel": "Open .xrp…"
+    },
+    "stalker-build-2002": {
+      "title": "2002 – early 2003: builds 1096–1154",
+      "hint": "The data.xrp archive (table and files packed with LZHUF) opens from “Game folder” by itself or with “Open .xrp…”; an unpacked data folder may sit next to it. OGF version 3 (static meshes, hierarchies, skeletons made of name#N.ogf parts with animations inside), XRLC 5 and 8 levels. Skeletons have no bind pose: the model is assembled in the first frame of its idle animation.",
+      "archiveLabel": "Open .xrp…"
+    },
     "stalker-soc": {
       "title": "S.T.A.L.K.E.R.: Shadow of Chernobyl",
       "hint": "OGF v4. Animations are inside the model or in an external .omf. gamedata.db* archives open through “Game folder” (the file-table key is taken from your game’s bin/XR_3DA.exe) or with “Open .db…” together with XR_3DA.exe; mod .xdb archives and an unpacked gamedata folder open too. External .omf files referenced by a model are attached automatically when the gamedata folder or archives are open; torso animations play together with legs (choose in “Other body parts”). Levels include grass from level.details; SDK sources: .object with skeleton and animations, .skl/.skls.",

@@ -45,6 +45,8 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 | `@gmvjs/xray-v1/soc` | `stalker-soc` | S.T.A.L.K.E.R.: Shadow of Chernobyl | 🟡 beta | `soc-key.ts`; the `gamedata.db*` file table key is looked up in the user's `bin/XR_3DA.exe`; the package contains no keys |
 | `@gmvjs/xray-v1/cs` | `stalker-cs` | S.T.A.L.K.E.R.: Clear Sky | 🟡 beta | — |
 | `@gmvjs/xray-v1/cop` | `stalker-cop` | S.T.A.L.K.E.R.: Call of Pripyat | 🟡 beta | — |
+| `@gmvjs/xray-v1/build-2001` | `stalker-build-2001` | Shadow of Chernobyl builds (group «Билды S.T.A.L.K.E.R.: Тень Чернобыля»): 2001 demos 749/756/788 | 🟡 beta | `ogf-old.ts`, `level-old.ts` |
+| `@gmvjs/xray-v1/build-2002` | `stalker-build-2002` | Shadow of Chernobyl builds: 1096–1154 (2002 – early 2003) | 🟡 beta | `xrp.ts`, `ogf-old.ts`, `level-old.ts` |
 | `@gmvjs/xray-v1/sdk` | — | export to X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; also used for Metro maps | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
 
 ## Formats
@@ -54,11 +56,13 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 | `xray-ogf` | X-Ray OGF | `.ogf` + `.omf`, `.skl`, `.skls` animations | 🟡 beta |
 | `xray-object` | X-Ray SDK .object | `.object` + `.omf`, `.skl`, `.skls` animations | 🟡 beta |
 | `xray-level` | X-Ray: compiled level (level + level.geom) | by path `/(^|\/)levels\/[^/]+\/level$/` | 🟡 beta |
+| `xray-level-old` | X-Ray: level of the early builds (one `level` file, XRLC 4, 5, 8) | by path `/(^|\/)level$/` + header | 🟡 beta |
 | `xray-dm` | X-Ray: detail (.dm: grass, bushes) | `.dm` | 🟡 beta |
 | `xray-scene` | X-Ray SDK: level (.level + scene_object.part) | `.level` | 🟡 beta |
 
 ## Archives
 
+- `xray-xrp` — early builds: `.xrp` (2002 – March 2003, LZHUF) and `.xp`, `.xp0`… (May 2003 – 2005, LZO); open from “Game folder” by themselves
 - `xray-db` — X-Ray .db / .xdb (Clear Sky, Call of Pripyat) (`.db`, `.xdb`, `.db0`, `.xdb0`, `.db1`, `.xdb1`, `.db2`, `.xdb2`…)
 
 ## Export
@@ -72,7 +76,8 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 
 ## Not done yet
 
-- OGF older than v4 and binary `.level` files of old SDKs (no samples)
+- Builds after 1154: levels XRLC 9–13, cform/details of old versions, early OGF v4 (1893–2232) chunk ids — in progress
+- Binary `.level` files of old SDKs (no samples)
 - SDK: checking in LevelEditor, mapping materials to shaders/gamemtl, writing OGF/OMF
 
 ## License

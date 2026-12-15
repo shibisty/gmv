@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/xray-v1",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: X-Ray Engine 1.x",
   "keywords": [
     "gmv",
@@ -27,6 +27,16 @@
       "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./build-2001": {
+      "gmv-source": "./src/games/build-2001.ts",
+      "types": "./dist/games/build-2001.d.ts",
+      "import": "./dist/games/build-2001.js"
+    },
+    "./build-2002": {
+      "gmv-source": "./src/games/build-2002.ts",
+      "types": "./dist/games/build-2002.d.ts",
+      "import": "./dist/games/build-2002.js"
     },
     "./cop": {
       "gmv-source": "./src/games/cop.ts",
