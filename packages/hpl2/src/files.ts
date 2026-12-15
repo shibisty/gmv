@@ -4,9 +4,9 @@ import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, ArchiveEntry } from '@gmvjs/core/types';
 import { parseMat, type HplMat } from './mat';
 
-export const normPath = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
-export const fileBase = (p: string) => normPath(p).split('/').pop() ?? '';
-export const setExt = (p: string, ext: string) => p.replace(/\.[^./]*$/, '') + '.' + ext;
+export const normPath = (p: string): string => p.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+export const fileBase = (p: string): string => normPath(p).split('/').pop() ?? '';
+export const setExt = (p: string, ext: string): string => p.replace(/\.[^./]*$/, '') + '.' + ext;
 
 /** The root folder name all entries of a folder archive start with ("machine for pigs/"), or ''. */
 const roots = new WeakMap<Archive, string>();

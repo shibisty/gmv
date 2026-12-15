@@ -4,7 +4,7 @@
 import { inflateZlib } from '@gmvjs/core/codecs/zlib';
 
 export const M3G_ID = [0xab, 0x4a, 0x53, 0x52, 0x31, 0x38, 0x34, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
-export const isM3G = (h: Uint8Array) => h.length >= 12 && M3G_ID.every((b, i) => h[i] === b);
+export const isM3G = (h: Uint8Array): boolean => h.length >= 12 && M3G_ID.every((b, i) => h[i] === b);
 
 /**
  * An M3G file without its 12-byte identifier (Qplaze: Nanowarrior, HOW Sandstorm): starts with the uncompressed

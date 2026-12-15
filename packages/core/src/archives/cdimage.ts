@@ -49,7 +49,7 @@ export async function detectCdLayout(file: Blob): Promise<CdLayout | null> {
  */
 export class CdFile {
   readonly type = '';
-  constructor(private img: Blob, private lay: CdLayout, private lba: number, private off: number, readonly size: number, readonly name: string, readonly webkitRelativePath = name) {}
+  constructor(private img: Blob, private lay: CdLayout, private lba: number, private off: number, readonly size: number, readonly name: string, readonly webkitRelativePath: string = name) {}
 
   slice(a = 0, b = this.size): CdFile {
     if (a < 0) a = Math.max(0, this.size + a);
