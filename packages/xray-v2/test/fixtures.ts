@@ -72,3 +72,19 @@ export function makeBindPose(bones: Array<{ name: string; pos: number[]; angles?
   }
   return new Uint8Array(parts);
 }
+
+/** A .terr cell: chunk 103 + zlib (side × side vertices, the given textures, every vertex texture 0 with alpha 255 unless tex says otherwise). */
+export function makeTerrainCell(deflate: (u: Uint8Array) => Uint8Array, side: number, textures: string[], height: (c: number, r: number) => number, tex: (c: number, r: number) => number = () => 0): Uint8Array {
+  const enc = new TextEncoder(), names = textures.flatMap((t) => [...enc.encode(t), 0]);
+  const body = new Uint8Array(12 + names.length + 48 + side * side * 22), dv = new DataView(body.buffer);
+  dv.setUint32(0, side, true); dv.setFloat32(4, side - 1, true); dv.setUint32(8, textures.length, true);
+  body.set(names, 12);
+  let p = 12 + names.length + 48;
+  for (let r = 0; r < side; r++) for (let c = 0; c < side; c++, p += 22) {
+    dv.setFloat32(p, height(c, r), true);
+    body[p + 12] = tex(c, r); body[p + 15] = 255;
+  }
+  const z = deflate(body), out = new Uint8Array(8 + z.length), odv = new DataView(out.buffer);
+  odv.setUint32(0, 103, true); odv.setUint32(4, z.length, true); out.set(z, 8);
+  return out;
+}

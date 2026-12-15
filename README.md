@@ -54,7 +54,7 @@ viewer.start();
 | Package | Games (subpaths) | Depends on |
 |---|---|---|
 | [`@gmvjs/xray-v1`](packages/xray-v1/README.md) | `soc`, `cs`, `cop` — S.T.A.L.K.E.R. (X-Ray 1.0 / 1.5 / 1.6); `build-2001` … `build-2006` — Shadow of Chernobyl builds (2001 demos, 1096–2947: `.xrp`/`.xp`, OGF v2/v3, old levels); `sdk` — export to X-Ray SDK 0.7 | core, codecs |
-| [`@gmvjs/xray-v2`](packages/xray-v2/README.md) | `stalker2-2011` — S.T.A.L.K.E.R. 2 prototype (X-Ray 2.0, 2011): `.model` / `.skinned_model` with materials from the sources, `.tga` textures, skeletons | core |
+| [`@gmvjs/xray-v2`](packages/xray-v2/README.md) | `stalker2-2011` — S.T.A.L.K.E.R. 2 prototype (X-Ray 2.0, 2011): `.model` / `.skinned_model` with materials from the sources, `.tga` textures, skeletons, levels (editor projects `.xprj` with terrain) | core |
 | [`@gmvjs/4a`](packages/4a/README.md) | `metro2033` — Metro 2033 | core |
 | [`@gmvjs/vostok`](packages/vostok/README.md) | `survarium` | core |
 | [`@gmvjs/gamebryo`](packages/gamebryo/README.md) | `fo3`, `fnv` — Fallout 3 / New Vegas | core, codecs |

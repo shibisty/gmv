@@ -68,7 +68,7 @@ export type SourceReader = (path: string) => Promise<Uint8Array | null>;
 
 const unwrap = (v: LuaValue | undefined): LuaValue | undefined => (isCall(v) && v.call === 'create_property_table' ? v.args[0] : v);
 
-/** Material values with __super_tables inheritance and create_reference links into sources/materials/*.material. */
+/** Values of the editor's Lua tables (materials, library objects) with __super_tables inheritance and create_reference links into sources/materials/*.material. */
 export class MaterialResolver {
   private modules = new Map<string, Promise<LuaTable | null>>();
   constructor(private read: SourceReader) {}
@@ -83,10 +83,14 @@ export class MaterialResolver {
   }
   /** "modules['materials/metal.material'].material.g_stage.effect.texture_diffuse" → the value. */
   async ref(s: string, depth = 0): Promise<LuaValue | undefined> {
-    const m = /^modules\['([^']+)'\]\.(.+)$/.exec(s);
+    const m = /^modules\['([^']+)'\](.+)$/.exec(s);
     if (!m || depth > 16) return undefined;
     let cur: LuaValue | undefined = await this.module(m[1]!);
-    for (const k of m[2]!.split('.')) { cur = await this.get(cur, k, depth + 1); if (cur === undefined) return undefined; }
+    // .name and ["name"] steps: …library["guid"].objects["plates_1(29)"]
+    for (const k of m[2]!.matchAll(/\.([A-Za-z_]\w*)|\["((?:[^"\\]|\\.)*)"\]/g)) {
+      cur = await this.get(cur, k[1] ?? k[2]!, depth + 1);
+      if (cur === undefined) return undefined;
+    }
     return cur;
   }
   async get(t: LuaValue | undefined, key: string, depth = 0): Promise<LuaValue | undefined> {

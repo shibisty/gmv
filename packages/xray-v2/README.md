@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-X-Ray Engine 2.0 by GSC Game World — the engine of the cancelled S.T.A.L.K.E.R. 2 (2011 prototype): `*.model` / `*.skinned_model` models (vfs snapshots), materials from the Lua-table sources with `__super_tables` inheritance, `.tga` textures, `.skeleton` hierarchies with `bind_pose`.
+X-Ray Engine 2.0 by GSC Game World — the engine of the cancelled S.T.A.L.K.E.R. 2 (2011 prototype): `*.model` / `*.skinned_model` models (vfs snapshots), materials from the Lua-table sources with `__super_tables` inheritance, `.tga` textures, `.skeleton` hierarchies with `bind_pose`, levels — editor projects `project.xprj` with composites from the library and terrain `.terr`.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats and the game preset. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -38,7 +38,7 @@ import stalker2 from '@gmvjs/xray-v2/stalker2-2011';
 const session = new ViewerSession(createRegistry([stalker2.engine]), stalker2.preset.id);
 ```
 
-Open the `xr2-dsgn/resources` folder as the game folder: models are `exported/models/…`, materials are read from `sources/models/…/settings`, `sources/material_instances` and `sources/materials`, textures from `sources/textures/*.tga`, skeletons from `exported/animations/skeletons`.
+Open the `xr2-dsgn/resources` folder as the game folder: models are `exported/models/…`, materials are read from `sources/models/…/settings`, `sources/material_instances` and `sources/materials`, textures from `sources/textures/*.tga`, skeletons from `exported/animations/skeletons`, levels are `sources/projects/…/project.xprj`.
 
 ## Games (subpaths)
 
@@ -51,6 +51,7 @@ Open the `xr2-dsgn/resources` folder as the game folder: models are `exported/mo
 | id | What | Files | Status |
 |---|---|---|---|
 | `xray2-model` | X-Ray 2.0: model | `.model`, `.skinned_model` | 🟡 beta |
+| `xray2-level` | X-Ray 2.0: level — an editor project (models, composites, terrain cells 64×64 m) | `.xprj` (+ `terrain/*.terr`) | 🟡 beta |
 
 ## Dependencies
 
@@ -59,7 +60,8 @@ Open the `xr2-dsgn/resources` folder as the game folder: models are `exported/mo
 ## Not done yet
 
 - `.clip` animations (`exported/animations/single`)
-- Terrain (`.terr`), levels (`.xprj`), SpeedTree (`.spm`/`.srt`), particles
+- SpeedTree trees (`.srt`/`.spm`) — markers only; lights, decals, wires, particles
+- Terrain texture blending (each triangle takes its dominant texture)
 - Collision meshes (`collision/`, `hq_collision/`) are not shown
 
 ## License

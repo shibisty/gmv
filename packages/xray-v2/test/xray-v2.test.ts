@@ -7,7 +7,9 @@ import { xrayV2Engine } from '../src/index';
 import { parseLuaConfig, vec } from '../src/config';
 import { frameMatrix, parseSkeleton } from '../src/model';
 import { parseVfs } from '../src/vfs';
-import { makeBindPose, makeIndices, makeVertices, makeXr2Vfs } from './fixtures';
+import { deflateSync } from 'node:zlib';
+import { makeBindPose, makeIndices, makeTerrainCell, makeVertices, makeXr2Vfs } from './fixtures';
+import { parseTerrainCell, terrainMeshes } from '../src/level';
 
 const quad = () => ({
   vertices: makeVertices([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 0], [1, 0], [1, 1], [0, 1]]),
@@ -89,5 +91,68 @@ describe('X-Ray 2.0 (S.T.A.L.K.E.R. 2, 2011)', () => {
     expect(Array.from(sk.nodes[2]!.local).slice(12, 15)).toEqual([0, 0.5, 0]);
     const me = m.meshes[0]!;
     expect([me.skinned, me.texture, Array.from(me.bone.slice(0, 2)), Array.from(me.weight.slice(0, 2))]).toEqual([true, 'textures/character/x', [2, 1], [0.75, 0.25]]);
+  });
+
+  it('террейн: ячейки по ключам, стыки, текстура треугольника по весам', async () => {
+    const cell = await parseTerrainCell(makeTerrainCell(deflateSync, 3, ['terrain/grass', 'terrain/mud'], (c, r) => c + r, (c) => (c === 2 ? 1 : 0)));
+    expect([cell.side, cell.size, cell.textures]).toEqual([3, 2, ['terrain/grass', 'terrain/mud']]);
+    const ms = terrainMeshes([{ x: 1, z: -1, cell }]);
+    expect(ms.map((m) => [m.name, m.texture])).toEqual([['Террейн · grass', 'textures/terrain/grass'], ['Террейн · mud', 'textures/terrain/mud']]);
+    const xs = ms.flatMap((m) => Array.from(m.pos).filter((_, i) => i % 3 === 0)), zs = ms.flatMap((m) => Array.from(m.pos).filter((_, i) => i % 3 === 2));
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]).toEqual([2, 4, -4, -2]);
+    expect(ms.reduce((n, m) => n + m.indices.length / 3, 0)).toBe(8);
+  });
+
+  it('уровень: проект .xprj — модель, композит из библиотеки, террейн', async () => {
+    const q = quad();
+    const model = makeXr2Vfs({ render: { box_s: { indices: q.indices, vertices: q.vertices, export_properties: props('props/box') } } });
+    const xprj = `camera = {\r\n} -- camera\r\n\r\nobjects = {
+	["a"] = {
+		lib_name = "props/box",
+		name = "box(1)",
+		position = float3( 10, 0, 0 ),
+		rotation = float3( 0, 0, 0 ),
+		scale = float3( 1, 1, 1 ),
+		tool_name = "solid_visual",
+	},
+	["b"] = {
+		lib_name = "ground/wall",
+		objects = {
+			["box(2)"] = create_property_table ( {
+				__super_tables = {
+					"modules['library/composite/composite.library'].library[\\"g1\\"].objects[\\"box(2)\\"]",
+				},
+				position = float3( 20, 0, 0 ),
+				rotation = float3( 0, 1.5707963, 0 ),
+			}, this ),
+		},
+		tool_name = "composite",
+	},
+	["c"] = {
+		nodes = {
+			{
+				key = int2( 0, 0 ),
+			},
+		},
+		tool_name = "terrain",
+	},
+	["d"] = { name = "pine", position = float3( 1, 2, 3 ), tool_name = "speedtree", },
+}
+`;
+    const lib = 'library = {\r\n\t["g1"] = {\r\n\t\tobjects = {\r\n\t\t\t["box(2)"] = {\r\n\t\t\t\tlib_name = "props/box",\r\n\t\t\t\tscale = float3( 2, 2, 2 ),\r\n\t\t\t\ttool_name = "solid_visual",\r\n\t\t\t},\r\n\t\t},\r\n\t},\r\n}\r\n';
+    const R = 'resources/';
+    const s = new ViewerSession(createRegistry([xrayV2Engine]), 'stalker2-2011');
+    await s.addFolderAsync([
+      file(model, 'box.model', R + 'exported/models/props/box.model'),
+      file(xprj, 'project.xprj', R + 'sources/projects/lvl/project.xprj'),
+      file(lib, 'composite.library', R + 'sources/library/composite/composite.library'),
+      file(makeTerrainCell(deflateSync, 3, ['terrain/grass'], () => 0), '0_0.terr', R + 'sources/projects/lvl/terrain/0_0.terr'),
+    ]);
+    expect(s.archiveModels().items.map((i) => i.entry.path)).toContain(R + 'sources/projects/lvl/project.xprj');
+    const a = s.archives[0]!;
+    const m = (await s.loadModel([a.fileOf(a.lookup(R + 'sources/projects/lvl/project.xprj')!)]))!;
+    expect(m.instances!.placements.map((p) => [p.name, p.pose[12], Math.round(p.pose[0]! * 1000) / 1000 + 0])).toEqual([['box(1)', 10, 1], ['box(2)', 20, 0], ['terrain', 0, 1], ['pine', 1, 1]]);
+    expect(m.meshes.map((x) => x.name)).toEqual(['box', 'Террейн · grass', 'Метки · деревья SpeedTree']);
+    expect(m.info.join('\n')).toMatch(/Террейн: 1 ячеек/);
   });
 });
