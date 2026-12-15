@@ -194,6 +194,10 @@ describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, ур
     const reg = createRegistry([xrayV1Engine]);
     expect(reg.formats.find((f) => f.id === 'xray-level-old')!.sniff!(level.subarray(0, 64), 'level')).toBeGreaterThan(0.9);
     expect(reg.formats.find((f) => f.id === 'xray-level')!.sniff!(level.subarray(0, 64), 'level')).toBe(0);
+    // XRLC 13 (2205, April 2005) is already the games' layout (level + level.geom): only xray-level takes it
+    const v13 = cat(chunk(1, Uint8Array.from([13, 0, 0, 0])), chunk(2, new Uint8Array(4)));
+    expect(reg.formats.find((f) => f.id === 'xray-level')!.sniff!(v13, 'level')).toBeGreaterThan(0.5);
+    expect(reg.formats.find((f) => f.id === 'xray-level-old')!.sniff!(v13, 'level')).toBe(0);
   });
 
   it('OGF v3 (1580+): bind-поза из IKDATA (25), анимации MOTIONS2 (26) по порядку костей, части тела из SMPARAMS2 (20)', async () => {
