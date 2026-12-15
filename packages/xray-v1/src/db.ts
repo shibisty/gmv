@@ -2,6 +2,7 @@
 // 0x29A = the text [header] (CS/CoP), 0 = data, 1 = the file table (flag 0x80000000 = LZHUF-compressed).
 // Table record: u16 length, then size, compressed size, CRC, name (no zero), offset in the archive.
 // Compressed files (size ≠ compressed size) use LZO1X. Shadow of Chernobyl encrypts the file table; such archives do not open without the key.
+// The 2006–2007 builds keep the table open, with another record: name\0, CRC, offset, size, compressed size.
 import { normPath } from '@gmvjs/core/binary';
 import { createArchive, readRange } from '@gmvjs/core/archives/common';
 import { lzhufDecompress } from './lzhuf';
@@ -64,9 +65,31 @@ let storedLoaded = false;
 /** Forget found keys, including stored ones (tests, "reset"). */
 export const resetSocKeys = (): void => { socKeys.clear(); storedLoaded = true; try { globalThis.localStorage?.removeItem(STORE); } catch { /* unavailable */ } };
 
-/** Parse the table: records exist and lie inside the archive. */
+/**
+ * The file table of the 2006–2007 builds (LocatorAPI.cpp of builds 2559 – 2947, archives made by xrCompress):
+ * name\0, u32 CRC, u32 offset, u32 size, u32 compressed size.
+ */
+export function parseDbTableBuild(t: Uint8Array, fileSize: number): DbEntry[] {
+  const dv = new DataView(t.buffer, t.byteOffset, t.byteLength), out: DbEntry[] = [];
+  let q = 0;
+  while (q < t.length) {
+    let name = '';
+    while (q < t.length && t[q]) name += String.fromCharCode(t[q++]!);
+    q++;
+    if (q + 16 > t.length) throw new Error('таблица файлов обрывается');
+    const off = dv.getUint32(q + 4, true), real = dv.getUint32(q + 8, true), packed = dv.getUint32(q + 12, true);
+    q += 16;
+    if (!name || off + packed > fileSize || packed > real * 2 + 64) throw new Error(`запись «${name}» не похожа на таблицу билда`);
+    if (!real && !packed) continue; // folder
+    out.push({ path: normPath(name), size: real, off, real, packed });
+  }
+  return out;
+}
+
+/** Parse the table: records exist and lie inside the archive (the games' layout, then the one of the 2006–2007 builds). */
 function tableEntries(table: Uint8Array, fileSize: number): DbEntry[] | null {
-  try { const e = parseDbTable(table); return e.length && !e.some((x) => x.off + x.packed > fileSize) ? e : null; } catch { return null; }
+  try { const e = parseDbTable(table); if (e.length && !e.some((x) => x.off + x.packed > fileSize)) return e; } catch { /* another layout */ }
+  try { const e = parseDbTableBuild(table, fileSize); return e.length ? e : null; } catch { return null; }
 }
 
 export async function openXrayDb(file: BlobFile, siblings: readonly BlobFile[] = []): Promise<Archive> {

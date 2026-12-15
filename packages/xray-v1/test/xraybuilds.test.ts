@@ -4,6 +4,7 @@ import { lzhufCompress, lzoLiterals } from '@gmvjs/test-utils/xray';
 import { memFolder } from '@gmvjs/test-utils/folder';
 import { createRegistry } from '@gmvjs/core';
 import { openXrp } from '../src/xrp';
+import { openXrayDb } from '../src/db';
 import { parseOldOgf, fvfLayout } from '../src/ogf-old';
 import { oldLevelModel, oldLevelCForm, pickTexture } from '../src/level-old';
 import { parseCForm, parseDetails } from '../src/details';
@@ -13,6 +14,7 @@ import b2001 from '../src/games/build-2001';
 import b2002 from '../src/games/build-2002';
 import b2003 from '../src/games/build-2003';
 import b2005 from '../src/games/build-2005';
+import b2006 from '../src/games/build-2006';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const chunk = (id: number, body: Uint8Array) => { const b = new Bin(); b.u32(id >>> 0); b.u32(body.length); b.bytes(body); return b.toU8(); };
@@ -52,6 +54,20 @@ describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, ур
     const xp = cat(chunk(0, data), chunk(1, t.toU8()));
     const arc = await openXrp(file(xp, 'gamedata.xp0'));
     expect(arc.entries.map((e) => e.path)).toEqual(['levels/l01/level.ltx', 'readme.txt']);
+    expect(await arc.read(arc.entries[0]!)).toEqual(a);
+    expect(await arc.read(arc.entries[1]!)).toEqual(raw);
+  });
+
+  it('.db билдов 2006–2007: открытая таблица «имя, CRC, смещение, размер, сжатый размер», LZO', async () => {
+    const a = enc('levels-level-ltx-abcdefgh'), raw = enc('[sec]\r\nk = v\r\n');
+    const pa = lzoLiterals(a), data = cat(pa, raw);
+    const t = new Bin();
+    t.bytes(z('levels\\')); t.u32(0); t.u32(0); t.u32(0); t.u32(0);
+    t.bytes(z('levels\\l01\\level.ltx')); t.u32(0x1234); t.u32(8); t.u32(a.length); t.u32(pa.length);
+    t.bytes(z('config\\system.ltx')); t.u32(0x5678); t.u32(8 + pa.length); t.u32(raw.length); t.u32(raw.length);
+    const db = cat(chunk(0, data), chunk(0x80000001, lzhufCompress(t.toU8())));
+    const arc = await openXrayDb(file(db, 'gamedata.db0'));
+    expect(arc.entries.map((e) => e.path)).toEqual(['levels/l01/level.ltx', 'config/system.ltx']);
     expect(await arc.read(arc.entries[0]!)).toEqual(a);
     expect(await arc.read(arc.entries[1]!)).toEqual(raw);
   });
@@ -222,8 +238,9 @@ describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, ур
 
   it('группа пресетов «Билды S.T.A.L.K.E.R.: Тень Чернобыля» и подпути /build-<эра>', () => {
     const ids = (xrayV1Engine.games ?? []).filter((g) => g.group === BUILDS_GROUP).map((g) => g.id);
-    expect(ids).toEqual(['stalker-build-2001', 'stalker-build-2002', 'stalker-build-2003', 'stalker-build-2005']);
-    expect([b2001.preset.id, b2002.preset.id, b2003.preset.id, b2005.preset.id]).toEqual(ids);
+    expect(ids).toEqual(['stalker-build-2001', 'stalker-build-2002', 'stalker-build-2003', 'stalker-build-2005', 'stalker-build-2006']);
+    expect([b2001.preset.id, b2002.preset.id, b2003.preset.id, b2005.preset.id, b2006.preset.id]).toEqual(ids);
+    expect(b2006.preset.ui?.archiveExts).toContain('db0');
     expect(b2005.engine.formats!.map((f) => f.id)).toContain('xray-level');
     expect(b2002.engine.formats!.map((f) => f.id).sort()).toEqual(['xray-dm', 'xray-level-old', 'xray-ogf']);
     expect(xrayV1Engine.i18n!.en!.groups![BUILDS_GROUP]).toBe('S.T.A.L.K.E.R.: Shadow of Chernobyl builds');

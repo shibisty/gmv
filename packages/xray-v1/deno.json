@@ -9,6 +9,7 @@
     "./build-2002": "./src/games/build-2002.ts",
     "./build-2003": "./src/games/build-2003.ts",
     "./build-2005": "./src/games/build-2005.ts",
+    "./build-2006": "./src/games/build-2006.ts",
     "./cop": "./src/games/cop.ts",
     "./cs": "./src/games/cs.ts",
     "./sdk": "./src/games/sdk.ts",

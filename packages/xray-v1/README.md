@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-X-Ray Engine 1.x (S.T.A.L.K.E.R.: 1.0 Shadow of Chernobyl, 1.5 Clear Sky, 1.6 Call of Pripyat; the parser tells the versions apart itself): OGF v4 models with skeletons and animations (embedded and external `.omf`, body parts), `.db`/`.xdb` archives (including Shadow of Chernobyl's encrypted `gamedata.db*`), compiled levels with grass from `level.details`, `.dm` details, SDK sources (`.object`, `.skl/.skls`, `.level` scenes) and export to X-Ray SDK 0.7.
+X-Ray Engine 1.x (S.T.A.L.K.E.R.: 1.0 Shadow of Chernobyl, 1.5 Clear Sky, 1.6 Call of Pripyat; the parser tells the versions apart itself): OGF v4 models with skeletons and animations (embedded and external `.omf`, body parts), `.db`/`.xdb` archives (including Shadow of Chernobyl's encrypted `gamedata.db*` and the open tables of the 2006–2007 builds), compiled levels with grass from `level.details`, `.dm` details, SDK sources (`.object`, `.skl/.skls`, `.level` scenes) and export to X-Ray SDK 0.7.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -49,6 +49,7 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 | `@gmvjs/xray-v1/build-2002` | `stalker-build-2002` | Shadow of Chernobyl builds: 1096–1465 (2002 – early 2003) | 🟡 beta | `xrp.ts`, `ogf-old.ts`, `level-old.ts` |
 | `@gmvjs/xray-v1/build-2003` | `stalker-build-2003` | Shadow of Chernobyl builds: 1469–1865 (2003 – 2004, `.xp*` archives) | 🟡 beta | `xrp.ts`, `ogf-old.ts`, `level-old.ts` |
 | `@gmvjs/xray-v1/build-2005` | `stalker-build-2005` | Shadow of Chernobyl builds: 1893–2307 (2004 – 2005, `.xp*` archives, OGF v4) | 🟡 beta | — |
+| `@gmvjs/xray-v1/build-2006` | `stalker-build-2006` | Shadow of Chernobyl builds: 2559–2947 (2006 – 2007, `.db` archives with an open table) | 🟡 beta | — |
 | `@gmvjs/xray-v1/sdk` | — | export to X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; also used for Metro maps | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
 
 ## Formats
@@ -78,7 +79,7 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 
 ## Not done yet
 
-- Builds after 2307 (2006–2007, `.db` archives with CRC) — in progress
+- Builds of 2006–2007: `.db` tables checked on synthetic data only so far
 - Binary `.level` files of old SDKs (no samples)
 - SDK: checking in LevelEditor, mapping materials to shaders/gamemtl, writing OGF/OMF
 
