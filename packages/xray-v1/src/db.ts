@@ -107,7 +107,10 @@ export async function openXrayDb(file: BlobFile, siblings: readonly BlobFile[] =
       try { entries = tableEntries(lzhufDecompress(socDecode(key, raw)), file.size); } catch { entries = null; }
       if (entries) break;
     }
-    const exes = siblings.filter((f) => /\.exe$/i.test(f.name)).sort((a, b) => +!/xr_3da/i.test(a.name) - +!/xr_3da/i.test(b.name));
+    // XR_3DA.exe (Shadow of Chernobyl) first, then xrEngine.exe (Clear Sky builds of 2008: the key is in the unprotected
+    // bin_release_free\xrEngine.exe), protector stubs last
+    const rank = (f: BlobFile) => (/xr_3da/i.test(f.name) ? 0 : /xrengine/i.test(f.name) ? (/_free[\\/]/i.test(f.webkitRelativePath || '') ? 1 : 2) : /protect/i.test(f.name) ? 4 : 3);
+    const exes = siblings.filter((f) => /\.exe$/i.test(f.name)).sort((a, b) => rank(a) - rank(b));
     const tried: string[] = [];
     for (const exe of entries ? [] : exes) {
       const id = `${exe.name}:${exe.size}`;
@@ -122,7 +125,7 @@ export async function openXrayDb(file: BlobFile, siblings: readonly BlobFile[] =
       if (entries) break;
     }
     if (!entries)
-      throw new Error(`${file.name}: таблица файлов зашифрована (архивы «Тени Чернобыля»). Откройте папку игры целиком («Папка игры…») или выберите кнопкой «Открыть .db…» сначала bin\\XR_3DA.exe, затем архивы — ключ берётся из него. ${tried.length ? `Проверены: ${tried.join('; ')}.` : `Исполняемых файлов игры среди выбранных нет (выбрано файлов: ${siblings.length}).`}`);
+      throw new Error(`${file.name}: таблица файлов зашифрована (так у «Тени Чернобыля» и билдов «Чистого неба» 2008 года). Откройте папку игры целиком («Папка игры…») или выберите кнопкой «Открыть .db…» сначала исполняемый файл (bin\\XR_3DA.exe или bin_release_free\\xrEngine.exe), затем архивы — ключ берётся из него. ${tried.length ? `Проверены: ${tried.join('; ')}.` : `Исполняемых файлов игры среди выбранных нет (выбрано файлов: ${siblings.length}).`}`);
   }
   if (!entries) throw new Error(`${file.name}: таблица файлов повреждена.`);
   return createArchive<DbEntry>({
