@@ -79,7 +79,7 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 
 ## Not done yet
 
-- Builds of 2006–2007: `.db` tables checked on synthetic data only so far
+- Builds of 2006–2007: `.db` tables checked on 2939 and 2945 (open) and the spring 2007 multiplayer build (encrypted); their models and levels are those of the game
 - Binary `.level` files of old SDKs (no samples)
 - SDK: checking in LevelEditor, mapping materials to shaders/gamemtl, writing OGF/OMF
 

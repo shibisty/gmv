@@ -33,7 +33,7 @@ export const EN: EngineTexts = {
     },
     "stalker-build-2006": {
       "title": "2006 – 2007: builds 2559–2947",
-      "hint": "gamedata.db* archives with an open file table (name, CRC, offset, sizes; files packed with LZO) open from “Game folder” by themselves or with “Open .db…”; an unpacked gamedata next to them takes precedence over the archive. Formats are those of the released game: OGF v4, external .omf, level + level.geom levels with grass.",
+      "hint": "gamedata.db* archives with an open file table (name, CRC, offset, sizes; files packed with LZO) open from “Game folder” by themselves or with “Open .db…”; an unpacked gamedata next to them takes precedence over the archive. In spring 2007 builds (the stk-mp multiplayer one) the table is already encrypted as in the game: open the whole folder or select bin\\XR_3DA.exe together with the archives. Formats are those of the released game: OGF v4, external .omf, level + level.geom levels with grass.",
       "archiveLabel": "Open .db…"
     },
     "stalker-cs": {
