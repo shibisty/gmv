@@ -48,6 +48,7 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 | `@gmvjs/xray-v1/build-2001` | `stalker-build-2001` | Shadow of Chernobyl builds (group «Билды S.T.A.L.K.E.R.: Тень Чернобыля»): 2001 demos 749/756/788 | 🟡 beta | `ogf-old.ts`, `level-old.ts` |
 | `@gmvjs/xray-v1/build-2002` | `stalker-build-2002` | Shadow of Chernobyl builds: 1096–1465 (2002 – early 2003) | 🟡 beta | `xrp.ts`, `ogf-old.ts`, `level-old.ts` |
 | `@gmvjs/xray-v1/build-2003` | `stalker-build-2003` | Shadow of Chernobyl builds: 1469–1865 (2003 – 2004, `.xp*` archives) | 🟡 beta | `xrp.ts`, `ogf-old.ts`, `level-old.ts` |
+| `@gmvjs/xray-v1/build-2005` | `stalker-build-2005` | Shadow of Chernobyl builds: 1893–2307 (2004 – 2005, `.xp*` archives, OGF v4) | 🟡 beta | — |
 | `@gmvjs/xray-v1/sdk` | — | export to X-Ray SDK 0.7 (`ExporterPlugin` `xray-sdk`): `.object`, `.level` + `scene_object.part`, DDS + `.thm`; also used for Metro maps | — | `export.ts`, `write-object.ts`, `write-scene.ts` |
 
 ## Formats
@@ -77,7 +78,7 @@ const session = new ViewerSession(createRegistry([soc.engine]), soc.preset.id);
 
 ## Not done yet
 
-- Builds after 1865: levels XRLC 13–14 of 2005, early OGF v4 (1893–2232) — in progress
+- Builds after 2307 (2006–2007, `.db` archives with CRC) — in progress
 - Binary `.level` files of old SDKs (no samples)
 - SDK: checking in LevelEditor, mapping materials to shaders/gamemtl, writing OGF/OMF
 

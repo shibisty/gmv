@@ -26,6 +26,11 @@ export const EN: EngineTexts = {
       "hint": "gamedata.xp0… archives (table — offset, size, packed size; files packed with LZO) open from “Game folder” by themselves or with “Open .xrp…”; an unpacked gamedata next to them takes precedence over the archive. OGF version 3: skeletons from 1580 on have a bind pose from the bones’ IK data and new-style animations (MOTIONS2, body parts), earlier ones are assembled in the first animation frame. XRLC 9–12 levels (DX9 vertex buffers, MU models with matrices) with grass from level.details over level.cform.",
       "archiveLabel": "Open .xrp…"
     },
+    "stalker-build-2005": {
+      "title": "2004 – 2005: builds 1893–2307",
+      "hint": "gamedata.xp0… archives (up to xp10 in 2215) open from “Game folder” by themselves or with “Open .xrp…”. OGF version 4 as in the game: bind pose from IK data, external .omf animations are attached automatically. XRLC 12 levels (a single level file, OGF v4 visuals) and 13–14 (level + level.geom, as in the game) with grass.",
+      "archiveLabel": "Open .xrp…"
+    },
     "stalker-cs": {
       "title": "S.T.A.L.K.E.R.: Clear Sky",
       "hint": "OGF v4. Open resources.db0–db2 (models and textures) and patches/xpatch_*.db, or a gamedata folder. External .omf files referenced by a model are attached automatically when the gamedata folder or archives are open; torso animations play together with legs (choose in “Other body parts”). Levels include grass from level.details; SDK sources: .object with skeleton and animations, .skl/.skls.",

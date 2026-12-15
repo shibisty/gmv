@@ -3,14 +3,14 @@ import { ascii, u32le } from '@gmvjs/core/binary';
 import { defineEngine, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { EN } from './i18n';
 
-const XRP_EXTS: string[] = ['xrp', 'xp', ...'0123456789'.split('').map((d) => 'xp' + d)];
+const XRP_EXTS: string[] = ['xrp', 'xp', ...Array.from({ length: 20 }, (_, d) => 'xp' + d)]; // 2215 has gamedata.xp10
 const DB_EXTS: string[] = ['db', 'xdb', ...'0123456789'.split('').flatMap((d) => ['db' + d, 'xdb' + d]), 'dba', 'dbb', 'dbc', 'dbd'];
 const ui: GamePreset['ui'] = { motionLabel: '+ .omf', invertQuat: true, archives: true, archiveExts: [...DB_EXTS, 'exe'], archiveLabel: 'Открыть .db…' };
 // early builds of Shadow of Chernobyl (X-Ray 1.0 sources, 2001 – 2007) — their own group, one preset per format era
 export const BUILDS_GROUP = 'Билды S.T.A.L.K.E.R.: Тень Чернобыля';
 const buildUi: GamePreset['ui'] = { motionLabel: '+ .omf', archives: true, archiveExts: XRP_EXTS, archiveLabel: 'Открыть .xrp…' };
 const BUILD_FORMATS = ['xray-ogf', 'xray-level-old', 'xray-dm'];
-const build = (id: string, title: string, hint: string, markers: string[]): GamePreset => ({ id, group: BUILDS_GROUP, title, engine: 'xray-v1', formats: BUILD_FORMATS, hint, ui: buildUi, status: 'beta', markers });
+const build = (id: string, title: string, hint: string, markers: string[], formats = BUILD_FORMATS): GamePreset => ({ id, group: BUILDS_GROUP, title, engine: 'xray-v1', formats, hint, ui: buildUi, status: 'beta', markers });
 const game = (id: string, title: string, hint: string): GamePreset => ({ id, group: 'Игры', title, engine: 'xray-v1', formats: ['xray-ogf', 'xray-object', 'xray-level', 'xray-dm', 'xray-scene'], hint, ui, status: 'beta', markers: ['gamedata', 'fsgame.ltx'] });
 
 export const xrayV1Engine: EnginePlugin = defineEngine({
@@ -144,6 +144,7 @@ export const xrayV1Engine: EnginePlugin = defineEngine({
     build('stalker-build-2001', '2001: демо 749, 756, 788', 'Демо 2001 года (до архива VSS): OGF версий 2 и 3, уровни XRLC 4–5 (один файл level со своими буферами вершин, текстуры TGA/BMP из maps или textures). Откройте папку билда целиком — части моделей (имя#0.ogf…) и текстуры найдутся сами. В скелетах нет bind-позы: модель собирается в первом кадре анимации покоя.', ['xr_3da.exe', 'system.ltx', 'startup.ltx']),
     build('stalker-build-2002', '2002 – начало 2003: билды 1096–1465', 'Архив data.xrp / GameData.xrp (таблица и файлы сжаты LZHUF) открывается из «Папки игры» сам или кнопкой «Открыть .xrp…»; распакованная папка data / GameData рядом важнее архива, как в игре. OGF версии 3 (статика, иерархии, скелеты из частей имя#N.ogf с анимациями внутри), уровни XRLC 5, 8 и 9 с травой из level.details (высоты — по коллизии самого уровня). В скелетах нет bind-позы: модель собирается в первом кадре анимации покоя.', ['xr_3da.exe', 'system.ltx', 'data.xrp']),
     build('stalker-build-2003', '2003 – 2004: билды 1469–1865', 'Архивы gamedata.xp0… (таблица — смещение, размер, сжатый размер; файлы сжаты LZO) открываются из «Папки игры» сами или кнопкой «Открыть .xrp…»; распакованная gamedata рядом важнее архива. OGF версии 3: скелеты с 1580 — с bind-позой из IK-данных костей и анимациями нового вида (MOTIONS2, части тела), раньше — сборка в первом кадре анимации. Уровни XRLC 9–12 (буферы вершин DX9, MU-модели с матрицами) с травой из level.details по level.cform.', ['xr_3da.exe', 'gamedata.xp0']),
+    build('stalker-build-2005', '2004 – 2005: билды 1893–2307', 'Архивы gamedata.xp0… (в 2215 — до xp10) открываются из «Папки игры» сами или кнопкой «Открыть .xrp…». OGF версии 4, как в игре: bind-поза из IK-данных, внешние анимации .omf подключаются сами. Уровни XRLC 12 (один файл level, визуалы OGF v4) и 13–14 (level + level.geom, как в игре) с травой.', ['xr_3da.exe', 'gamedata.xp0'], [...BUILD_FORMATS, 'xray-level', 'xray-object']),
   ],
 });
 

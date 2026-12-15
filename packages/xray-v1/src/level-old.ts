@@ -160,19 +160,22 @@ export function oldLevelModel(level: Uint8Array, name: string): Model {
     if (!h) { skipped++; continue; }
     const type = h[1]!, ogfV = h[0]!;
     types.set(type, (types.get(type) ?? 0) + 1);
-    // hierarchy (1) and LOD groups (11: children + a LODDEF billboard): their children are visuals of their own
-    if (type === 1 || (type === 11 && find(12))) continue;
+    // OGF v4 visuals (1893 on) use the chunk ids of the games: 3 VERTICES, 4 INDICES, 7 VCONTAINER, 8 ICONTAINER,
+    // 10 CHILDREN_L (hierarchies and LODs), 12 TREEDEF2
+    const v4 = ogfV >= 4, C = v4 ? { vert: 3, idx: 4, vcon: 7, icon: 8, kids: 10, tree: 12 } : { vert: 7, idx: 8, vcon: ogfV === 2 ? 11 : 10, icon: 19, kids: 12, tree: 22 };
+    // hierarchy (1) and LOD groups (11 in v3, children + a LODDEF billboard): their children are visuals of their own
+    if (type === 1 || (type === 11 && find(C.kids)) || (v4 && find(C.kids))) continue;
     // particle systems and effects (9, 13, 14 from 1475) have no level geometry
     if (ver >= 10 && (type === 9 || type === 13 || type === 14)) continue;
     // indices: the visual's own (8 INDICES) or a range of a shared buffer (19 ICONTAINER: buffer, first, count; XRLC 9)
     let idx: Uint16Array | null = null;
-    const ic = find(8), icon = find(19);
+    const ic = find(C.idx), icon = find(C.icon);
     if (ic) { const di = dvOf(ic); idx = new Uint16Array(Math.min(di.getUint32(0, true), (ic.length - 4) >> 1)); for (let i = 0; i < idx.length; i++) idx[i] = di.getUint16(4 + i * 2, true); }
     else if (icon && icon.length >= 12) { const d = dvOf(icon), b = ibs[d.getUint32(0, true)], o = d.getUint32(4, true), c = d.getUint32(8, true); if (b && o + c <= b.length) idx = b.subarray(o, o + c); }
     if (!idx) { skipped++; continue; }
     // vertex source: a shared buffer or the visual's own vertices
     let vb: VB | undefined, first = 0, count = 0;
-    const vcon = find(ogfV === 2 ? 11 : 10), own = find(7);
+    const vcon = find(C.vcon), own = find(C.vert);
     if (vcon) { const d = dvOf(vcon); vb = vbs[d.getUint32(0, true)]; first = d.getUint32(4, true); count = d.getUint32(8, true); }
     else if (own) {
       const d = dvOf(own), fvf = d.getUint32(0, true), lay = fvfLayout(fvf);
@@ -182,13 +185,13 @@ export function oldLevelModel(level: Uint8Array, name: string): Model {
     if (!vb || first + count > vb.count) { skipped++; continue; }
     let texture = '', shader = '';
     const tl = find(3), tx = find(2);
-    if (L.combined) { // "shader/texture,lightmap" by shader_id of the header
+    if (L.combined) { // "shader/texture,lightmap" by shader_id of the header (u16 at offset 2 in v3 and v4)
       const sh = shaders[h.length >= 4 ? dvOf(h).getUint16(2, true) : 0] ?? '', k = sh.indexOf('/');
       shader = k < 0 ? sh : sh.slice(0, k); texture = k < 0 ? '' : sh.slice(k + 1);
     } else if (tl && tl.length >= 8) { const d = dvOf(tl); texture = textures[d.getUint32(0, true)] ?? ''; shader = shaders[d.getUint32(4, true)] ?? ''; }
     else if (tx) { const s = new TextDecoder('latin1').decode(tx).split('\0'); texture = s[0] ?? ''; shader = s[1] ?? ''; }
     // MU models and trees (TREEDEF2, 22): a placement matrix (row vectors) in front of the colour data
-    const td = ver >= 9 ? find(22) : undefined, X = td && td.length >= 64 ? Array.from({ length: 16 }, (_, k) => dvOf(td).getFloat32(k * 4, true)) : null;
+    const td = ver >= 9 ? find(C.tree) : undefined, X = td && td.length >= 64 ? Array.from({ length: 16 }, (_, k) => dvOf(td).getFloat32(k * 4, true)) : null;
     texture = pickTexture(texture);
     const key = `${shader}|${texture}`;
     let gr = groups.get(key);

@@ -12,6 +12,7 @@ import { BUILDS_GROUP, xrayV1Engine } from '../src/index';
 import b2001 from '../src/games/build-2001';
 import b2002 from '../src/games/build-2002';
 import b2003 from '../src/games/build-2003';
+import b2005 from '../src/games/build-2005';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const chunk = (id: number, body: Uint8Array) => { const b = new Bin(); b.u32(id >>> 0); b.u32(body.length); b.bytes(body); return b.toU8(); };
@@ -200,10 +201,30 @@ describe('X-Ray: ранние билды (архивы .xrp/.xp, OGF v2/v3, ур
     expect(m.motions[0]!.tracks[1]!.trans[1]).toBe(1);
   });
 
+  it('уровень XRLC 12 с визуалами OGF v4 (1917): VCONTAINER 7, ICONTAINER 8, иерархия по CHILDREN_L 10', () => {
+    const hdr = new Bin(); hdr.u32(12);
+    const sh = new Bin(); sh.u32(2); sh.bytes(z('')); sh.bytes(z('default/mtl\\mtl_walls9a,lmap#1'));
+    const vb = new Bin(); vb.u32(1);
+    for (const [off, type, usage] of [[0, 2, 0], [12, 1, 5]]) { vb.u16(0); vb.u16(off!); vb.u8(type!); vb.u8(0); vb.u8(usage!); vb.u8(0); }
+    vb.u16(0xff); vb.u16(0); vb.u8(17); vb.u8(0); vb.u8(0); vb.u8(0);
+    vb.u32(3); for (const [x, y] of [[0, 0], [1, 0], [0, 1]]) { vb.f32(x!); vb.f32(0); vb.f32(y!); vb.f32(x!); vb.f32(y!); }
+    const ib = new Bin(); ib.u32(1); ib.u32(3); for (const k of [0, 1, 2]) ib.u16(k);
+    const c3 = (a: number, b: number, c: number) => { const x = new Bin(); x.u32(a); x.u32(b); x.u32(c); return x.toU8(); };
+    const h4 = (type: number, shader: number) => { const x = new Bin(); x.u8(4); x.u8(type); x.u16(shader); x.bytes(new Uint8Array(40)); return x.toU8(); };
+    const vis = cat(chunk(7, c3(0, 0, 3)), chunk(8, c3(0, 0, 3)), chunk(1, h4(0, 1)));
+    const hier = cat(chunk(1, h4(1, 0)), chunk(10, c3(1, 0, 0).subarray(0, 8)));
+    const level = cat(chunk(1, hdr.toU8()), chunk(2, sh.toU8()), chunk(3, cat(chunk(0, vis), chunk(1, hier))), chunk(9, ib.toU8()), chunk(10, vb.toU8()));
+    const m = oldLevelModel(level, 'om4');
+    expect(m.meshes).toHaveLength(1);
+    expect(m.meshes[0]).toMatchObject({ texture: 'mtl\\mtl_walls9a', shader: 'default', vertexCount: 3 });
+    expect(m.info[1]).not.toMatch(/пропущено/);
+  });
+
   it('группа пресетов «Билды S.T.A.L.K.E.R.: Тень Чернобыля» и подпути /build-<эра>', () => {
     const ids = (xrayV1Engine.games ?? []).filter((g) => g.group === BUILDS_GROUP).map((g) => g.id);
-    expect(ids).toEqual(['stalker-build-2001', 'stalker-build-2002', 'stalker-build-2003']);
-    expect([b2001.preset.id, b2002.preset.id, b2003.preset.id]).toEqual(ids);
+    expect(ids).toEqual(['stalker-build-2001', 'stalker-build-2002', 'stalker-build-2003', 'stalker-build-2005']);
+    expect([b2001.preset.id, b2002.preset.id, b2003.preset.id, b2005.preset.id]).toEqual(ids);
+    expect(b2005.engine.formats!.map((f) => f.id)).toContain('xray-level');
     expect(b2002.engine.formats!.map((f) => f.id).sort()).toEqual(['xray-dm', 'xray-level-old', 'xray-ogf']);
     expect(xrayV1Engine.i18n!.en!.groups![BUILDS_GROUP]).toBe('S.T.A.L.K.E.R.: Shadow of Chernobyl builds');
   });

@@ -43,6 +43,11 @@
       "types": "./dist/games/build-2003.d.ts",
       "import": "./dist/games/build-2003.js"
     },
+    "./build-2005": {
+      "gmv-source": "./src/games/build-2005.ts",
+      "types": "./dist/games/build-2005.d.ts",
+      "import": "./dist/games/build-2005.js"
+    },
     "./cop": {
       "gmv-source": "./src/games/cop.ts",
       "types": "./dist/games/cop.d.ts",
