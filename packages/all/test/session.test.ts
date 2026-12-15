@@ -22,6 +22,25 @@ describe('ViewerSession', () => {
     expect(newSession('doom3').s.preset.id).toBe('doom3');
   });
 
+  it('clearResources: закрывает архивы, папки, спутники и текстуры — ресурсы игр не смешиваются', async () => {
+    const pal = new Uint8Array(768);
+    const { s, log } = newSession('quake');
+    let events = 0;
+    s.on('archives', () => events++);
+    await s.addFiles([file(makePak({ 'gfx/palette.lmp': pal, 'progs/ogre.mdl': u8(makeQuakeMdl()) }), 'pak0.pak')]);
+    s.addFolder([file(enc('x'), 'a.txt')]);
+    s.addTextures([file(makeDdsDxt1(4, 4), 'wall.dds')]);
+    expect(s.archives).toHaveLength(2);
+    expect(s.textures.find('wall')).not.toBeNull();
+    s.clearResources();
+    expect(s.archives).toHaveLength(0);
+    expect(s.companions).toHaveLength(0);
+    expect(s.archiveModels().total).toBe(0);
+    expect(s.textures.find('wall')).toBeNull();
+    expect(events).toBe(3);
+    expect(log.at(-1)).toMatch(/очищены/);
+  });
+
   it('модель другого формата переключает пресет', async () => {
     const { s } = newSession('stalker-soc'), presets: string[] = [];
     s.on('preset', (p) => presets.push(p.id));

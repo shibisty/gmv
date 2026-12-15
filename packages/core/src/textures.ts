@@ -124,6 +124,8 @@ export class TextureLibrary {
   }
 
   invalidate(): void { this.memoMap = new Map(); }
+  /** Forget loose textures and texture dictionaries (ViewerSession.clearResources). */
+  clear(): void { this.loose.length = 0; this.dict.clear(); this.memoMap = new Map(); }
 
   async decode(src: TextureSource): Promise<DecodedImage> {
     if (src.decoded) return src.decoded;

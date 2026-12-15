@@ -222,6 +222,20 @@ export class ViewerSession {
     return this.archives.length - before;
   }
 
+  /**
+   * Close everything opened so far — archives, game folders, remembered companion files (XR_3DA.exe, .dir), loose textures
+   * and texture dictionaries — so the resources of one game do not mix with the next. The shown model and its motions
+   * stay; the "archives" and "textures" events fire as usual.
+   */
+  clearResources(): void {
+    this.archives.length = 0;
+    this.companions.length = 0;
+    this.textures.clear();
+    this.overrides.clear();
+    this.mapsCache.clear();
+    this.archivesChanged(tr('session.cleared'));
+  }
+
   private archivesChanged(msg: string): void {
     this.textures.invalidate();
     this.status(msg);

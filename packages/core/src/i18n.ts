@@ -30,6 +30,7 @@ const MSG: Record<string, { ru: string; en: string }> = {
   'session.findArchives': { ru: 'Поиск архивов в папке…', en: 'Looking for archives in the folder…' },
   'session.loadingName': { ru: 'Загрузка {name}…', en: 'Loading {name}…' },
   'session.companions': { ru: 'Запомнено: {list} — теперь выберите сами архивы', en: 'Remembered: {list} — now choose the archives themselves' },
+  'session.cleared': { ru: 'Ресурсы очищены: архивы, папки и текстуры закрыты', en: 'Resources cleared: archives, folders and textures closed' },
   'session.folder': { ru: 'Папка «{name}»: файлов {n}', en: 'Folder "{name}": {n} files' },
   'session.dict': { ru: '{id} {name}: текстур {n}', en: '{id} {name}: {n} textures' },
   'session.dictErrors': { ru: ', ошибок {n} ({first})', en: ', {n} errors ({first})' },
