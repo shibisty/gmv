@@ -1,0 +1,56 @@
+{
+  "name": "@gmvjs/xray-v2",
+  "version": "0.1.0",
+  "description": "gmv: X-Ray Engine 2.0 (S.T.A.L.K.E.R. 2 prototype, 2011)",
+  "keywords": [
+    "gmv",
+    "x-ray-engine",
+    "stalker",
+    "stalker-2",
+    "xray2"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gmv/tree/main/packages/xray-v2#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gmv.git",
+    "directory": "packages/xray-v2"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gmv/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "gmv-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./stalker2-2011": {
+      "gmv-source": "./src/games/stalker2-2011.ts",
+      "types": "./dist/games/stalker2-2011.d.ts",
+      "import": "./dist/games/stalker2-2011.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gmvjs/core": "^0.1.8"
+  },
+  "devDependencies": {
+    "@gmvjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

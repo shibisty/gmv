@@ -54,6 +54,7 @@ viewer.start();
 | Package | Games (subpaths) | Depends on |
 |---|---|---|
 | [`@gmvjs/xray-v1`](packages/xray-v1/README.md) | `soc`, `cs`, `cop` — S.T.A.L.K.E.R. (X-Ray 1.0 / 1.5 / 1.6); `build-2001` … `build-2006` — Shadow of Chernobyl builds (2001 demos, 1096–2947: `.xrp`/`.xp`, OGF v2/v3, old levels); `sdk` — export to X-Ray SDK 0.7 | core, codecs |
+| [`@gmvjs/xray-v2`](packages/xray-v2/README.md) | `stalker2-2011` — S.T.A.L.K.E.R. 2 prototype (X-Ray 2.0, 2011): `.model` / `.skinned_model` with materials from the sources, `.tga` textures, skeletons | core |
 | [`@gmvjs/4a`](packages/4a/README.md) | `metro2033` — Metro 2033 | core |
 | [`@gmvjs/vostok`](packages/vostok/README.md) | `survarium` | core |
 | [`@gmvjs/gamebryo`](packages/gamebryo/README.md) | `fo3`, `fnv` — Fallout 3 / New Vegas | core, codecs |
@@ -134,7 +135,7 @@ Different engines do not depend on each other; only versions of one family do (s
 gmv/
   packages/
     core/  renderer/  codecs/  collada/  assimp/  all/  test-utils/
-    xray-v1/  4a/  vostok/  gamebryo/  creation1/  renderware-v3/  rage/  goldsrc/  source1/  source2/
+    xray-v1/  xray-v2/  4a/  vostok/  gamebryo/  creation1/  renderware-v3/  rage/  goldsrc/  source1/  source2/
     idtech1/  idtech2/  idtech3/  idtech4/  kex/  unreal1/ … unreal5/  cryengine1/  cryengine3/  dunia1/
     real-virtuality3/  real-virtuality4/  enfusion/  atmosfear/  silenthill/  segarally/  wolf3d/  black/  j2me/  lithtech/  fce/  eagl4/  spintires/  torque3d/
     hpl1/  hpl2/  iw/

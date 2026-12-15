@@ -1,0 +1,17 @@
+{
+  "name": "@gmvjs/xray-v2",
+  "version": "0.1.0",
+  "description": "gmv: X-Ray Engine 2.0 (S.T.A.L.K.E.R. 2 prototype, 2011)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./stalker2-2011": "./src/games/stalker2-2011.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ]
+  }
+}
