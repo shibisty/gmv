@@ -231,6 +231,8 @@ export interface MetroModelData {
   skeletonName: string;
   meshNames: string[];
   missing: string[];
+  /** Last Light / Redux, chunk 0x22: the character's face animations instead of the generic ones (face_idle_0 → face_idle_miller). */
+  faceMotions?: Array<[string, string]>;
 }
 
 /**
@@ -248,12 +250,20 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
       const sub = await readMetroModel(inner.data, read);
       res.parts.push(...sub.parts); res.missing.push(...sub.missing); res.meshNames.push(...sub.meshNames);
       if (sub.bones && !res.bones) { res.bones = sub.bones; res.skeletonCrc = sub.skeletonCrc; res.motionFolders = sub.motionFolders; }
+      if (sub.faceMotions && !res.faceMotions) res.faceMotions = sub.faceMotions;
     }
   }
   const emb = top.find((c) => c.id === 0x18);
   if (emb && !res.bones) {
     try { const info = parseMetroEmbeddedSkeleton(emb.data); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; res.skeletonName = 'встроенный'; }
     catch (e) { res.missing.push(`скелет: ${(e as Error).message}`); }
+  }
+  const face = top.find((c) => c.id === 0x22);
+  if (face && face.data.length > 2) {
+    // u16 pair count, then pairs "generic name\0character's name\0"
+    const n = dvOf(face.data).getUint16(0, true), list = cstrs(face.data.subarray(2)), pairs: Array<[string, string]> = [];
+    for (let i = 0; i < n && 2 * i + 1 < list.length; i++) pairs.push([list[2 * i]!.toLowerCase(), list[2 * i + 1]!.toLowerCase()]);
+    if (pairs.length) res.faceMotions = pairs;
   }
   const sk = top.find((c) => c.id === 0x14), names = top.find((c) => c.id === 0x10);
   if (sk) res.skeletonName = cstrs(sk.data)[0] ?? '';
@@ -331,48 +341,99 @@ export function metroModelFromData(d: MetroModelData, name: string): Model {
       checkCrc(metroM2Header(u).skeletonCrc);
       return parseMetroM2(u, name, { remap, rest, m3 });
     };
-    model.meta = { metroSkeletonCrc: d.skeletonCrc, metroMotionFolders: d.motionFolders, metroLoadM2: loadM2 };
+    // face bones: everything below bip01_head (the head itself turns with the body)
+    const face = faceBones(sk!);
+    const faceOnly = (m: NodeMotion): NodeMotion => {
+      if (!face.size || !isMetroFaceMotion(m.name)) return m;
+      for (const b of [...m.chan.keys()]) if (!face.has(b)) m.chan.delete(b);
+      m.asLayer = () => ({ mask: face });
+      return m;
+    };
+    model.meta = {
+      metroSkeletonCrc: d.skeletonCrc, metroMotionFolders: d.motionFolders, metroFaceMotions: d.faceMotions ?? [],
+      metroLoadM2: (u: Uint8Array, m3: Uint8Array | null, nm: string) => faceOnly(loadM2(u, m3, nm)), metroFaceOnly: faceOnly, metroFaceBones: face,
+    };
     model.loadMotions = async (file) => {
       const u = new Uint8Array(await file.arrayBuffer());
-      if (isMetroM2(u)) return [loadM2(u, null, file.name.replace(/\.m2$/i, ''))];
+      if (isMetroM2(u)) return [faceOnly(loadM2(u, null, file.name.replace(/\.m2$/i, '')))];
       const h = metroMotionHeader(u);
       checkCrc(h.skeletonCrc);
-      return [parseMetroMotion(u, file.name.replace(/\.motion$/i, ''), remap)];
+      return [faceOnly(parseMetroMotion(u, file.name.replace(/\.motion$/i, ''), remap))];
     };
   }
   return model;
 }
 
+/** Bones below bip01_head (face: eyelids, eyes, jaw, lips): face animations change only them. */
+function faceBones(sk: NodeSkeleton): Set<number> {
+  const out = new Set<number>(), head = sk.nodes.findIndex((n) => n.name.toLowerCase() === 'bip01_head');
+  if (head < 0) return out;
+  sk.nodes.forEach((_, i) => { for (let k = sk.nodes[i]!.parent, g = 0; k >= 0 && g < 256; k = sk.nodes[k]!.parent, g++) if (k === head) { out.add(i); break; } });
+  return out;
+}
+
+/** Face animation by name: face_*, woman_face_*, kid_face_*, delta_eyes_* (the game plays them on the head). */
+export function isMetroFaceMotion(name: string): boolean {
+  return /^(?:[a-z]+_)?face_|^delta_eyes/i.test(name.slice(name.lastIndexOf('/') + 1));
+}
+
 /**
- * Skeleton animations from the archive: motions/<folder from .skeleton>/**.motion. The list is long (~2000 for humans), so
- * animations are loaded on selection (Motion.load).
+ * Skeleton animations from the archive: motions/<folder from .skeleton>/**.motion|.m2 (Last Light: with the .m3 alongside).
+ * The list is long (~4000 for humans), so animations are loaded on selection (Motion.load). Face animations (face_*) are also a layer
+ * over body animations; by default the character's base face (chunk 0x22: face_idle_0 → face_idle_<character>).
  */
 export function listMetroMotions(model: Model, archive: Archive, root: string): NodeMotion[] {
   const folders = (model.meta?.metroMotionFolders as string[] | undefined) ?? [];
   if (!folders.length || !model.loadMotions) return [];
   const prefixes = folders.map((f) => `${root}motions/${f.replace(/\/+$/, '')}/`), out: NodeMotion[] = [];
   const loadM2 = model.meta?.metroLoadM2 as ((u: Uint8Array, m3: Uint8Array | null, name: string) => NodeMotion) | undefined;
-  const m3 = new Map<string, (typeof archive.entries)[number]>();
-  for (const e of archive.entries) if (e.path.endsWith('.m3')) m3.set(e.path.slice(0, -3), e);
+  const faceMap = new Map((model.meta?.metroFaceMotions as Array<[string, string]> | undefined) ?? []);
+  const faceBoneSet = model.meta?.metroFaceBones as Set<number> | undefined;
+  type Entry = (typeof archive.entries)[number];
+  const m3 = new Map<string, Entry>(), byBase = new Map<string, Entry>();
+  for (const e of archive.entries) {
+    if (e.path.endsWith('.m3')) m3.set(e.path.slice(0, -3), e);
+    else if (prefixes.some((x) => e.path.startsWith(x))) byBase.set(e.path.slice(e.path.lastIndexOf('/') + 1), e);
+  }
+  const load = async (e: Entry, ext: string, name: string): Promise<NodeMotion> => {
+    if (ext === '.m2' && loadM2) {
+      const full = m3.get(e.path.slice(0, -3));
+      const u = new Uint8Array(await archive.fileOf(e).arrayBuffer());
+      const b = full ? new Uint8Array(await archive.fileOf(full).arrayBuffer()) : null;
+      return loadM2(u, b, name);
+    }
+    const r = (await model.loadMotions!(archive.fileOf(e)))[0] as NodeMotion;
+    r.name = name;
+    return r;
+  };
+  const pool: NodeMotion[] = [];
   for (const e of archive.entries) {
     const ext = e.path.endsWith('.motion') ? '.motion' : e.path.endsWith('.m2') ? '.m2' : '';
     if (!ext) continue;
     const pre = prefixes.find((x) => e.path.startsWith(x));
     if (!pre) continue;
-    const name = e.path.slice(pre.length, -ext.length), full = ext === '.m2' ? m3.get(e.path.slice(0, -3)) : undefined;
-    out.push({
-      kind: 'node', name, tps: 30, chan: new Map(), duration: 0,
-      load: async () => {
-        if (ext === '.m2' && loadM2) {
-          const u = new Uint8Array(await archive.fileOf(e).arrayBuffer());
-          const b = full ? new Uint8Array(await archive.fileOf(full).arrayBuffer()) : null;
-          return loadM2(u, b, name);
-        }
-        return (await model.loadMotions!(archive.fileOf(e)))[0]!;
-      },
-    } as NodeMotion);
+    const name = e.path.slice(pre.length, -ext.length);
+    const item = { kind: 'node', name, tps: 30, chan: new Map(), duration: 0, load: () => load(e, ext, name) } as NodeMotion;
+    out.push(item);
+    if (faceBoneSet?.size && isMetroFaceMotion(name)) {
+      // as a layer: the character's own version of a generic face animation, if the model names one
+      const base = name.slice(name.lastIndexOf('/') + 1), own = faceMap.get(base), oe = own ? byBase.get(own + ext) : undefined;
+      pool.push({ kind: 'node', name, tps: 30, chan: new Map(), duration: 0, asLayer: () => ({ mask: faceBoneSet }), load: () => (oe ? load(oe, ext, name) : load(e, ext, name)) } as NodeMotion);
+    }
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  if (pool.length) {
+    pool.sort((a, b) => a.name.localeCompare(b.name));
+    const auto = pool.find((p) => p.name.endsWith('face_idle_0'))?.name;
+    for (const m of out) {
+      if (isMetroFaceMotion(m.name)) continue;
+      m.layerPool = pool;
+      if (auto) m.layerAuto = [auto];
+      const ld = m.load!;
+      m.load = async () => { const r = (await ld()) as NodeMotion; r.layerPool = m.layerPool; r.layerAuto = m.layerAuto; return r; };
+    }
+  }
+  return out;
 }
 
 export async function loadMetroModel(main: VFile, ctx: LoadContext): Promise<Model> {

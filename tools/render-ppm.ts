@@ -1,7 +1,7 @@
 // Debugging: a simple software render of a model to PPM (without a browser). Not part of the build.
 import { writeFileSync } from 'node:fs';
 import type { Model } from '../packages/core/src/index';
-export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: number; zUp?: boolean; tex?: Map<number, { width: number; height: number; rgba?: Uint8Array }>; clipY?: number; W?: number; H?: number } = {}) {
+export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: number; zUp?: boolean; tex?: Map<number, { width: number; height: number; rgba?: Uint8Array }>; clipY?: number; W?: number; H?: number; focus?: { center: number[]; size: number } } = {}) {
   const W = opt.W ?? 900, H = opt.H ?? 700, zb = new Float32Array(W * H).fill(-1e9), img = Buffer.alloc(W * H * 3, 40);
   // skeleton: vertices in the current pose (as in the shader: the weighted sum of skin matrices)
   const posed = m.meshes.map((me) => {
@@ -26,7 +26,7 @@ export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: nu
   });
   const b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
   for (const P of posed) for (let v = 0; v < P.length; v += 3) for (let k = 0; k < 3; k++) { b.min[k] = Math.min(b.min[k]!, P[v + k]!); b.max[k] = Math.max(b.max[k]!, P[v + k]!); }
-  const c = [0, 1, 2].map((k) => (b.min[k]! + b.max[k]!) / 2), size = Math.max(...[0, 1, 2].map((k) => b.max[k]! - b.min[k]!)) || 1, sc = (Math.min(W, H) * 0.8) / size;
+  const c = opt.focus?.center ?? [0, 1, 2].map((k) => (b.min[k]! + b.max[k]!) / 2), size = opt.focus?.size ?? (Math.max(...[0, 1, 2].map((k) => b.max[k]! - b.min[k]!)) || 1), sc = (Math.min(W, H) * 0.8) / size;
   const yaw = opt.yaw ?? 0.6, pitch = opt.pitch ?? 0.3, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const tr = (x0: number, y0: number, z0: number) => {
     let x = x0 - c[0]!, y = y0 - c[1]!, z = z0 - c[2]!;

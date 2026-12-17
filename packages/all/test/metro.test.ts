@@ -315,6 +315,45 @@ describe('4A Engine: Last Light и Redux', () => {
     expect(Array.from(sk.worldV[1]!.subarray(12, 15))).toEqual([1, 1, 0]);
   });
 
+  it('лицевые анимации: только кости под bip01_head, слоем поверх тела; база лица персонажа из чанка 0x22', async () => {
+    const { makeSkeletonBin, makeM2 } = await import('@gmvjs/test-utils/metro');
+    const { Bin } = await import('@gmvjs/test-utils/bin');
+    const id = [0, 0, 0, 1];
+    const sb = makeSkeletonBin(0x77, 'test\\rig', [
+      { name: 'a_child', parent: 'root', q: id, t: [1, 0, 0] }, { name: 'root', parent: '', q: id, t: [0, 1, 0] },
+      { name: 'bip01_head', parent: 'root', q: id, t: [0, 0.5, 0] }, { name: 'bn_jaw', parent: 'bip01_head', q: id, t: [0, 0, 0.1] },
+    ]);
+    const { model, mesh } = makeSkinnedModel();
+    const face = new Bin().u16(1).cstr('face_idle_0').cstr('face_idle_x').toU8();
+    const withFace = new Uint8Array([...model, ...new Bin().u32(0x22).u32(face.length).bytes(face).toU8()]);
+    const files: Record<string, Uint8Array> = { 'dynamic/test/body.mesh': mesh, 'dynamic/test/rig.skeleton.bin': sb };
+    const d = await readMetroModel(withFace, async (rel) => files[rel] ?? null);
+    expect(d.faceMotions).toEqual([['face_idle_0', 'face_idle_x']]);
+    const m = metroModelFromData(d, 'rig'), sk = m.skeleton as unknown as { nodes: Array<{ name: string }> };
+    const jaw = sk.nodes.findIndex((n) => n.name === 'bn_jaw'), rootI = sk.nodes.findIndex((n) => n.name === 'root');
+    expect([...(m.meta!.metroFaceBones as Set<number>)]).toEqual([jaw]);
+    const mk = (z: number) => makeM2({ redux: true, crc: 0x77, frames: 1, tracks: [{ bone: 1, pos: { one: [0, 2, 0] } }, { bone: 3, pos: { one: [0, 0, z] } }] }).m2;
+    // a face animation drops the stale body tracks and is a layer over the face bones
+    const one = (await m.loadMotions!(new File([mk(0.2) as Uint8Array<ArrayBuffer>], 'face_idle_x.m2')))[0] as import('@gmvjs/core/types').NodeMotion;
+    expect([...one.chan.keys()]).toEqual([jaw]);
+    expect([...(one.asLayer!(one).mask ?? [])]).toEqual([jaw]);
+    const body = (await m.loadMotions!(new File([mk(0.2) as Uint8Array<ArrayBuffer>], 'walk.m2')))[0] as import('@gmvjs/core/types').NodeMotion;
+    expect([...body.chan.keys()].sort()).toEqual([rootI, jaw].sort());
+    const ents = [{ path: 'motions/test/rig/walk.m2', data: mk(0) }, { path: 'motions/test/rig/face_idle_0.m2', data: mk(0.3) }, { path: 'motions/test/rig/face_idle_x.m2', data: mk(0.4) }];
+    const arc = { entries: ents.map((e) => ({ path: e.path, size: e.data.length })), fileOf: (e: { path: string }) => new File([ents.find((x) => x.path === e.path)!.data as Uint8Array<ArrayBuffer>], e.path.split('/').pop()!) };
+    const list = listMetroMotions(m, arc as never, '');
+    expect(list.map((x) => x.name)).toEqual(['face_idle_0', 'face_idle_x', 'walk']);
+    const walk = list[2]!;
+    expect([walk.layerPool!.map((x) => x.name), walk.layerAuto]).toEqual([['face_idle_0', 'face_idle_x'], ['face_idle_0']]);
+    expect(list[0]!.layerPool).toBeUndefined();
+    // the generic face_idle_0 as a layer is the character's own face_idle_x
+    const base = (await walk.layerPool![0]!.load!()) as import('@gmvjs/core/types').NodeMotion;
+    expect([base.name, base.chan.get(jaw)!.pos![0]![1][2]]).toEqual(['face_idle_0', expect.closeTo(0.4, 5)]);
+    expect(((await list[0]!.load!()) as import('@gmvjs/core/types').NodeMotion).chan.get(jaw)!.pos![0]![1][2]).toBeCloseTo(0.3, 5);
+    const loaded = (await walk.load!()) as import('@gmvjs/core/types').NodeMotion;
+    expect(loaded.layerAuto).toEqual(['face_idle_0']);
+  });
+
   it('Crunch: DXT1-блок из палитр конечных точек и селекторов', async () => {
     const { crunchDecode, isCrunch } = await import('@gmvjs/codecs');
     const { makeCrunchDxt1 } = await import('@gmvjs/test-utils/metro');
