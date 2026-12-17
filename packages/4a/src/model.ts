@@ -322,7 +322,34 @@ export interface MetroModelData {
 /**
  * Parse .model/.mesh; for a skinned model read .mesh and .skeleton via read(path relative to meshes/, with extension).
  */
-export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promise<Uint8Array | null>): Promise<MetroModelData> {
+/**
+ * Cloth (meshes/softbodies/*.model + .sftmdl_pc): the .model has only the header and chunk 2 (texture, shader, material);
+ * the shape is in .sftmdl_pc: u8 1, u32, u32, u32 crc (as in the .model header), simulation parameters, then u32 index count,
+ * u32 vertex count, u32 vertex size (36), u16 indices, vertices [f32 ×3 position, D3DCOLOR normal, 4 bytes, f32 ×3, s16 ×2 UV / 2048],
+ * then the cloth constraints (not needed). The rest shape is shown.
+ */
+export function parseMetroSoftbody(u: Uint8Array, texture: string, shader: string, material: string): MetroPart | null {
+  const d = dvOf(u);
+  for (let p = 13; p + 12 <= Math.min(u.length, 96); p++) {
+    const ni = d.getUint32(p, true), nv = d.getUint32(p + 4, true), vs = d.getUint32(p + 8, true);
+    if (vs !== 36 || !ni || ni % 3 || !nv || nv > 65535 || p + 12 + ni * 2 + nv * 36 > u.length) continue;
+    const ib = p + 12, vb = ib + ni * 2, part: MetroPart = { texture, shader, material, pos: [], nor: [], uv: [], idx: [] };
+    let ok = true;
+    for (let i = 0; i < ni; i++) { const v = d.getUint16(ib + i * 2, true); if (v >= nv) { ok = false; break; } part.idx.push(v); }
+    if (!ok) continue;
+    for (let i = 0; i < nv; i++) {
+      const o = vb + i * 36;
+      part.pos.push(d.getFloat32(o, true), d.getFloat32(o + 4, true), d.getFloat32(o + 8, true));
+      nrm(d, o + 12, part.nor);
+      part.uv.push(d.getInt16(o + 32, true) / 2048, d.getInt16(o + 34, true) / 2048);
+    }
+    return part;
+  }
+  return null;
+}
+
+/** self: the model's path relative to meshes/ without extension (for the cloth shape in .sftmdl_pc). */
+export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promise<Uint8Array | null>, self?: string): Promise<MetroModelData> {
   const top = metroChunks(u), res: MetroModelData = { parts: [], bones: null, skeletonCrc: 0, motionFolders: [], skeletonName: '', meshNames: [], missing: [] };
   const m9 = top.find((c) => c.id === 9);
   if (m9) res.parts.push(...parseMetroMeshes(m9.data));
@@ -341,6 +368,13 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
   if (emb && !res.bones) {
     try { const info = parseMetroEmbeddedSkeleton(emb.data); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; res.skeletonName = 'встроенный'; if (info.locators.length) res.locators = info.locators; }
     catch (e) { res.missing.push(`скелет: ${(e as Error).message}`); }
+  }
+  // cloth: only a header and chunk 2 in the .model, the shape in .sftmdl_pc next to it
+  const c2 = top.find((c) => c.id === 2);
+  if (!res.parts.length && c2 && !top.some((c) => c.id === 0x0f || c.id === 0x10 || c.id === 0x14) && self) {
+    const [texture = '', shader = '', material = ''] = cstrs(c2.data), sb = await read(self + '.sftmdl_pc');
+    const part = sb ? parseMetroSoftbody(sb, texture, shader, material) : null;
+    if (part) res.parts.push(part); else res.missing.push(self + '.sftmdl_pc');
   }
   const pre = top.find((c) => c.id === 0x20);
   if (pre) { const list = parseMetroPresets(pre.data); if (list.length) res.presets = list; }
@@ -535,6 +569,7 @@ export async function loadMetroModel(main: VFile, ctx: LoadContext): Promise<Mod
     const sib = await ctx.sibling(rel.split('/').pop()!);
     return sib ? new Uint8Array(sib) : null;
   };
-  const d = await readMetroModel(new Uint8Array(await main.arrayBuffer()), read);
+  const self = (main.path ?? main.name).toLowerCase().replace(/\\/g, '/').slice(root.length).replace(/\.model$/, '');
+  const d = await readMetroModel(new Uint8Array(await main.arrayBuffer()), read, self);
   return metroModelFromData(d, main.path ?? main.name, ctx.options?.preset);
 }

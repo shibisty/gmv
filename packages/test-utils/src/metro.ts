@@ -504,3 +504,15 @@ export function makeLevelBin2033Patch(ents: Patch2033Entity[], crc32: (s: string
   const body = cfg.toU8();
   return new Bin().ascii('levl').u32(body.length).bytes(body).toU8();
 }
+
+/** Cloth: .model (header + chunk 2) and .sftmdl_pc (parameters, indices, 36-byte vertices, then constraints). */
+export function makeSoftbody(): { model: Uint8Array; sftmdl: Uint8Array } {
+  const model = new Bin();
+  chunkOf(model, 1, new Bin().u16(0x808).u16(0xffff).zeros(60));
+  chunkOf(model, 2, new Bin().cstr('wm\\wm_story').cstr('geometry\\default_aref').cstr('materials\\cloth'));
+  const s = new Bin().u8(1).u32(0x1fdf).u32(4).u32(0xabcd).u8(0).f32s(1.5, 0.8, 0.8, 10).u8(0).f32(0.1).u8(0).f32(0.05);
+  s.u32(3).u32(3).u32(36).u16(0).u16(1).u16(2);
+  for (const [x, y, u] of [[0, 0, 0], [1, 0, 1024], [0, -1, 2048]]) s.f32s(x!, y!, 0).u8(127).u8(127).u8(255).u8(0).zeros(4).f32s(0, 0, 1).i16(u!).i16(512);
+  s.zeros(40); // constraints
+  return { model: model.toU8(), sftmdl: s.toU8() };
+}

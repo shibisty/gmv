@@ -66,6 +66,16 @@ describe('4A Engine (Metro 2033)', () => {
     expect(r.entities[0]!.pose).toEqual(pose);
   });
 
+  it('ткань softbodies: .model с одним заголовком, форма из .sftmdl_pc рядом', async () => {
+    const { makeSoftbody } = await import('@gmvjs/test-utils/metro');
+    const { model, sftmdl } = makeSoftbody();
+    const d = await readMetroModel(model, async (rel) => (rel === 'softbodies/curtain.sftmdl_pc' ? sftmdl : null), 'softbodies/curtain');
+    expect(d.missing).toEqual([]);
+    const p = d.parts[0]!;
+    expect([p.texture, p.pos, p.idx, p.uv]).toEqual(['wm\\wm_story', [0, 0, 0, 1, 0, 0, 0, -1, 0], [0, 1, 2], [0, 0.25, 0.5, 0.25, 1, 0.25]]);
+    expect((await readMetroModel(model, async () => null, 'softbodies/curtain')).missing).toEqual(['softbodies/curtain.sftmdl_pc']);
+  });
+
   it('уровень: визуал -> меш с текстурой шейдера, UV × 1024, нормаль из D3DCOLOR, левая система', () => {
     const { level, geom } = makeMetroLevel();
     const m = metroLevelModel(level, geom, 'test');

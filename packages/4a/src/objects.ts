@@ -42,7 +42,7 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
     if (data === undefined) {
       const u = await read(file + '.model');
       data = null;
-      if (u) { try { data = await readMetroModel(u, read); } catch { data = null; } }
+      if (u) { try { data = await readMetroModel(u, read, file); } catch { data = null; } }
       files.set(file, data);
     }
     return data;
