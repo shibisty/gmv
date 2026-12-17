@@ -27,10 +27,10 @@ export const fourAEngine: EnginePlugin = defineEngine({
     },
     {
       id: '4a-model',
-      title: '4A: модель (.model, .mesh + .skeleton; Last Light / Redux — со встроенным скелетом)',
+      title: '4A: модель (.model, .mesh + .skeleton; Last Light / Redux — встроенный скелет или .skeleton.bin, анимации .m2)',
       engine: '4a',
       extensions: ['model', 'mesh'],
-      motionExtensions: ['motion'],
+      motionExtensions: ['motion', 'm2'],
       status: 'beta',
       // first chunk: 0x01 header (64 bytes) or 0x09 meshes
       sniff: (h) => ((h[0] === 1 && h[4] === 64 && h[1] === 0 && h[5] === 0) || (h[0] === 9 && h[1] === 0 && h[2] === 0 && h[3] === 0) ? 1 : 0),

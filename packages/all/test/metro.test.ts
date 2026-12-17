@@ -9,7 +9,7 @@ import { allEngines } from '../src/index';
 import { file } from '@gmvjs/test-utils/bin';
 import { makeMotion, makeMetroConfig, makeMetroLevel, makeSkinnedModel, makeStaticModel, makeVfi, metroEntity, packLevelBin, quicklzCompress, IDENT } from '@gmvjs/test-utils/metro';
 import { metroEntities, parseMetroConfig, cfgGet } from '../../4a/src/config';
-import { metroModelFromData, readMetroModel } from '../../4a/src/model';
+import { listMetroMotions, metroModelFromData, parseMetroSkeletonBin, readMetroModel } from '../../4a/src/model';
 import { placeLevelObjects } from '../../4a/src/objects';
 import { ViewerSession } from '@gmvjs/core';
 import { exportXraySdk } from '../../xray-v1/src/export';
@@ -259,6 +259,60 @@ describe('4A Engine: Last Light и Redux', () => {
     const inv = sk.nodes.find((n) => n.name === 'child')!.offset, rnd = (x: number) => Math.round(x * 1e5) / 1e5 + 0;
     expect([inv[0], inv[2], inv[8]].map(rnd)).toEqual([0, 1, -1]);
     expect(m.meshes[0]!.skinned).toBe(true);
+  });
+
+  it('анимации .m2: Redux (порядок байт по таблице, B-сплайн 2-й степени), Last Light (.m3 с полным блоком), дельта поверх позы', async () => {
+    const { makeLastLightModel, makeM2 } = await import('@gmvjs/test-utils/metro');
+    const m = metroModelFromData(await readMetroModel(makeLastLightModel(), async () => null), 'x.model');
+    const load = m.meta!.metroLoadM2 as (u: Uint8Array, m3: Uint8Array | null, name: string) => import('@gmvjs/core/types').NodeMotion;
+    const s = Math.SQRT1_2, near = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 3));
+    const tracks = [
+      { bone: 0, rot: { times: [0, 0.5, 1], quats: [[0, 0, 0, 1], [0, s, 0, s], [0, 1, 0, 0]] }, pos: { times: [0, 0.5, 1], pos: [[0, 0, 0], [1, 0, 0], [2, 0, 0]] } },
+      { bone: 1, rot: { one: [0, -s, 0, s] } },
+    ];
+    for (const redux of [true, false]) {
+      const { m2, m3 } = makeM2({ redux, crc: 0xabcd, frames: 31, tracks, light: [{ bone: 0, rot: { one: [0, 0, 0, 1] } }] });
+      const mo = load(m2, m3, 'walk');
+      expect([mo.frames, mo.duration]).toEqual([31, 1]);
+      const root = mo.chan.get(0)!, child = mo.chan.get(1)!;
+      near(root.rot![0]![1], [1, 0, 0, 0]);
+      near(root.rot![30]![1].map(Math.abs), [0, 0, 1, 0]);
+      // quadratic B-spline: in the middle of the first span — the mean of the first two keys (control points), not the key itself
+      near(root.pos![15]![1], [0.5, 0, 0]);
+      near(root.pos![30]![1], [2, 0, 0]);
+      // a constant rotation equal to the bone's own: ours is the conjugate, as in the skeleton
+      near(child.rot![0]![1], [s, 0, s, 0]);
+      if (!redux) expect(load(m2, null, 'walk').chan.get(0)!.rot!.length).toBe(1); // without .m3: the light copy
+    }
+    const delta = makeM2({ redux: true, crc: 0xabcd, frames: 1, flags: 0x40, tracks: [{ bone: 1, rot: { one: [0, 0, 0, 1] }, pos: { one: [0.25, 0, 0] } }] });
+    const d = load(delta.m2, null, 'aim').chan.get(1)!;
+    near(d.pos![0]![1], [1.25, 0, 0]);
+    near(d.add!.pos![0]![1], [0.25, 0, 0]);
+    near(d.rot![0]![1], [s, 0, s, 0]);
+    expect(() => load(makeM2({ redux: true, crc: 0x1111, frames: 1, tracks }).m2, null, 'x')).toThrow(/другого скелета/);
+    // the list from the archive: .m2 in the skeleton's folders, .m3 alongside
+    const { m2, m3 } = makeM2({ redux: false, crc: 0xabcd, frames: 31, tracks });
+    const ents = [{ path: 'motions/test/rig/walk.m2', data: m2 }, { path: 'motions/test/rig/walk.m3', data: m3! }, { path: 'motions/other/run.m2', data: m2 }];
+    const arc = { entries: ents.map((e) => ({ path: e.path, size: e.data.length })), fileOf: (e: { path: string }) => new File([ents.find((x) => x.path === e.path)!.data as Uint8Array<ArrayBuffer>], e.path.split('/').pop()!) };
+    const list = listMetroMotions(m, arc as never, '');
+    expect(list.map((x) => x.name)).toEqual(['walk']);
+    expect((await list[0]!.load!()).frames).toBe(31);
+    const one = await m.loadMotions!(new File([m2 as Uint8Array<ArrayBuffer>], 'walk.m2'));
+    expect((one[0] as import('@gmvjs/core/types').NodeMotion).chan.get(0)!.rot!.length).toBe(31);
+  });
+
+  it('скелет .skeleton.bin (Last Light / Redux): таблица строк, кости по 38 байт; модель берёт его, если нет .skeleton', async () => {
+    const { makeSkeletonBin } = await import('@gmvjs/test-utils/metro');
+    const s = Math.SQRT1_2;
+    const sb = makeSkeletonBin(0x942b, 'test\\rig,test\\face', [{ name: 'a_child', parent: 'root', q: [0, -s, 0, s], t: [1, 0, 0] }, { name: 'root', parent: '', q: [0, 0, 0, 1], t: [0, 1, 0] }]);
+    const info = parseMetroSkeletonBin(sb);
+    expect([info.crc, info.motionFolders, info.bones.map((b) => [b.name, b.parent])]).toEqual([0x942b, ['test/rig', 'test/face'], [['a_child', 'root'], ['root', '']]]);
+    const { model, mesh } = makeSkinnedModel(), files: Record<string, Uint8Array> = { 'dynamic/test/body.mesh': mesh, 'dynamic/test/rig.skeleton.bin': sb };
+    const d = await readMetroModel(model, async (rel) => files[rel] ?? null);
+    expect([d.missing, d.skeletonCrc, d.bones!.length]).toEqual([[], 0x942b, 2]);
+    const sk = metroModelFromData(d, 'rig').skeleton!;
+    sk.pose(null, 0, false);
+    expect(Array.from(sk.worldV[1]!.subarray(12, 15))).toEqual([1, 1, 0]);
   });
 
   it('Crunch: DXT1-блок из палитр конечных точек и селекторов', async () => {

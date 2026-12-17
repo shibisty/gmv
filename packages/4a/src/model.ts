@@ -14,6 +14,7 @@ import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
 import { cfgGet, parseMetroInlineConfig, type CfgNode } from './config';
 import { metroMotionHeader, parseMetroMotion } from './motion';
+import { isMetroM2, metroM2Header, parseMetroM2 } from './motion-m2';
 
 interface Chunk { id: number; data: Uint8Array }
 export function metroChunks(u: Uint8Array): Chunk[] {
@@ -134,6 +135,34 @@ export function parseMetroEmbeddedSkeleton(u: Uint8Array): { bones: MetroBone[];
   return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean) };
 }
 
+/**
+ * Last Light / Redux skeleton file *.skeleton.bin: u8 flags (0x14 = string table, no sections), chunk 1 = data, chunk 2 = string table
+ * (u32 count + strings). Data: u32 version, u32 crc, facefx (string number), motions (string number), u32 bone count, then bones of
+ * 38 bytes: name and parent (string numbers), q x, y, z, w, t x, y, z, u16 body part. Locators and the rest follow; not needed here.
+ */
+export function parseMetroSkeletonBin(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[] } {
+  const dv = dvOf(u);
+  if (u.length < 30 || !(u[0]! & 4) || dv.getUint32(1, true) !== 1) throw new Error('Скелет 4A (.skeleton.bin): неизвестный формат');
+  const size = dv.getUint32(5, true), at = 9;
+  if (at + size + 12 > u.length || dv.getUint32(at + size, true) !== 2) throw new Error('Скелет 4A (.skeleton.bin): нет таблицы строк');
+  const st = at + size + 8, count = dv.getUint32(st, true), strs: string[] = [];
+  for (let p = st + 4; strs.length < count && p < u.length;) {
+    let e = p;
+    while (e < u.length && u[e] !== 0) e++;
+    strs.push(new TextDecoder('latin1').decode(u.subarray(p, e)));
+    p = e + 1;
+  }
+  const str = (o: number) => { const i = dv.getUint32(o, true); if (i >= strs.length) throw new Error('Скелет 4A (.skeleton.bin): плохая строка'); return strs[i]!; };
+  const crc = dv.getUint32(at + 4, true), motions = str(at + 12), n = dv.getUint32(at + 16, true);
+  if (at + 20 + n * 38 > at + size) throw new Error('Скелет 4A (.skeleton.bin): кости за пределами данных');
+  const bones: MetroBone[] = [];
+  for (let i = 0, p = at + 20; i < n; i++, p += 38) {
+    const f = (k: number) => dv.getFloat32(p + 8 + k * 4, true);
+    bones.push({ name: str(p), parent: str(p + 4), rot: [0, 0, 0], q: [f(0), f(1), f(2), f(3)], pos: [f(4), f(5), f(6)] });
+  }
+  return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean) };
+}
+
 /** Local bone matrix (column-major): Ry(y)·Rx(x)·Rz(z) plus translation. */
 export function metroBoneLocal(rot: number[], pos: number[]): Float64Array {
   const [x, y, z] = rot as [number, number, number];
@@ -240,7 +269,16 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
   }
   if (res.skeletonName && !res.bones) {
     const rel = res.skeletonName.toLowerCase().replace(/\\/g, '/') + '.skeleton', su = await read(rel);
-    if (su) { const info = parseMetroSkeletonInfo(su); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; } else res.missing.push(rel);
+    if (su) { const info = parseMetroSkeletonInfo(su); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; }
+    else {
+      // Last Light / Redux: the skeleton is in a .skeleton.bin
+      const sb = await read(rel + '.bin');
+      if (!sb) res.missing.push(rel);
+      else {
+        try { const info = parseMetroSkeletonBin(sb); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; }
+        catch (e) { res.missing.push(`${rel}.bin: ${(e as Error).message}`); }
+      }
+    }
   }
   return res;
 }
@@ -279,10 +317,26 @@ export function metroModelFromData(d: MetroModelData, name: string): Model {
   const model: Model = { meshes, skeleton: sk, motions: [], bounds: sk ? skinnedBounds(sk, meshes) : boundsOf(meshes), flipZ: true, info };
   if (topo) {
     const remap = (b: number) => topo.remap[b] ?? -1;
-    model.meta = { metroSkeletonCrc: d.skeletonCrc, metroMotionFolders: d.motionFolders };
+    const rest = (b: number) => {
+      const bn = d.bones![b];
+      if (!bn?.q) return null;
+      const [x, y, z, w] = bn.q as [number, number, number, number], l = Math.hypot(x, y, z, w) || 1;
+      return { t: bn.pos, q: [w / l, -x / l, -y / l, -z / l] };
+    };
+    const checkCrc = (crc: number) => {
+      if (d.skeletonCrc && crc !== d.skeletonCrc) throw new Error(`анимация для другого скелета (crc ${crc.toString(16)}, нужен ${d.skeletonCrc.toString(16)})`);
+    };
+    // Last Light / Redux .m2 (with the .m3 block from the archive, if there is one)
+    const loadM2 = (u: Uint8Array, m3: Uint8Array | null, name: string): NodeMotion => {
+      checkCrc(metroM2Header(u).skeletonCrc);
+      return parseMetroM2(u, name, { remap, rest, m3 });
+    };
+    model.meta = { metroSkeletonCrc: d.skeletonCrc, metroMotionFolders: d.motionFolders, metroLoadM2: loadM2 };
     model.loadMotions = async (file) => {
-      const u = new Uint8Array(await file.arrayBuffer()), h = metroMotionHeader(u);
-      if (d.skeletonCrc && h.skeletonCrc !== d.skeletonCrc) throw new Error(`анимация для другого скелета (crc ${h.skeletonCrc.toString(16)}, нужен ${d.skeletonCrc.toString(16)})`);
+      const u = new Uint8Array(await file.arrayBuffer());
+      if (isMetroM2(u)) return [loadM2(u, null, file.name.replace(/\.m2$/i, ''))];
+      const h = metroMotionHeader(u);
+      checkCrc(h.skeletonCrc);
       return [parseMetroMotion(u, file.name.replace(/\.motion$/i, ''), remap)];
     };
   }
@@ -297,14 +351,25 @@ export function listMetroMotions(model: Model, archive: Archive, root: string): 
   const folders = (model.meta?.metroMotionFolders as string[] | undefined) ?? [];
   if (!folders.length || !model.loadMotions) return [];
   const prefixes = folders.map((f) => `${root}motions/${f.replace(/\/+$/, '')}/`), out: NodeMotion[] = [];
+  const loadM2 = model.meta?.metroLoadM2 as ((u: Uint8Array, m3: Uint8Array | null, name: string) => NodeMotion) | undefined;
+  const m3 = new Map<string, (typeof archive.entries)[number]>();
+  for (const e of archive.entries) if (e.path.endsWith('.m3')) m3.set(e.path.slice(0, -3), e);
   for (const e of archive.entries) {
-    if (!e.path.endsWith('.motion')) continue;
+    const ext = e.path.endsWith('.motion') ? '.motion' : e.path.endsWith('.m2') ? '.m2' : '';
+    if (!ext) continue;
     const pre = prefixes.find((x) => e.path.startsWith(x));
     if (!pre) continue;
-    const name = e.path.slice(pre.length).replace(/\.motion$/, '');
+    const name = e.path.slice(pre.length, -ext.length), full = ext === '.m2' ? m3.get(e.path.slice(0, -3)) : undefined;
     out.push({
       kind: 'node', name, tps: 30, chan: new Map(), duration: 0,
-      load: async () => (await model.loadMotions!(archive.fileOf(e)))[0]!,
+      load: async () => {
+        if (ext === '.m2' && loadM2) {
+          const u = new Uint8Array(await archive.fileOf(e).arrayBuffer());
+          const b = full ? new Uint8Array(await archive.fileOf(full).arrayBuffer()) : null;
+          return loadM2(u, b, name);
+        }
+        return (await model.loadMotions!(archive.fileOf(e)))[0]!;
+      },
     } as NodeMotion);
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));

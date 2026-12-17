@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-4A Engine (Metro 2033, Metro: Last Light, Metro 2033 Redux, Metro: Last Light Redux): `content.vfi` + `.vfs` archives (QuickLZ, Metro 2033), `content.vfx` + `.vfs` archives (QuickLZ in Last Light with `patch.vfx0`, linked LZ4 blocks in Redux), levels with `level.bin` objects and baked lighting, `.model/.mesh/.skeleton` models (Last Light / Redux: LODs and an embedded skeleton in the `.model`), `.motion` animations (Metro 2033), `.512/.1024/.2048/.4096` textures (Crunch `.512c/.1024c` in Last Light), `_bump` maps.
+4A Engine (Metro 2033, Metro: Last Light, Metro 2033 Redux, Metro: Last Light Redux): `content.vfi` + `.vfs` archives (QuickLZ, Metro 2033), `content.vfx` + `.vfs` archives (QuickLZ in Last Light with `patch.vfx0`, linked LZ4 blocks in Redux), levels with `level.bin` objects and baked lighting, `.model/.mesh/.skeleton` models (Last Light / Redux: LODs and an embedded skeleton in the `.model` or a `.skeleton.bin`), `.motion` animations (Metro 2033), `.m2` animations (Last Light with the full `.m3` block alongside, Redux: compressed tracks, quadratic B-splines, delta animations), `.512/.1024/.2048/.4096` textures (Crunch `.512c/.1024c` in Last Light), `_bump` maps.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -52,7 +52,7 @@ const session = new ViewerSession(createRegistry([metro2033.engine]), metro2033.
 | id | What | Files | Status |
 |---|---|---|---|
 | `4a-level` | 4A: level (maps/<level>/level + level.geom_pc) | by path `/(^|\/)maps\/[^/]+\/level$/` | 🟡 beta |
-| `4a-model` | 4A: model (.model, .mesh + .skeleton) | `.model`, `.mesh` + `.motion` animations | 🟡 beta |
+| `4a-model` | 4A: model (.model, .mesh + .skeleton) | `.model`, `.mesh` + `.motion` / `.m2` animations | 🟡 beta |
 
 ## Archives
 

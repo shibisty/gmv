@@ -321,3 +321,95 @@ export function makeCrunchDxt1(c0: [number, number, number], c1: [number, number
   h.u32(lvOfs);
   return new Bin().bytes(h.toU8()).bytes(T).bytes(CE).bytes(CS).bytes(LV).toU8();
 }
+
+// ---------- Last Light / Redux animations (.m2 / .m3) and .skeleton.bin ----------
+
+export type M2Curve =
+  | { one: number[] }
+  | { quats: number[][]; times: number[] }
+  | { pos: number[][]; times: number[] };
+export interface M2Track { bone: number; rot?: M2Curve; pos?: M2Curve }
+
+const M2_QSCALE = 0.000021580504, M2_TSCALE = 1000, M2_PSCALE = 1 / 1000;
+
+function m2Curve(c: M2Curve | undefined, le: boolean, dim: number): Uint8Array {
+  const b = new Bin();
+  b.le = le;
+  if (!c) { b.u32(7 << 16); return b.toU8(); }
+  if ('one' in c) { b.u32((2 << 16) | (dim << 24)); b.f32s(...c.one); return b.toU8(); }
+  const n = c.times.length;
+  if ('quats' in c) {
+    b.u32(n | (5 << 16) | (2 << 20) | (4 << 24)).f32(M2_TSCALE);
+    for (const t of c.times) b.u16(Math.round(t * M2_TSCALE));
+    for (const q0 of c.quats) {
+      // "smallest three": drop the largest component (made positive), its index in the low bits of the first two numbers
+      let idx = 0;
+      for (let k = 1; k < 4; k++) if (Math.abs(q0[k]!) > Math.abs(q0[idx]!)) idx = k;
+      const q = q0[idx]! < 0 ? q0.map((v) => -v) : q0, rest = q.filter((_, k) => k !== idx);
+      const enc = rest.map((v) => Math.round(v / M2_QSCALE) & ~1);
+      enc[0] |= idx >> 1; enc[1] |= idx & 1;
+      for (const v of enc) b.i16(v);
+    }
+    return b.toU8();
+  }
+  b.u32(n | (4 << 16) | (2 << 20) | (3 << 24)).f32(M2_TSCALE).f32s(M2_PSCALE, M2_PSCALE, M2_PSCALE).f32s(0, 0, 0);
+  for (const t of c.times) b.u16(Math.round(t * M2_TSCALE));
+  for (const p of c.pos) for (const v of p) b.u16(Math.round(v / M2_PSCALE));
+  return b.toU8();
+}
+
+/** Track block: bone mask (big-endian words), locators 0, xforms 0, size, offset table, tracks (Redux: only the first bones·2 table entries big-endian). */
+function m2Block(tracks: M2Track[], redux: boolean): { block: Uint8Array; tableSize: number } {
+  const sorted = [...tracks].sort((a, b) => a.bone - b.bone), stride = redux ? 3 : 2, swapUntil = redux ? sorted.length * 2 : Infinity;
+  const tableSize = 32 + sorted.length * stride * 4;
+  const curves: Uint8Array[] = [];
+  sorted.forEach((t, i) => {
+    const be = (k: number) => i * stride + k < swapUntil;
+    curves.push(m2Curve(t.rot, !be(0), 4), m2Curve(t.pos, !be(1), 3));
+    if (redux) curves.push(m2Curve(undefined, !be(2), 3));
+  });
+  const offs: number[] = [];
+  let at = tableSize;
+  for (const c of curves) { offs.push(at); at += c.length; }
+  const b = new Bin();
+  const mask = [0, 0, 0, 0];
+  for (const t of sorted) mask[t.bone >> 5]! |= 1 << (t.bone & 31);
+  for (const w of mask) b.u32be(w);
+  b.le = false; b.u16(0).u16(0).u32(at).u32(0).u32(0);
+  offs.forEach((o, i) => { b.le = !(i < swapUntil); b.u32(o); });
+  b.le = true;
+  for (const c of curves) b.bytes(c);
+  return { block: b.toU8(), tableSize };
+}
+
+/**
+ * A Last Light (version 14: .m2 + .m3, all big-endian; the .m2 keeps a light copy given by `light`) or Redux (15: one .m2) animation.
+ */
+export function makeM2(opt: { redux: boolean; crc: number; frames: number; flags?: number; tracks: M2Track[]; light?: M2Track[] }): { m2: Uint8Array; m3: Uint8Array | null } {
+  const full = m2Block(opt.tracks, opt.redux), inM2 = opt.redux ? full : m2Block(opt.light ?? opt.tracks, false);
+  const mask = new Bin();
+  const bits = [0, 0, 0, 0];
+  for (const t of opt.tracks) bits[t.bone >> 5]! |= 1 << (t.bone & 31);
+  for (const w of bits) mask.u32(w);
+  const out = new Bin();
+  chunkOf(out, 0, new Bin().u32(opt.redux ? 15 : 14).u32(opt.crc).u16(Math.max(...opt.tracks.map((t) => t.bone)) + 1).u16(0).u32(0).u32(opt.frames).u16(0));
+  chunkOf(out, 1, new Bin().u16(opt.flags ?? 0).f32(1).f32s(opt.frames / 30, opt.frames / 30).u32(opt.frames).u16(0).u16(0)
+    .bytes(mask.toU8()).u32(inM2.block.length).u32(inM2.tableSize).zeros(16));
+  chunkOf(out, 9, inM2.block);
+  chunkOf(out, 10, new Bin().u16(0));
+  const m3 = opt.redux ? null : new Bin().u32(0).u32(inM2.block.length).u32(full.tableSize).u32(opt.crc).bytes(full.block).toU8();
+  return { m2: out.toU8(), m3 };
+}
+
+/** *.skeleton.bin (flags 0x14: string table, no sections): version, crc, facefx, motions, bones { name, parent, q, t, u16 }. */
+export function makeSkeletonBin(crc: number, motions: string, bones: Array<{ name: string; parent: string; q: number[]; t: number[] }>): Uint8Array {
+  const strs: string[] = [], id = (s: string) => { let i = strs.indexOf(s); if (i < 0) { i = strs.length; strs.push(s); } return i; };
+  const data = new Bin().u32(8).u32(crc).u32(id('')).u32(id(motions)).u32(bones.length);
+  for (const b of bones) data.u32(id(b.name)).u32(id(b.parent)).f32s(...b.q, ...b.t).u16(0);
+  data.u32(0); // locators
+  const st = new Bin().u32(strs.length);
+  for (const s of strs) st.cstr(s);
+  const out = new Bin().u8(0x14);
+  chunkOf(out, 1, data); chunkOf(out, 2, st);
+  return out.toU8();
+}
