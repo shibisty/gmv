@@ -117,6 +117,33 @@ describe('4A Engine (Metro 2033)', () => {
     expect(r.info.join('\n')).toMatch(/static\/props\/none/);
   });
 
+  it('level.bin Last Light / Redux: без имён полей, классы по crc32, место uobject по форме, прикреплённое к персонажу скрыто', async () => {
+    const { makeLevelBinLL } = await import('@gmvjs/test-utils/metro');
+    const { metroEntitiesNoDebug, crc32str } = await import('../../4a/src/levelbin-ll');
+    const rot = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 3, 2, 1, 1];
+    const ents = [
+      { cls: 'STATICPROP', name: 'a', visual: 'static\\props\\box@wet', pose: rot, id: 1 },
+      { cls: 'o_hlamp', name: 'lamp', visual: 'static\\props\\box', pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 5, 5, 1], id: 2, pre: 12 },
+      { cls: 'o_hlamp', name: 'lamp2', visual: 'static\\props\\box', pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6, 5, 5, 1], id: 3, pre: 12, parent: 1 },
+      { cls: 'NPC_FX', name: 'npc', visual: '', pose: IDENT, id: 4 },
+      { cls: 'AMMO', name: 'ammo', visual: 'static\\props\\box', pose: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 7, 0, 0, 1], id: 5, parent: 4 },
+    ];
+    const box = makeStaticModel();
+    for (const redux of [false, true]) {
+      const bin = makeLevelBinLL(ents, redux, crc32str);
+      const r = metroEntitiesNoDebug(bin.subarray(8))!;
+      expect(r.version).toBe(redux ? 30 : 29);
+      expect(r.entities.map((e) => [e.cls, e.name, e.parent])).toEqual([['STATICPROP', 'a', 0xffff], ['o_hlamp', 'lamp', 0xffff], ['o_hlamp', 'lamp2', 1], ['NPC_FX', 'npc', 0xffff], ['AMMO', 'ammo', 4]]);
+      expect(r.entities[0]!.pose).toEqual(rot);
+      const placed = await placeLevelObjects(bin, async (rel) => (rel === 'static/props/box.model' ? box : null));
+      expect(placed.instances.placements.map((p) => p.name)).toEqual(['a', 'lamp', 'lamp2']);
+      expect(placed.info.join('\n')).toMatch(/версия (29|30).*показано 3/);
+      expect(placed.info.join('\n')).toMatch(/персонажам и оружию не показаны: 1/);
+      // the first vertex (0,0,0) → position; (1,0,0) → row 0 + position
+      expect(Array.from(placed.meshes[0]!.pos.subarray(0, 6))).toEqual([3, 2, 1, 3, 2, 0]);
+    }
+  });
+
   it('уровень из .vfi: геометрия + объекты level.bin; .model открывается с .mesh и .skeleton из архива', async () => {
     const { level, geom } = makeMetroLevel(), sk = makeSkinnedModel();
     const bin = packLevelBin(makeMetroConfig([['entities', 'array', [['count', 'u32', 1], metroEntity('a', 'STATICPROP', 'static\\props\\box', IDENT)]]]));

@@ -4,23 +4,37 @@
 import { quicklzDecompress } from './quicklz';
 import type { InstancedScene, Mesh, PlacementRange } from '@gmvjs/core/types';
 import { metroEntities, parseMetroConfig, type MetroEntity } from './config';
+import { metroEntitiesNoDebug } from './levelbin-ll';
 import { partsToMeshes, readMetroModel, type MetroPart } from './model';
 
 export function unpackLevelBin(u: Uint8Array): Uint8Array {
   if (u.length >= 8 && u[0] === 0x6c && u[1] === 0x65 && u[2] === 0x76 && u[3] === 0x6c) { // «levl»
     const size = new DataView(u.buffer, u.byteOffset, u.byteLength).getUint32(4, true);
+    // Last Light / Redux: not packed (the size is the rest of the file)
+    if (size === u.length - 8) return u.subarray(8);
     return quicklzDecompress(u.subarray(8), size);
   }
   return u;
 }
 
 const SKIP = new Set(['PLAYERS_HANDS', 'PLAYERS_KNIFE', 'HANDS_FOR_DREZINA', 'PLAYER']);
+/** Classes that hold attached things in hands or on the body (characters, monsters, weapons). */
+const HOLDER = /^(?:NPC|NPC_FX|HUMAN|WOMAN|WOMAN_STRIP|KID|PLAYER|DUMMY_NPC|SIMPLE_NPC|SIMPLE_MONSTER|MONSTER|WATCHMAN|NOSALIS|NOSALIS_FEMALE|NOSACH|LURKER|RAT|ARAHIND|HARPY|LIBRARIAN|DARK|DARKCHILD|AQUA_\w+|BIG_MOTHER|GRIZLY|AMEBA|STRETCHY_\w+|s_actor|WEAPON\w*|PLAYERS_\w+)$/;
 
 export interface PlacedObjects { meshes: Mesh[]; info: string[]; entities: MetroEntity[]; instances: InstancedScene }
 
 /** level.bin objects, merged into meshes by texture. read: a file relative to content/meshes/. */
 export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => Promise<Uint8Array | null>): Promise<PlacedObjects> {
-  const ents = metroEntities(parseMetroConfig(unpackLevelBin(bin)));
+  const raw = unpackLevelBin(bin), nd = metroEntitiesNoDebug(raw);
+  const ents = nd ? nd.entities : metroEntities(parseMetroConfig(raw));
+  // Last Light / Redux keep the world pose of attached objects too: lamps on cables, props on a railcar are shown,
+  // things held by characters and weapon parts are not (characters stand in the bind pose here)
+  const byId = new Map(ents.map((e) => [e.id, e]));
+  const showAttached = (e: MetroEntity): boolean => {
+    if (!e.pose || e.pose.slice(12, 15).every((v) => Math.abs(v) < 1e-4)) return false;
+    for (let p = byId.get(e.parent), g = 0; p && g < 64; p = p.parent === 0xffff ? undefined : byId.get(p.parent), g++) if (HOLDER.test(p.cls)) return false;
+    return true;
+  };
   const cache = new Map<string, MetroPart[] | null>(), missing = new Set<string>();
   const groups = new Map<string, { texture: string; shader: string; material: string; pos: number[]; nor: number[]; uv: number[]; idx: number[] }>();
   const protoOf = new Map<string, number>(), instances: InstancedScene = { meshes: [], protos: [], placements: [] };
@@ -28,8 +42,10 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
   let placed = 0, tris = 0, attached = 0;
   for (const e of ents) {
     if (!e.visual || !e.pose || SKIP.has(e.cls)) continue;
-    if (e.parent !== 0xffff) { attached++; continue; }
-    const key = e.visual.toLowerCase().replace(/\\/g, '/');
+    if (e.parent !== 0xffff && !(nd && showAttached(e))) { attached++; continue; }
+    if (e.visual.startsWith('$')) continue; // $edit_geom: editor geometry
+    // "static\\…\\trash_01@wet": the part after @ is a model preset (wet, bloody, armour colour…); the file is without it
+    const key = e.visual.split('@')[0]!.toLowerCase().replace(/\\/g, '/');
     let parts = cache.get(key);
     if (parts === undefined) {
       const u = await read(key + '.model');
@@ -83,8 +99,8 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
   instances.meshes = meshes.map((_, i) => i);
   const withVisual = ents.filter((e) => e.visual).length;
   const info = [
-    `level.bin: объектов ${ents.length}, с моделью ${withVisual}; показано ${placed} (моделей ${[...cache.values()].filter(Boolean).length}, треугольников ${tris})`,
-    ...(attached ? [`Прикреплённые к другим объектам (оружие, руки) не показаны: ${attached}`] : []),
+    `level.bin${nd ? ` (версия ${nd.version})` : ''}: объектов ${ents.length}, с моделью ${withVisual}; показано ${placed} (моделей ${[...cache.values()].filter(Boolean).length}, треугольников ${tris})`,
+    ...(attached ? [nd ? `Прикреплённые к персонажам и оружию не показаны: ${attached}` : `Прикреплённые к другим объектам (оружие, руки) не показаны: ${attached}`] : []),
     ...(missing.size ? [`Модели не найдены или не прочитаны: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''})`] : []),
   ];
   return { meshes, info, entities: ents, instances };
