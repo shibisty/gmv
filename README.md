@@ -43,7 +43,7 @@ viewer.start();
 |---|---|---|
 | [`@gmvjs/core`](packages/core/README.md) | plugin API, model types, registry and format detection, session, ZIP archives and "Game folder", zlib, DDS/BC/TGA/PCX, OBJ export | — |
 | [`@gmvjs/renderer`](packages/renderer/README.md) | WebGL2 renderer, `ModelViewer`, camera | core |
-| [`@gmvjs/codecs`](packages/codecs/README.md) | LZO, LZ4 | — |
+| [`@gmvjs/codecs`](packages/codecs/README.md) | LZO, LZ4, Crunch | — |
 | [`@gmvjs/collada`](packages/collada/README.md) | fast `.dae` parsing | core |
 | [`@gmvjs/assimp`](packages/assimp/README.md) | the assimp bridge: glTF, FBX, OBJ, DAE and ~20 more formats | core, assimpjs (opt.) |
 | [`@gmvjs/all`](packages/all/README.md) | every engine (`allEngines`) and the `gmv.iife.js` build for `<script>` | everything |
@@ -55,7 +55,7 @@ viewer.start();
 |---|---|---|
 | [`@gmvjs/xray-v1`](packages/xray-v1/README.md) | `soc`, `cs`, `cop` — S.T.A.L.K.E.R. (X-Ray 1.0 / 1.5 / 1.6); `build-2001` … `build-2006` — Shadow of Chernobyl builds (2001 demos, 1096–2947: `.xrp`/`.xp`, OGF v2/v3, old levels); `sdk` — export to X-Ray SDK 0.7 | core, codecs |
 | [`@gmvjs/xray-v2`](packages/xray-v2/README.md) | `stalker2-2011` — S.T.A.L.K.E.R. 2 prototype (X-Ray 2.0, 2011): `.model` / `.skinned_model` with materials from the sources, `.tga` textures, skeletons, levels (editor projects `.xprj` with terrain) | core |
-| [`@gmvjs/4a`](packages/4a/README.md) | `metro2033` — Metro 2033 | core |
+| [`@gmvjs/4a`](packages/4a/README.md) | `metro2033` — Metro 2033, `metro-last-light` — Metro: Last Light, `metro2033-redux` — Metro 2033 Redux, `metro-last-light-redux` — Metro: Last Light Redux | core, codecs |
 | [`@gmvjs/vostok`](packages/vostok/README.md) | `survarium` | core |
 | [`@gmvjs/gamebryo`](packages/gamebryo/README.md) | `fo3`, `fnv` — Fallout 3 / New Vegas | core, codecs |
 | [`@gmvjs/creation1`](packages/creation1/README.md) | `skyrim`, `skyrimse` | core, gamebryo |

@@ -1,11 +1,14 @@
 {
   "name": "@gmvjs/4a",
-  "version": "0.1.2",
-  "description": "gmv: 4A Engine",
+  "version": "0.1.3",
+  "description": "gmv: 4A Engine (Metro 2033, Last Light, Redux)",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./metro2033": "./src/games/metro2033.ts"
+    "./metro2033": "./src/games/metro2033.ts",
+    "./last-light": "./src/games/last-light.ts",
+    "./metro2033-redux": "./src/games/metro2033-redux.ts",
+    "./last-light-redux": "./src/games/last-light-redux.ts"
   },
   "publish": {
     "include": [

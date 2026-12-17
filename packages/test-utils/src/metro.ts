@@ -179,3 +179,145 @@ export function makeMotion(crc: number, nBones: number, keys: number, tracks: Ar
   for (const [id, b] of [[0, h], [1, info], [2, d]] as const) out.u32(id).u32(b.length).bytes(b.toU8());
   return out.toU8();
 }
+
+// ---------- Last Light / Redux ----------
+
+type VfxFileSpec = { path: string; data: Uint8Array; pkg?: number; compress?: 'quicklz' | 'lz4' };
+
+/**
+ * .vfx index + packages (Last Light: folder flag 0x10, QuickLZ; Redux: flag 0x08, level lists per package, LZ4 blocks).
+ * Paths are "content\\dir\\…\\name"; folders become the tree of entries (entry 0 = the root "").
+ */
+export function makeVfx(files: VfxFileSpec[], redux: boolean, packages = ['content.vfs0']): { vfx: Uint8Array; vfs: Uint8Array[] } {
+  const data = packages.map(() => new Bin());
+  type Node = { name: string; dir: boolean; children: Node[]; file?: VfxFileSpec & { off: number; packed: number } };
+  const root: Node = { name: '', dir: true, children: [] };
+  for (const f of files) {
+    const parts = f.path.split('\\');
+    let cur = root;
+    for (const d of parts.slice(0, -1)) {
+      let n = cur.children.find((c) => c.dir && c.name === d);
+      if (!n) { n = { name: d, dir: true, children: [] }; cur.children.push(n); }
+      cur = n;
+    }
+    const pk = f.pkg ?? 0, body = f.compress === 'quicklz' ? quicklzCompress(f.data) : f.compress === 'lz4' ? lz4Linked(f.data) : f.data;
+    const off = data[pk]!.length;
+    data[pk]!.bytes(body);
+    cur.children.push({ name: parts[parts.length - 1]!, dir: false, children: [], file: { ...f, off, packed: body.length } });
+  }
+  // breadth-first: children of a folder are consecutive
+  const order: Node[] = [root], first = new Map<Node, number>();
+  for (let i = 0; i < order.length; i++) { const n = order[i]!; if (n.dir) { first.set(n, order.length); order.push(...n.children); } }
+  const b = new Bin().u32(1).u32(1).zeros(16).u32(packages.length).u32(order.length).u32(0);
+  packages.forEach((p, i) => { b.cstr(p); if (redux) b.u32(1).cstr('2033\\l01_test'); b.u32(data[i]!.length); });
+  const key = 0x5a;
+  for (const n of order) {
+    if (n.dir) b.u16(redux ? 0x08 : 0x10).u16(n.children.length).u32(first.get(n)!);
+    else b.u16(0).u16(n.file!.pkg ?? 0).u32(n.file!.off).u32(n.file!.data.length).u32(n.file!.packed);
+    b.u8(n.name.length + 1).u8(key);
+    for (let k = 0; k < n.name.length; k++) b.u8(n.name.charCodeAt(k) ^ key);
+    b.u8(0);
+  }
+  return { vfx: b.toU8(), vfs: data.map((d) => d.toU8()) };
+}
+
+/** Redux LZ4: the first half as literals, the second block a single match into the first block (linked blocks). */
+export function lz4Linked(data: Uint8Array): Uint8Array {
+  const half = data.length >> 1, out = new Bin(), lit = (u: Uint8Array) => {
+    const blk = new Bin(), n = u.length;
+    blk.u8(Math.min(n, 15) << 4);
+    if (n >= 15) { let r = n - 15; while (r >= 255) { blk.u8(255); r -= 255; } blk.u8(r); }
+    blk.bytes(u);
+    return blk.toU8();
+  };
+  const b1 = lit(data.subarray(0, half));
+  out.u32(8 + b1.length).u32(half).bytes(b1);
+  // second block: if it repeats the first half, one match (offset = half); otherwise literals
+  const rest = data.subarray(half), same = rest.length >= 4 && rest.every((v, i) => v === data[i % half]);
+  if (same) {
+    const ml = rest.length - 4, blk = new Bin().u8(Math.min(ml, 15)).u16(half);
+    if (ml >= 15) { let r = ml - 15; while (r >= 255) { blk.u8(255); r -= 255; } blk.u8(r); }
+    const u = blk.toU8();
+    out.u32(8 + u.length).u32(rest.length).bytes(u);
+  } else { const u = lit(rest); out.u32(8 + u.length).u32(rest.length).bytes(u); }
+  return out.toU8();
+}
+
+/** Inline config section: [crc][size][flags 3]name\0 + fields (name\0 type\0 value). */
+export function inlineSection(name: string, body: Bin | Uint8Array): Bin {
+  const u = body instanceof Bin ? body.toU8() : body, inner = new Bin().u8(3).cstr(name).bytes(u).toU8();
+  return new Bin().u32(0x1234).u32(inner.length).bytes(inner);
+}
+
+/** A Last Light / Redux skinned .model: header v21, embedded skeleton (0x18: root + child with quaternions), LOD 0 in 0x0f. */
+export function makeLastLightModel(): Uint8Array {
+  const rec = (i: number, name: string, parent: string, q: number[], t: number[]) => inlineSection(`rec_${String(i).padStart(4, '0')}`,
+    new Bin().cstr('name').cstr('stringz').cstr(name).cstr('parent').cstr('stringz').cstr(parent).cstr('q').cstr('vec4f').f32s(...q).cstr('t').cstr('vec3f').f32s(...t).cstr('bp').cstr('u16').u16(0));
+  const s = Math.SQRT1_2;
+  // the child is turned 90° about Y; the file keeps the conjugate quaternion
+  const bones = new Bin().cstr('count').cstr('u32').u32(2).bytes(rec(0, 'root', '', [0, 0, 0, 1], [0, 1, 0]).toU8()).bytes(rec(1, 'child', 'root', [0, -s, 0, s], [1, 0, 0]).toU8());
+  const skel = inlineSection('skeleton', new Bin().cstr('ver').cstr('u32').u32(5).cstr('crc').cstr('u32').u32(0xabcd).cstr('motions').cstr('stringz').cstr('test\\rig')
+    .cstr('bones').cstr('array').bytes(inlineSection('bones', bones).toU8()));
+  // mesh: 2 bones in the table (root, child), 3 vertices bound to the child
+  const vb = new Bin().u8(2).u8(0).u8(1).zeros(2 * 60).u32(3);
+  for (const [x, y, z] of [[0, 2720, 0], [2720, 2720, 0], [0, 5440, 0]]) vb.i16(x!).i16(y!).i16(z!).i16(1).u8(127).u8(255).u8(127).u8(0).u32(0).u32(0).u8(3).u8(0).u8(0).u8(0).u8(255).u8(0).u8(0).u8(0).i16(1024).i16(2048);
+  const m = new Bin();
+  chunkOf(m, 1, new Bin().u16(0x515).u16(0xffff).zeros(60));
+  chunkOf(m, 2, new Bin().cstr('wpn34\\wpn34_ak').cstr('geometry\\weapon').cstr('default'));
+  chunkOf(m, 5, vb);
+  chunkOf(m, 4, new Bin().u32(1).u16(0).u16(1).u16(2));
+  const lodModel = chunkOf(chunkOf(new Bin(), 1, new Bin().u16(0x415).u16(0xffff).zeros(60)), 9, chunkOf(new Bin(), 0, m));
+  const lods = chunkOf(new Bin(), 0, chunkOf(new Bin(), 0, lodModel));
+  const model = new Bin();
+  chunkOf(model, 1, new Bin().u16(0x315).u16(0xffff).zeros(60));
+  chunkOf(model, 0x18, new Bin().u8(3).bytes(skel.toU8()));
+  chunkOf(model, 0x0f, lods);
+  return model.toU8();
+}
+
+// ---------- Crunch (.crn) ----------
+
+class BitW {
+  private bytes: number[] = [];
+  private acc = 0;
+  private n = 0;
+  put(v: number, k: number) { for (let i = k - 1; i >= 0; i--) { this.acc = (this.acc << 1) | ((v >> i) & 1); if (++this.n === 8) { this.bytes.push(this.acc); this.acc = 0; this.n = 0; } } }
+  done(): number[] { if (this.n) this.bytes.push(this.acc << (8 - this.n)); return this.bytes; }
+}
+/** A Huffman model where symbols 0..total−1 all use L bits (code = symbol); written as crnlib's static model. */
+function crnModel(w: BitW, total: number): number {
+  const L = Math.max(1, Math.ceil(Math.log2(total)));
+  w.put(total, 14);
+  w.put(21, 5);
+  for (let i = 0; i < 21; i++) w.put(5, 3); // every code-length symbol takes 5 bits
+  for (let s = 0; s < total; s++) w.put(L, 5); // code-length symbol L itself (code = its value among 0..20)
+  return L;
+}
+
+/** A one-block 4×4 DXT1 .crn with the given 5:6:5 endpoints and linear selectors (0..3 per pixel, row-major). */
+export function makeCrunchDxt1(c0: [number, number, number], c1: [number, number, number], linear: number[]): Uint8Array {
+  const tables = new BitW(), ce = new BitW(), cs = new BitW(), lv = new BitW();
+  const Lchunk = crnModel(tables, 8), Lep = crnModel(tables, 2), Lsel = crnModel(tables, 2);
+  // color endpoints: deltas from 0 → the values themselves
+  const L32 = crnModel(ce, 32), L64 = crnModel(ce, 64);
+  ce.put(c0[0], L32); ce.put(c0[1], L64); ce.put(c0[2], L32); ce.put(c1[0], L32); ce.put(c1[1], L64); ce.put(c1[2], L32);
+  // selectors: 8 symbols of pixel pairs, delta = value (from 0), sym = (d0 + 3) + (d1 + 3) × 7
+  const L49 = crnModel(cs, 49);
+  for (let j = 0; j < 8; j++) cs.put((linear[j * 2]! + 3) + (linear[j * 2 + 1]! + 3) * 7, L49);
+  // level: chunk encoding 0 (one tile), endpoint delta 0, 4 selector deltas 0
+  lv.put(0, Lchunk); lv.put(0, Lep);
+  for (let k = 0; k < 4; k++) lv.put(0, Lsel);
+  const T = tables.done(), CE = ce.done(), CS = cs.done(), LV = lv.done();
+  const hsize = 74, tOfs = hsize, ceOfs = tOfs + T.length, csOfs = ceOfs + CE.length, lvOfs = csOfs + CS.length, total = lvOfs + LV.length;
+  const h = new Bin();
+  h.le = false;
+  const u24 = (v: number) => { h.u8(v >> 16).u8((v >> 8) & 255).u8(v & 255); };
+  h.u8(0x48).u8(0x78).u16(hsize).u16(0).u32(total - hsize).u16(0).u16(4).u16(4).u8(1).u8(1).u8(0).u16(0).u32(0).u32(0).u32(0);
+  u24(ceOfs); u24(CE.length); h.u16(1);
+  u24(csOfs); u24(CS.length); h.u16(1);
+  u24(0); u24(0); h.u16(0);
+  u24(0); u24(0); h.u16(0);
+  h.u16(T.length); u24(tOfs);
+  h.u32(lvOfs);
+  return new Bin().bytes(h.toU8()).bytes(T).bytes(CE).bytes(CS).bytes(LV).toU8();
+}

@@ -2,7 +2,7 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-4A Engine (Metro 2033): `content.vfi` + `.vfs` archives (QuickLZ), levels with `level.bin` objects and baked lighting, `.model/.mesh/.skeleton` models, `.motion` animations, `.512/.1024/.2048` textures, `_bump` maps.
+4A Engine (Metro 2033, Metro: Last Light, Metro 2033 Redux, Metro: Last Light Redux): `content.vfi` + `.vfs` archives (QuickLZ, Metro 2033), `content.vfx` + `.vfs` archives (QuickLZ in Last Light with `patch.vfx0`, linked LZ4 blocks in Redux), levels with `level.bin` objects and baked lighting, `.model/.mesh/.skeleton` models (Last Light / Redux: LODs and an embedded skeleton in the `.model`), `.motion` animations (Metro 2033), `.512/.1024/.2048/.4096` textures (Crunch `.512c/.1024c` in Last Light), `_bump` maps.
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
@@ -43,6 +43,9 @@ const session = new ViewerSession(createRegistry([metro2033.engine]), metro2033.
 | Import | Preset | Game | Status | Notes |
 |---|---|---|---|---|
 | `@gmvjs/4a/metro2033` | `metro2033` | Metro 2033 (2010) | 🟡 beta | — |
+| `@gmvjs/4a/last-light` | `metro-last-light` | Metro: Last Light (2013) | 🟡 beta | Crunch textures; animations `.m2/.m3` are not read yet |
+| `@gmvjs/4a/metro2033-redux` | `metro2033-redux` | Metro 2033 Redux (2014) | 🟡 beta | animations `.m2` are not read yet |
+| `@gmvjs/4a/last-light-redux` | `metro-last-light-redux` | Metro: Last Light Redux (2014) | 🟡 beta | animations `.m2` are not read yet |
 
 ## Formats
 
@@ -54,10 +57,12 @@ const session = new ViewerSession(createRegistry([metro2033.engine]), metro2033.
 ## Archives
 
 - `4a-vfi` — 4A: .vfi index + .vfs data (Metro 2033) (`.vfi`)
+- `4a-vfx` — 4A: .vfx index + .vfs data (Last Light, Redux) (`.vfx`, with `patch.vfx0`)
 
 ## Dependencies
 
 - `@gmvjs/core` — plugin API, types, ZIP/folder archives, zlib, DDS/BC, geometry
+- `@gmvjs/codecs` — LZ4 (Redux archives), Crunch (Last Light textures)
 
 ## Not done yet
 

@@ -117,19 +117,31 @@ export async function loadMetroLevel(main: VFile, ctx: LoadContext): Promise<Mod
  * 4A texture by name ("metal\\metal_list_drez"): pieces textures/<name>.2048/.1024/.512 -> DDS.
  * Only the 512 piece (with mip levels) is decoded for display; the full DDS (for export) is assembled when the file is read.
  */
+/** A texture piece as raw DXT blocks: Crunch (Hx…) is decoded with all its mip levels. */
+export async function metroTexturePiece(u: Uint8Array): Promise<Uint8Array> {
+  const { isCrunch, crunchDecode } = await import('@gmvjs/codecs');
+  if (!isCrunch(u)) return u;
+  const lv = crunchDecode(u).levels, out = new Uint8Array(lv.reduce((n, l) => n + l.length, 0));
+  let p = 0;
+  for (const l of lv) { out.set(l, p); p += l.length; }
+  return out;
+}
+
 export async function resolveMetroTexture(name: string, lib: TextureLibrary): Promise<TextureSource | null> {
   if (!name) return null;
   const base = 'textures/' + name.toLowerCase().replace(/\\/g, '/');
   const ab = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
   for (const a of lib.archives) {
-    const sides = [2048, 1024, 512].filter((s) => a.lookup(`${base}.${s}`));
-    if (!sides.length) continue;
-    const small = sides[sides.length - 1]!, preview = ddsFromPieces([{ side: small, data: await a.read(a.lookup(`${base}.${small}`)!) }]);
+    // a piece per side: "name.2048" raw DXT, "name.1024c" / "name.512c" Crunch (Last Light); Redux adds .4096
+    const pieces = [4096, 2048, 1024, 512].map((side) => ({ side, e: a.lookup(`${base}.${side}`) ?? a.lookup(`${base}.${side}c`) })).filter((x) => x.e);
+    if (!pieces.length) continue;
+    const piece = async (x: (typeof pieces)[number]) => ({ side: x.side, data: await metroTexturePiece(await a.read(x.e!)) });
+    const preview = ddsFromPieces([await piece(pieces[pieces.length - 1]!)]);
     let full: Uint8Array | null = null;
     return {
       name: base.split('/').pop()! + '.dds', path: `${base}.dds`, decoded: decodeDDS(ab(preview)),
       arrayBuffer: async () => {
-        if (!full) full = ddsFromPieces(await Promise.all(sides.map(async (side) => ({ side, data: await a.read(a.lookup(`${base}.${side}`)!) }))));
+        if (!full) full = ddsFromPieces(await Promise.all(pieces.map(piece)));
         return ab(full);
       },
     } as TextureSource;

@@ -1,7 +1,7 @@
 {
   "name": "@gmvjs/4a",
-  "version": "0.1.2",
-  "description": "gmv: 4A Engine",
+  "version": "0.1.3",
+  "description": "gmv: 4A Engine (Metro 2033, Last Light, Redux)",
   "keywords": [
     "gmv",
     "4a-engine",
@@ -30,6 +30,21 @@
       "gmv-source": "./src/games/metro2033.ts",
       "types": "./dist/games/metro2033.d.ts",
       "import": "./dist/games/metro2033.js"
+    },
+    "./last-light": {
+      "gmv-source": "./src/games/last-light.ts",
+      "types": "./dist/games/last-light.d.ts",
+      "import": "./dist/games/last-light.js"
+    },
+    "./metro2033-redux": {
+      "gmv-source": "./src/games/metro2033-redux.ts",
+      "types": "./dist/games/metro2033-redux.d.ts",
+      "import": "./dist/games/metro2033-redux.js"
+    },
+    "./last-light-redux": {
+      "gmv-source": "./src/games/last-light-redux.ts",
+      "types": "./dist/games/last-light-redux.d.ts",
+      "import": "./dist/games/last-light-redux.js"
     }
   },
   "main": "./dist/index.js",
@@ -43,7 +58,8 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gmvjs/core": "^0.1.2"
+    "@gmvjs/core": "^0.1.2",
+    "@gmvjs/codecs": "^0.1.4"
   },
   "publishConfig": {
     "access": "public"

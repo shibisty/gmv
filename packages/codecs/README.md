@@ -2,12 +2,13 @@
 
 [![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](https://www.patreon.com/cw/shibisty)
 
-Decompressors used by several engines but not by the core. Pure functions over `Uint8Array`, no dependencies.
+Decompressors used by several engines but not by the core. Pure functions over `Uint8Array`, no dependencies (Crunch is an own implementation after crnlib's `crn_decomp.h`).
 
 | Function | Algorithm | Used by |
 |---|---|---|
 | `lzo1xDecompress(src, sp, dst)` | LZO1X | `@gmvjs/xray-v1` (`.db` files), `@gmvjs/real-virtuality3` (PBO, ODOL), `@gmvjs/dunia1` (FAT2) |
-| `lz4Block(src, sp, ep, dst, dp)`, `lz4Frame(src, size)` | LZ4 (block and frame) | `@gmvjs/gamebryo` (BSA v105), `@gmvjs/enfusion` (`.xob` LODs) |
+| `lz4Block(src, sp, ep, dst, dp)`, `lz4Frame(src, size)` | LZ4 (block and frame) | `@gmvjs/gamebryo` (BSA v105), `@gmvjs/enfusion` (`.xob` LODs), `@gmvjs/4a` (Redux `.vfs`) |
+| `crunchDecode(crn)`, `crunchInfo(crn)`, `isCrunch(u)` | Crunch (crnlib `.crn`: DXT1, DXT5, DXT5A) → raw DXT blocks per mip level | `@gmvjs/4a` (Metro: Last Light `.512c/.1024c`) |
 
 Decompressors used by a single engine live in that engine: LZHUF in `@gmvjs/xray-v1`, QuickLZ in `@gmvjs/4a`, JDLZ and EA HUFF in `@gmvjs/eagl4`. When a second engine needs one of them, it moves here.
 

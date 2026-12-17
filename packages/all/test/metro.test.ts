@@ -219,3 +219,58 @@ describe('4A Engine (Metro 2033)', () => {
     expect(sf[1]).toBe(Math.round((1 - 0.7 * 200 / 255) * 255));
   });
 });
+
+describe('4A Engine: Last Light и Redux', () => {
+  it('.vfx Last Light: дерево папок (0x10), XOR-имена, QuickLZ, patch.vfx0 подменяет файлы', async () => {
+    const { parseVfx, openVfx } = await import('../../4a/src/vfs');
+    const { makeVfx } = await import('@gmvjs/test-utils/metro');
+    const lvl = enc('level data '.repeat(20)), tex = new Uint8Array(64).fill(7);
+    const base = makeVfx([{ path: 'content\\maps\\l01_jail\\level', data: lvl, compress: 'quicklz' }, { path: 'content\\textures\\floor\\floor_01.512c', data: tex }], false);
+    expect(parseVfx(base.vfx).files.map((f) => f.path)).toEqual(['content\\maps\\l01_jail\\level', 'content\\textures\\floor\\floor_01.512c']);
+    const patched = new Uint8Array(32).fill(9), patch = makeVfx([{ path: 'content\\textures\\floor\\floor_01.512c', data: patched }], false, ['patch.vfs0']);
+    const reg = createRegistry(allEngines);
+    expect((await reg.archiveFor(file(base.vfx, 'content.vfx')))?.id).toBe('4a-vfx');
+    const a = await openVfx(file(base.vfx, 'content.vfx'), [file(base.vfs[0]!, 'content.vfs0'), file(patch.vfx, 'patch.vfx0'), file(patch.vfs[0]!, 'patch.vfs0')]);
+    expect([a.kind, a.version, a.entries.map((e) => e.path)]).toEqual(['4a-vfx', 2013, ['maps/l01_jail/level', 'textures/floor/floor_01.512c']]);
+    expect(await a.read(a.lookup('maps/l01_jail/level')!)).toEqual(lvl);
+    expect(await a.read(a.lookup('textures/floor/floor_01.512c')!)).toEqual(patched);
+  });
+
+  it('.vfx Redux: уровни у пакетов, флаг папки 0x08, LZ4-блоки со ссылкой в предыдущий блок; уровень maps/2033/<имя>/level', async () => {
+    const { parseVfx, openVfx } = await import('../../4a/src/vfs');
+    const { makeVfx } = await import('@gmvjs/test-utils/metro');
+    const half = enc('0123456789abcdefghij'), data = new Uint8Array([...half, ...half]);
+    const r = makeVfx([{ path: 'content\\maps\\2033\\l01_hunter\\level', data, compress: 'lz4' }], true, ['content00.vfs0']);
+    const v = parseVfx(r.vfx);
+    expect([v.redux, v.packages[0]!.levels, v.files.length]).toEqual([true, ['2033\\l01_test'], 1]);
+    const a = await openVfx(file(r.vfx, 'content.vfx'), [file(r.vfs[0]!, 'content00.vfs0')]);
+    expect(await a.read(a.entries[0]!)).toEqual(data);
+    const reg = createRegistry(allEngines);
+    expect(reg.formats.find((f) => f.id === '4a-level')!.pathPattern!.test('maps/2033/l01_hunter/level')).toBe(true);
+  });
+
+  it('модель Last Light / Redux: LOD в 0x0f, встроенный скелет 0x18 (сопряжённые кватернионы)', async () => {
+    const { makeLastLightModel } = await import('@gmvjs/test-utils/metro');
+    const d = await readMetroModel(makeLastLightModel(), async () => null);
+    expect([d.parts.length, d.parts[0]!.texture, d.bones!.map((b) => [b.name, b.parent]), d.skeletonCrc, d.motionFolders]).toEqual([1, 'wpn34\\wpn34_ak', [['root', ''], ['child', 'root']], 0xabcd, ['test/rig']]);
+    const m = metroModelFromData(d, 'x.model');
+    const sk = m.skeleton as unknown as { nodes: Array<{ name: string; offset: Float64Array }> };
+    // world of child = root (0,1,0) + Ry(90°)·(1,0,0): X axis turns to −Z (column-major: column 0 = X axis)
+    const inv = sk.nodes.find((n) => n.name === 'child')!.offset, rnd = (x: number) => Math.round(x * 1e5) / 1e5 + 0;
+    expect([inv[0], inv[2], inv[8]].map(rnd)).toEqual([0, 1, -1]);
+    expect(m.meshes[0]!.skinned).toBe(true);
+  });
+
+  it('Crunch: DXT1-блок из палитр конечных точек и селекторов', async () => {
+    const { crunchDecode, isCrunch } = await import('@gmvjs/codecs');
+    const { makeCrunchDxt1 } = await import('@gmvjs/test-utils/metro');
+    const lin = [0, 1, 2, 3, 3, 2, 1, 0, 0, 0, 3, 3, 1, 1, 2, 2], crn = makeCrunchDxt1([31, 0, 0], [0, 63, 31], lin);
+    expect(isCrunch(crn)).toBe(true);
+    const { info, levels } = crunchDecode(crn);
+    expect([info.format, info.width, info.levels]).toEqual(['DXT1', 4, 1]);
+    const dv = new DataView(levels[0]!.buffer);
+    expect(dv.getUint32(0, true)).toBe((0 | (0 << 5) | (31 << 11)) | ((31 | (63 << 5) | (0 << 11)) << 16) >>> 0);
+    const FROM = [0, 2, 3, 1];
+    expect(dv.getUint32(4, true)).toBe(lin.reduce((v, s, k) => v | (FROM[s]! << (k * 2)), 0) >>> 0);
+  });
+});

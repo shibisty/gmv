@@ -161,3 +161,71 @@ export function metroEntities(cfg: MetroConfig): MetroEntity[] {
   }
   return out;
 }
+
+/**
+ * The newer config with names inline (Last Light, Redux: the skeleton in .model chunk 0x18, …).
+ * Section: u32 name crc, u32 size (from the flags byte to the end), u8 flags, name\0, fields.
+ * Field: name\0 type\0 value; "stringz" is an inline string, "X_array" = u32 count + values,
+ * "array" = a section whose "count" field is followed by `count` element sections (rec_0000…).
+ */
+export function parseMetroInlineConfig(u: Uint8Array, start = 0): CfgNode[] {
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), dec = new TextDecoder('windows-1251');
+  const cstr = (p: number): [string, number] => { let e = p; while (e < u.length && u[e]) e++; return [dec.decode(u.subarray(p, e)), e + 1]; };
+  const base = (t: string, p: number): number | number[] => {
+    switch (t) {
+      case 'u8': case 'bool': case 'bool8': return u[p]!;
+      case 's8': return dv.getInt8(p);
+      case 'u16': return dv.getUint16(p, true);
+      case 's16': return dv.getInt16(p, true);
+      case 'u32': return dv.getUint32(p, true);
+      case 's32': return dv.getInt32(p, true);
+      case 'fp32': return dv.getFloat32(p, true);
+      case 'u64': case 's64': return Number(dv.getBigUint64(p, true));
+      default: {
+        const n = BASE[t]! / (t.endsWith('i') ? 4 : t.endsWith('s16') ? 2 : 4), arr: number[] = [];
+        for (let i = 0; i < n; i++) arr.push(t.endsWith('s16') ? dv.getInt16(p + i * 2, true) : t.endsWith('i') ? dv.getInt32(p + i * 4, true) : dv.getFloat32(p + i * 4, true));
+        return arr;
+      }
+    }
+  };
+  // a section at p: [crc][size][flags]name\0 fields…; returns the node and the end
+  const section = (p: number, depth: number): [CfgNode, number] => {
+    if (depth > 64 || p + 9 > u.length) throw new Error('Конфиг 4A: повреждённая секция');
+    const size = dv.getUint32(p + 4, true), end = p + 8 + size;
+    if (end > u.length) throw new Error('Конфиг 4A: секция за концом данных');
+    const [name, q] = cstr(p + 9);
+    return [{ name, type: 'section', value: fields(q, end, depth) }, end];
+  };
+  const fields = (p: number, end: number, depth: number): CfgNode[] => {
+    const out: CfgNode[] = [];
+    let count = -1;
+    while (p < end) {
+      if (count === 0) break;
+      if (count > 0) { const [n, e] = section(p, depth + 1); out.push(n); p = e; count--; continue; }
+      const [name, q] = cstr(p), [type, r] = cstr(q);
+      p = r;
+      if (type === 'stringz') { const [s, e] = cstr(p); out.push({ name, type, value: s }); p = e; continue; }
+      if (type === 'array') { const [n, e] = section(p, depth + 1); out.push({ name, type, value: n.value }); p = e; continue; }
+      if (type.endsWith('_array')) {
+        const t = type.slice(0, -6), sz = BASE[t];
+        if (!sz) throw new Error(`Конфиг 4A: неизвестный тип «${type}» у поля «${name}»`);
+        const n = dv.getUint32(p, true), vals: number[] = [];
+        for (let i = 0; i < n; i++) { const v = base(t, p + 4 + i * sz); if (Array.isArray(v)) vals.push(...v); else vals.push(v); }
+        out.push({ name, type, value: vals });
+        p += 4 + n * sz;
+        continue;
+      }
+      const sz = BASE[type];
+      if (!sz) throw new Error(`Конфиг 4A: неизвестный тип «${type}» у поля «${name}»`);
+      const v = base(type, p);
+      out.push({ name, type, value: v });
+      p += sz;
+      if (name === 'count' && type === 'u32') count = v as number;
+    }
+    return out;
+  };
+  const out: CfgNode[] = [];
+  for (let p = start; p + 9 <= u.length;) { const [n, e] = section(p, 0); out.push(n); p = e; }
+  return out;
+}
+

@@ -1,4 +1,4 @@
-// 4A Engine models (Metro 2033): meshes/<…>.model, .mesh, .skeleton.
+// 4A Engine models (Metro 2033; Last Light and Redux: a self-contained .model with LODs in 0x0f and the skeleton in 0x18): meshes/<…>.model, .mesh, .skeleton.
 // Everything is chunks (u32 id, u32 size). Model: 0x01 header (u16 version, u16 shader?, AABB, sphere), 0x09 = meshes
 // (nested chunks 0, 1, 2…: 0x01 header, 0x02 "texture\0shader\0material", 0x03 or 0x05 = vertices, 0x04 = u16 indices).
 // 0x03 (static): u32 type, u32 count, 32-byte vertices: position f32×3, normal/tangent/binormal D3DCOLOR, UV f32×2.
@@ -12,6 +12,7 @@ import { boundsOf, skinnedBounds } from '@gmvjs/core/geometry';
 import type { LoadContext } from '@gmvjs/core/plugin';
 import { NodeSkeleton, type SkeletonNode } from '@gmvjs/core/skeleton';
 import type { Archive, Mesh, Model, NodeMotion, VFile } from '@gmvjs/core/types';
+import { cfgGet, parseMetroInlineConfig, type CfgNode } from './config';
 import { metroMotionHeader, parseMetroMotion } from './motion';
 
 interface Chunk { id: number; data: Uint8Array }
@@ -77,7 +78,7 @@ export function parseMetroMeshes(model9: Uint8Array): MetroPart[] {
   return out;
 }
 
-export interface MetroBone { name: string; parent: string; rot: number[]; pos: number[] }
+export interface MetroBone { name: string; parent: string; rot: number[]; pos: number[]; /** Last Light / Redux: rotation as a quaternion x, y, z, w. */ q?: number[] }
 
 /** Skeleton bones; crc (u32 at the start of chunk 0x0d) matches the crc in animations, motionFolders are the motions folders (chunk 0x13). */
 export function parseMetroSkeletonInfo(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[] } {
@@ -102,6 +103,37 @@ export function parseMetroSkeleton(u: Uint8Array): MetroBone[] {
   return out;
 }
 
+/**
+ * Local bone matrix from a quaternion (x, y, z, w) and translation (column-major). The stored quaternion is the conjugate of the
+ * rotation (row-vector convention of the engine): checked on Redux weapons — joints lie 4 mm from the geometry, 13 cm without it.
+ */
+export function metroBoneLocalQ(q: number[], pos: number[]): Float64Array {
+  let [x, y, z, w] = q as [number, number, number, number];
+  x = -x; y = -y; z = -z;
+  const l = Math.hypot(x, y, z, w) || 1;
+  x /= l; y /= l; z /= l; w /= l;
+  const m = new Float64Array(16);
+  m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + z * w); m[2] = 2 * (x * z - y * w);
+  m[4] = 2 * (x * y - z * w); m[5] = 1 - 2 * (x * x + z * z); m[6] = 2 * (y * z + x * w);
+  m[8] = 2 * (x * z + y * w); m[9] = 2 * (y * z - x * w); m[10] = 1 - 2 * (x * x + y * y);
+  m[12] = pos[0]!; m[13] = pos[1]!; m[14] = pos[2]!; m[15] = 1;
+  return m;
+}
+
+/** Skeleton embedded in a Last Light / Redux .model (chunk 0x18: u8 + inline config "skeleton": bones rec_N { name, parent, q, t }). */
+export function parseMetroEmbeddedSkeleton(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[] } {
+  const root = parseMetroInlineConfig(u, 1)[0];
+  if (!root) throw new Error('Скелет 4A: пустой конфиг');
+  const top = root.value as CfgNode[], crc = Number(cfgGet(top, 'crc')?.value ?? 0), motions = String(cfgGet(top, 'motions')?.value ?? '');
+  const bones: MetroBone[] = [];
+  for (const sec of (cfgGet(top, 'bones')?.value as CfgNode[] | undefined) ?? []) {
+    if (sec.type !== 'section') continue;
+    const rec = sec.value as CfgNode[], q = cfgGet(rec, 'q')?.value as number[] | undefined, t = cfgGet(rec, 't')?.value as number[] | undefined;
+    bones.push({ name: String(cfgGet(rec, 'name')?.value ?? ''), parent: String(cfgGet(rec, 'parent')?.value ?? ''), rot: [0, 0, 0], pos: t ?? [0, 0, 0], q: q ?? [0, 0, 0, 1] });
+  }
+  return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean) };
+}
+
 /** Local bone matrix (column-major): Ry(y)·Rx(x)·Rz(z) plus translation. */
 export function metroBoneLocal(rot: number[], pos: number[]): Float64Array {
   const [x, y, z] = rot as [number, number, number];
@@ -121,7 +153,7 @@ export function metroBoneLocal(rot: number[], pos: number[]): Float64Array {
 function skeletonNodes(bones: MetroBone[]): SkeletonNode[] {
   const index = new Map(bones.map((b, i) => [b.name, i]));
   const parent = bones.map((b) => index.get(b.parent) ?? -1);
-  const local = bones.map((b) => metroBoneLocal(b.rot, b.pos)), world: Float64Array[] = new Array(bones.length);
+  const local = bones.map((b) => (b.q ? metroBoneLocalQ(b.q, b.pos) : metroBoneLocal(b.rot, b.pos))), world: Float64Array[] = new Array(bones.length);
   const mul = (a: Float64Array, b: Float64Array) => {
     const o = new Float64Array(16);
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r]! * b[c * 4]! + a[4 + r]! * b[c * 4 + 1]! + a[8 + r]! * b[c * 4 + 2]! + a[12 + r]! * b[c * 4 + 3]!;
@@ -179,6 +211,21 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
   const top = metroChunks(u), res: MetroModelData = { parts: [], bones: null, skeletonCrc: 0, motionFolders: [], skeletonName: '', meshNames: [], missing: [] };
   const m9 = top.find((c) => c.id === 9);
   if (m9) res.parts.push(...parseMetroMeshes(m9.data));
+  // Last Light / Redux: 0x0f = LODs (0, 1, 2…), each a model in its chunk 0; the skeleton is embedded (0x18)
+  const lods = top.find((c) => c.id === 0x0f);
+  if (lods && !res.parts.length) {
+    const lod0 = metroChunks(lods.data)[0], inner = lod0 ? metroChunks(lod0.data).find((c) => c.id === 0) : undefined;
+    if (inner) {
+      const sub = await readMetroModel(inner.data, read);
+      res.parts.push(...sub.parts); res.missing.push(...sub.missing); res.meshNames.push(...sub.meshNames);
+      if (sub.bones && !res.bones) { res.bones = sub.bones; res.skeletonCrc = sub.skeletonCrc; res.motionFolders = sub.motionFolders; }
+    }
+  }
+  const emb = top.find((c) => c.id === 0x18);
+  if (emb && !res.bones) {
+    try { const info = parseMetroEmbeddedSkeleton(emb.data); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; res.skeletonName = 'встроенный'; }
+    catch (e) { res.missing.push(`скелет: ${(e as Error).message}`); }
+  }
   const sk = top.find((c) => c.id === 0x14), names = top.find((c) => c.id === 0x10);
   if (sk) res.skeletonName = cstrs(sk.data)[0] ?? '';
   if (names && names.data.length > 4) {
@@ -191,7 +238,7 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
       if (c9) res.parts.push(...parseMetroMeshes(c9.data));
     }
   }
-  if (res.skeletonName) {
+  if (res.skeletonName && !res.bones) {
     const rel = res.skeletonName.toLowerCase().replace(/\\/g, '/') + '.skeleton', su = await read(rel);
     if (su) { const info = parseMetroSkeletonInfo(su); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; } else res.missing.push(rel);
   }
@@ -223,7 +270,7 @@ export function metroModelFromData(d: MetroModelData, name: string): Model {
   const sk = topo ? new NodeSkeleton(skeletonNodes(topo.sorted)) : null;
   const tris = meshes.reduce((a, m) => a + m.indices.length / 3, 0);
   const info = [
-    `Модель 4A (Metro 2033): ${name}`,
+    `Модель 4A: ${name}`,
     `Мешей ${meshes.length}, вершин ${meshes.reduce((a, m) => a + m.vertexCount, 0)}, треугольников ${tris}`,
     ...(d.skeletonName ? [`Скелет ${d.skeletonName}: костей ${d.bones?.length ?? 0}`] : []),
     ...(d.meshNames.length ? [`Части: ${d.meshNames.join(', ')}`] : []),
