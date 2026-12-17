@@ -50,10 +50,10 @@ export const fourAEngine: EnginePlugin = defineEngine({
   archives: [
     {
       id: '4a-vfi',
-      title: '4A: индекс .vfi + данные .vfs (Metro 2033)',
+      title: '4A: индекс .vfi + данные .vfs (Metro 2033; патчи content.upk* поверх)',
       engine: '4a',
       extensions: ['vfi'],
-      companionExtensions: ['vfs0', 'vfs1', 'vfs2'],
+      companionExtensions: ['vfs0', 'vfs1', 'vfs2', 'upk0', 'upk1', 'upk2', 'upk3', 'upk4', 'upk5'],
       // first chunk: header with id −1 and length 20
       sniff: (h) => (h[0] === 0xff && h[1] === 0xff && h[2] === 0xff && h[3] === 0xff && h[4] === 20 ? 1 : 0),
       open: async (file, siblings) => (await import('./vfs')).openVfi(file, siblings),

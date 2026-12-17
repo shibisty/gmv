@@ -134,7 +134,7 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
   instances.meshes = meshes.map((_, i) => i);
   const withVisual = ents.filter((e) => e.visual).length;
   const info = [
-    `level.bin${nd ? ` (версия ${nd.version})` : ''}: объектов ${ents.length}, с моделью ${withVisual}; показано ${placed} (моделей ${[...cache.values()].filter(Boolean).length}, треугольников ${tris})`,
+    `level.bin${nd ? (nd.version ? ` (версия ${nd.version})` : ' (патч Steam, без имён полей)') : ''}: объектов ${ents.length}, с моделью ${withVisual}; показано ${placed} (моделей ${[...cache.values()].filter(Boolean).length}, треугольников ${tris})`,
     ...(onBone ? [`На персонажах по костям: ${onBone}`] : []),
     ...(attached ? [nd ? `Прикреплённые без кости к персонажам и оружию не показаны: ${attached}` : `Прикреплённые к другим объектам без кости не показаны: ${attached}`] : []),
     ...(missing.size ? [`Модели не найдены или не прочитаны: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''})`] : []),

@@ -459,3 +459,48 @@ export function makeLevelBinLL(ents: LlEntity[], redux: boolean, crc32: (s: stri
   const body = cfg.toU8();
   return new Bin().ascii('levl').u32(body.length).bytes(body).toU8();
 }
+
+// ---------- Metro 2033 Steam patches: content.upk*, patched level.bin ----------
+
+/** content.upkN: u32 0, u32 index offset, files from byte 8, index = 8 bytes + chunks 1 (records like .vfi), 2, 3. */
+export function makeUpk(files: Array<{ path: string; data: Uint8Array; compress?: boolean }>): Uint8Array {
+  const body = new Bin().u32(0).u32(0), recs = new Bin();
+  files.forEach((f, i) => {
+    const stored = f.compress ? quicklzCompress(f.data) : f.data, key = 0x31 + i, off = body.pos;
+    body.bytes(stored);
+    recs.u8(key).u8(7).u8(7).u8(7).u32(off).u32(f.data.length).u32(stored.length).u32(f.path.length + 1);
+    for (let k = 0; k < f.path.length; k++) recs.u8(f.path.charCodeAt(k) ^ key);
+    recs.u8(0);
+  });
+  const indexOff = body.pos;
+  body.u32(0x12345678).u32(0).u32(1).u32(recs.length).bytes(recs.toU8()).u32(2).u32(4).u32(0).u32(3).u32(16).zeros(16);
+  const u = body.toU8();
+  new DataView(u.buffer, u.byteOffset).setUint32(4, indexOff, true);
+  return u;
+}
+
+export interface Patch2033Entity { cls: string; name: string; visual: string; pose: number[]; id: number; parent?: number; pre?: number }
+
+/**
+ * level.bin from the Metro 2033 Steam patch: "levl", not packed, flags 4, no entities_params; a block outside sections
+ * (u32 count + floats) before startup. Object: u8 4, u16 17, class, static data key, u16 id, u16 parent, bone, att_offset 4×4,
+ * [class fields], u8 flags, pose 4×4, name, visual.
+ */
+export function makeLevelBin2033Patch(ents: Patch2033Entity[], crc32: (s: string) => number): Uint8Array {
+  const strs: string[] = [], id = (s: string) => { let i = strs.indexOf(s); if (i < 0) { i = strs.length; strs.push(s); } return i; };
+  const sec = (name: number, body: Uint8Array) => new Bin().u32(name).u32(body.length + 1).u8(4).bytes(body).toU8();
+  const els = new Bin().u32(0xffffffff);
+  for (const e of ents) {
+    const b = new Bin().u16(17).u32(id(e.cls)).u32(id('')).u16(e.id).u16(e.parent ?? 0xffff).u32(id('')).f32s(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1).zeros(e.pre ?? 0);
+    b.u8(0).f32s(...e.pose).u32(id(e.name)).u32(id(e.visual)).zeros(6);
+    els.bytes(sec(0, b.toU8()));
+  }
+  const data = new Bin().bytes(sec(0x627370e3, new Uint8Array(8))).u32(2).f32s(1.5, 2.5)
+    .bytes(sec(crc32('startup'), new Uint8Array(4))).bytes(sec(crc32('entities'), els.toU8())).toU8();
+  const st = new Bin().u32(strs.length);
+  for (const s of strs) st.cstr(s);
+  const cfg = new Bin().u8(4);
+  chunkOf(cfg, 1, data); chunkOf(cfg, 2, st);
+  const body = cfg.toU8();
+  return new Bin().ascii('levl').u32(body.length).bytes(body).toU8();
+}

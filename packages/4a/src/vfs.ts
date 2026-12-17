@@ -37,21 +37,58 @@ export function parseVfi(u: Uint8Array): Array<{ vfs: string; vfsSize: number; f
   return out;
 }
 
-/** Open content.vfi; .vfs files are looked up among the files selected with it (or in the same folder). */
+/**
+ * Metro 2033 (Steam) patch content.upk0, 1, 2…: u32 0, u32 index offset; the files (QuickLZ chains or stored), then the index:
+ * 8 bytes, then chunks like in .vfi — 1 = file records [key, offset from the start of the .upk, size, compressed size,
+ * name length, name XORed] with full names "content\…", 2 = 4 bytes, 3 = 16 bytes (hash).
+ * Patches add files (new levels l08_market_launch, l16_frontline_launch, the railgun) and replace old ones (level.bin, scripts).
+ */
+export function parseUpk(tail: Uint8Array): Array<{ path: string; off: number; size: number; packed: number }> {
+  const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength), files: Array<{ path: string; off: number; size: number; packed: number }> = [];
+  for (let q = 8; q + 8 <= tail.length;) {
+    const id = dv.getUint32(q, true), ss = dv.getUint32(q + 4, true), b = q + 8;
+    if (b + ss > tail.length) break;
+    q = b + ss;
+    if (id !== 1) continue;
+    for (let r = b; r + 20 <= b + ss;) {
+      const key = tail[r]!, off = dv.getUint32(r + 4, true), size = dv.getUint32(r + 8, true), packed = dv.getUint32(r + 12, true), nl = dv.getUint32(r + 16, true);
+      if (r + 20 + nl > b + ss) break;
+      let name = '';
+      for (let k = 0; k < nl - 1; k++) name += String.fromCharCode(tail[r + 20 + k]! ^ key);
+      files.push({ path: name, off, size, packed });
+      r += 20 + nl;
+    }
+  }
+  return files;
+}
+
+/** Open content.vfi; .vfs files are looked up among the files selected with it (or in the same folder); content.upk* patches go on top. */
 export async function openVfi(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive> {
   const arcs = parseVfi(await readRange(file, 0, file.size));
   const byName = new Map(siblings.map((f) => [f.name.toLowerCase(), f]));
-  const entries: VfsEntry[] = [], missing: string[] = [];
+  const byPath = new Map<string, VfsEntry>(), missing: string[] = [];
   for (const a of arcs) {
     if (!byName.has(a.vfs.toLowerCase())) { missing.push(a.vfs); continue; }
-    for (const f of a.files) if (f.size || f.packed) entries.push({ path: normPath(f.path.replace(/^content\\/i, '')), size: f.size, vfs: a.vfs.toLowerCase(), off: f.off, packed: f.packed });
+    for (const f of a.files) if (f.size || f.packed) { const path = normPath(f.path.replace(/^content\\/i, '')); byPath.set(path, { path, size: f.size, vfs: a.vfs.toLowerCase(), off: f.off, packed: f.packed }); }
   }
-  if (!entries.length) throw new Error(`${file.name}: не найдены файлы данных ${missing.join(', ')} — выберите их вместе с .vfi (или папку игры)`);
+  if (!byPath.size) throw new Error(`${file.name}: не найдены файлы данных ${missing.join(', ')} — выберите их вместе с .vfi (или папку игры)`);
+  const upks = siblings.filter((f) => /\.upk\d+$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const up of upks) {
+    try {
+      const h8 = await readRange(up, 0, 8), head = new DataView(h8.buffer, h8.byteOffset, 8), io = head.getUint32(4, true);
+      if (head.getUint32(0, true) !== 0 || io < 8 || io >= up.size) continue;
+      for (const f of parseUpk(await readRange(up, io, up.size))) {
+        if (!f.size && !f.packed) continue;
+        const path = normPath(f.path.replace(/^content\\/i, ''));
+        byPath.set(path, { path, size: f.size, vfs: up.name.toLowerCase(), off: f.off, packed: f.packed });
+      }
+    } catch { /* not a patch */ }
+  }
   return createArchive<VfsEntry>({
     name: file.name,
     kind: '4a-vfi',
     version: 2033,
-    entries,
+    entries: [...byPath.values()],
     async read(e) {
       const vfs = byName.get(e.vfs)!, u = await readRange(vfs, e.off, e.off + e.packed);
       return e.packed === e.size ? u : quicklzDecompress(u, e.size);

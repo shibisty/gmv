@@ -40,6 +40,32 @@ describe('4A Engine (Metro 2033)', () => {
     await expect(openVfi(file(vfi, 'content.vfi'), [])).rejects.toThrow(/data\.vfs0/);
   });
 
+  it('патчи Steam content.upk*: файлы поверх .vfi (по порядку номеров), новые файлы добавляются; level.bin патча без имён полей', async () => {
+    const { makeUpk, makeLevelBin2033Patch } = await import('@gmvjs/test-utils/metro');
+    const { crc32str, metroEntitiesNoDebug } = await import('../../4a/src/levelbin-ll');
+    const old = enc('old scripts'), v1 = enc('patch one '.repeat(10)), v2 = enc('patch two');
+    const { vfi, vfs } = makeVfi([{ path: 'content\\scripts.bin', data: old }, { path: 'content\\a.txt', data: enc('a') }]);
+    const upk0 = makeUpk([{ path: 'content\\scripts.bin', data: v1, compress: true }, { path: 'content\\maps\\new\\level.bin', data: enc('n') }]);
+    const upk1 = makeUpk([{ path: 'content\\scripts.bin', data: v2 }]);
+    const reg = createRegistry(allEngines);
+    expect(reg.archiveExtensions()).toContain('upk1');
+    const a = await openVfi(file(vfi, 'content.vfi'), [file(vfs, 'data.vfs0'), file(upk1, 'content.upk1'), file(upk0, 'content.upk0')]);
+    expect(a.entries.map((e) => e.path).sort()).toEqual(['a.txt', 'maps/new/level.bin', 'scripts.bin']);
+    expect(await a.read(a.lookup('scripts.bin')!)).toEqual(v2);
+    expect(await a.read(a.lookup('maps/new/level.bin')!)).toEqual(enc('n'));
+    // the patched level.bin: objects with the 2033 layout; a class with own fields before the uobject part
+    const pose = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 4, 5, 6, 1];
+    const bin = makeLevelBin2033Patch([
+      { cls: 'STATICPROP', name: 's', visual: 'static\\box', pose, id: 1 },
+      { cls: 'o_hlamp', name: 'l', visual: 'static\\lamp', pose: IDENT, id: 2, pre: 9 },
+      { cls: 'o_hlamp', name: 'l2', visual: '', pose: IDENT, id: 3, pre: 9 },
+    ], crc32str);
+    const r = metroEntitiesNoDebug(bin.subarray(8))!;
+    expect(r.version).toBe(0);
+    expect(r.entities.map((e) => [e.cls, e.name, e.visual, e.id])).toEqual([['STATICPROP', 's', 'static\\box', 1], ['o_hlamp', 'l', 'static\\lamp', 2], ['o_hlamp', 'l2', '', 3]]);
+    expect(r.entities[0]!.pose).toEqual(pose);
+  });
+
   it('уровень: визуал -> меш с текстурой шейдера, UV × 1024, нормаль из D3DCOLOR, левая система', () => {
     const { level, geom } = makeMetroLevel();
     const m = metroLevelModel(level, geom, 'test');

@@ -49,10 +49,12 @@ const C_STARTUP = crc32str('startup'), C_PARAMS = crc32str('entities_params'), C
 interface Sec { crc: number; start: number; end: number }
 
 /** Objects of a Last Light / Redux level.bin (unpacked), or null if this is not that format (Metro 2033 has debug names). */
+/** version 0: the Metro 2033 Steam patch layout (no entities_params). */
 export function metroEntitiesNoDebug(u: Uint8Array): { version: number; entities: MetroEntity[] } | null {
   if (u.length < 30) return null;
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), flags = u[0]!;
-  if (!(flags & 4) || dv.getUint32(1, true) !== 1) return null;
+  // bit 0 = debug names (Metro 2033 release: flags 5) — that is parseMetroConfig's format
+  if (!(flags & 4) || flags & 1 || dv.getUint32(1, true) !== 1) return null;
   const size = dv.getUint32(5, true), d0 = 9, d1 = d0 + size;
   if (d1 + 12 > u.length || dv.getUint32(d1, true) !== 2) return null;
   // string table
@@ -72,22 +74,39 @@ export function metroEntitiesNoDebug(u: Uint8Array): { version: number; entities
   // Redux: one more section around everything, and no flags byte in sections
   if (top.length === 1 && top[0]!.crc !== C_ENTITIES) top = secs(top[0]!.start, top[0]!.end);
   const fb = flags & 0x20 ? 0 : 1;
-  const params = top.find((s) => s.crc === C_PARAMS), ents = top.find((s) => s.crc === C_ENTITIES);
-  if (!params || !ents || params.end - params.start !== 2 + fb) return null;
-  if (!top.some((s) => s.crc === C_STARTUP) && top.length > 2) return null;
-  const version = dv.getUint16(params.start + fb, true);
-  if (version < 28 || version >= 43) return null; // 43+: Arktika.1, 49+: Exodus — not checked
+  const params = top.find((s) => s.crc === C_PARAMS);
+  let ents = top.find((s) => s.crc === C_ENTITIES);
+  if (!ents && !(flags & 0x20)) {
+    // Metro 2033 patch: before startup there are blocks outside sections (a counted list of floats…), so the walk
+    // loses step; entities is the last section and ends exactly at the end of the data
+    for (let p = d1 - 13; p >= d0; p--) {
+      if (dv.getUint32(p, true) === C_ENTITIES && p + 8 + dv.getUint32(p + 4, true) === d1) { ents = { crc: C_ENTITIES, start: p + 8, end: d1 }; break; }
+    }
+  }
+  if (!ents || (params && params.end - params.start !== 2 + fb)) return null;
+  if (!top.some((s) => s.crc === C_STARTUP) && top.length > 2 && params) return null;
+  // Metro 2033 Steam patch (content.upk1): the same layout without entities_params
+  const version = params ? dv.getUint16(params.start + fb, true) : 0;
+  if (params && (version < 28 || version >= 43)) return null; // 43+: Arktika.1, 49+: Exodus — not checked
   const str = (p: number): string | null => { const i = dv.getUint32(p, true); return i < strs.length ? strs[i]! : null; };
-  // uobject part at o: name, 2 × u8, rotation 3×3 (orthogonal rows of equal length), position, visual
+  // Two layouts of an object.
+  //  Last Light / Redux: u32 class crc32, u32 static data crc, u32 attachment bone, u16 id, u16 parent, att_offset 4×3 (64 bytes);
+  //    uobject = name, u8, u8, pose 4×3 (rotation rows + position), visual.
+  //  Metro 2033 Steam patch (no entities_params): u16 version (17), class, static data key (string numbers), u16 id, u16 parent,
+  //    attachment bone, att_offset 4×4 (82 bytes); uobject = u8 flags, pose 4×4 by rows, name, visual.
+  const m2033 = !params;
+  const HEAD = m2033 ? 82 : 64, ROT = m2033 ? 1 : 6, NAME = m2033 ? 65 : 0, VIS = m2033 ? 69 : 54, SPAN = m2033 ? 73 : 58;
+  const rotRows = m2033 ? [0, 4, 8] : [0, 3, 6];
   const fits = (o: number, end: number): boolean => {
-    if (o + 58 > end || str(o) === null || str(o + 54) === null) return false;
+    if (o + SPAN > end || str(o + NAME) === null || str(o + VIS) === null) return false;
     const r: number[] = [];
-    for (let k = 0; k < 12; k++) { const v = dv.getFloat32(o + 6 + k * 4, true); if (!Number.isFinite(v) || Math.abs(v) > 1e6) return false; r.push(v); }
-    const len = [0, 3, 6].map((i) => Math.hypot(r[i]!, r[i + 1]!, r[i + 2]!));
+    for (let k = 0; k < (m2033 ? 16 : 12); k++) { const v = dv.getFloat32(o + ROT + k * 4, true); if (!Number.isFinite(v) || Math.abs(v) > 1e6) return false; r.push(v); }
+    if (m2033 && (Math.abs(r[3]!) > 1e-4 || Math.abs(r[7]!) > 1e-4 || Math.abs(r[11]!) > 1e-4 || Math.abs(r[15]! - 1) > 1e-4)) return false;
+    const len = rotRows.map((i) => Math.hypot(r[i]!, r[i + 1]!, r[i + 2]!));
     if (Math.min(...len) < 0.01 || Math.max(...len) > 100) return false;
-    for (const [a, b] of [[0, 3], [0, 6], [3, 6]] as const) {
-      const dot = r[a]! * r[b]! + r[a + 1]! * r[b + 1]! + r[a + 2]! * r[b + 2]!;
-      if (Math.abs(dot) / (len[a / 3]! * len[b / 3]!) > 0.02) return false;
+    for (const [x, y] of [[0, 1], [0, 2], [1, 2]] as const) {
+      const a = rotRows[x]!, b = rotRows[y]!, dot = r[a]! * r[b]! + r[a + 1]! * r[b + 1]! + r[a + 2]! * r[b + 2]!;
+      if (Math.abs(dot) / (len[x]! * len[y]!) > 0.02) return false;
     }
     return true;
   };
@@ -96,27 +115,34 @@ export function metroEntitiesNoDebug(u: Uint8Array): { version: number; entities
   const votes = new Map<number, Map<number, number>>();
   for (const s of els) {
     const p = s.start + fb;
-    if (p + 64 > s.end) continue;
-    const cls = dv.getUint32(p, true), base = p + 64;
+    if (p + HEAD > s.end) continue;
+    const cls = dv.getUint32(p + (m2033 ? 2 : 0), true), base = p + HEAD;
     let found = -1;
-    for (let o = base; o < Math.min(s.end - 57, base + 256); o++) if (fits(o, s.end)) { found = o - base; break; }
+    for (let o = base; o < Math.min(s.end - SPAN + 1, base + 256); o++) if (fits(o, s.end)) { found = o - base; break; }
     raw.push({ s, p, cls, found });
     if (found >= 0) { const v = votes.get(cls) ?? new Map<number, number>(); v.set(found, (v.get(found) ?? 0) + 1); votes.set(cls, v); }
   }
   const best = new Map([...votes].map(([c, v]) => [c, [...v].sort((a, b) => b[1] - a[1])[0]![0]]));
   const entities: MetroEntity[] = [];
   for (const { s, p, cls, found } of raw) {
-    const pref = best.get(cls), off = pref !== undefined && fits(p + 64 + pref, s.end) ? pref : found;
-    const id = dv.getUint16(p + 12, true), parent = dv.getUint16(p + 14, true), className = metroClassName(cls);
-    // att_offset "matrix_43T": 3 rows of 4 (rotation columns + translation) -> row-vector 4×4
-    const a = Array.from({ length: 12 }, (_, k) => dv.getFloat32(p + 16 + k * 4, true)), attBone = str(p + 8) ?? '';
-    const att = { attBone, attOffset: [a[0]!, a[4]!, a[8]!, 0, a[1]!, a[5]!, a[9]!, 0, a[2]!, a[6]!, a[10]!, 0, a[3]!, a[7]!, a[11]!, 1] };
+    const pref = best.get(cls), off = pref !== undefined && fits(p + HEAD + pref, s.end) ? pref : found;
+    const f = (o: number, n: number) => Array.from({ length: n }, (_, k) => dv.getFloat32(o + k * 4, true));
+    let id: number, parent: number, className: string, att: { attBone: string; attOffset: number[] };
+    if (m2033) {
+      id = dv.getUint16(p + 10, true); parent = dv.getUint16(p + 12, true); className = str(p + 2) ?? '';
+      att = { attBone: str(p + 14) ?? '', attOffset: f(p + 18, 16) };
+    } else {
+      id = dv.getUint16(p + 12, true); parent = dv.getUint16(p + 14, true); className = metroClassName(cls);
+      // att_offset "matrix_43T": 3 rows of 4 (rotation columns + translation) -> row-vector 4×4
+      const a = f(p + 16, 12);
+      att = { attBone: str(p + 8) ?? '', attOffset: [a[0]!, a[4]!, a[8]!, 0, a[1]!, a[5]!, a[9]!, 0, a[2]!, a[6]!, a[10]!, 0, a[3]!, a[7]!, a[11]!, 1] };
+    }
     if (off < 0) { entities.push({ name: '', cls: className, staticData: '', id, parent, pose: null, visual: '', fields: [], ...att }); continue; }
-    const o = p + 64 + off, m = Array.from({ length: 12 }, (_, k) => dv.getFloat32(o + 6 + k * 4, true));
+    const o = p + HEAD + off, m = f(o + ROT, m2033 ? 16 : 12);
     entities.push({
-      name: str(o) ?? '', cls: className, staticData: '', id, parent,
-      pose: [m[0]!, m[1]!, m[2]!, 0, m[3]!, m[4]!, m[5]!, 0, m[6]!, m[7]!, m[8]!, 0, m[9]!, m[10]!, m[11]!, 1],
-      visual: str(o + 54) ?? '', fields: [], ...att,
+      name: str(o + NAME) ?? '', cls: className, staticData: '', id, parent,
+      pose: m2033 ? m : [m[0]!, m[1]!, m[2]!, 0, m[3]!, m[4]!, m[5]!, 0, m[6]!, m[7]!, m[8]!, 0, m[9]!, m[10]!, m[11]!, 1],
+      visual: str(o + VIS) ?? '', fields: [], ...att,
     });
   }
   return { version, entities };
