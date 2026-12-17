@@ -236,6 +236,11 @@ export async function loadOldLevel(main: VFile, ctx?: LoadContext): Promise<Mode
   const dir = (main.path ?? '').split('/').slice(-2, -1)[0] ?? '';
   const level = new Uint8Array(await main.arrayBuffer());
   const model = oldLevelModel(level, dir || main.name);
+  // detail textures (textures.ltx associations; the terrain by its mask where shaders.xr has the R2 layers)
+  if (ctx) {
+    try { model.info.push(...(await (await import('./materials')).applyDetails(model, main.path ?? '', ctx))); }
+    catch (e) { model.info.push(`Детальные текстуры: ${(e as Error).message}`); }
+  }
   // grass: level.details (version 2 in these builds) + heights from the level's own CFORM chunk
   const det = await ctx?.sibling('level.details').catch(() => null);
   if (det) {

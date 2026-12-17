@@ -128,6 +128,25 @@ export interface Mesh {
   terrainIndex?: { width: number; height: number; data: Uint8Array };
   /** Screen-space reflection and refraction (water, Source refracting glass): drawn after the scene from its snapshot. */
   screenFx?: ScreenFx;
+  /**
+   * Detail textures (X-Ray): up close the color map, stretched over a whole level, gets its small-scale pattern from repeating
+   * textures, multiplied in (color × detail × multiply).
+   */
+  detail?: MeshDetail;
+}
+
+/** Detail textures over a mesh: one, or up to four mixed by the weights of a mask (X-Ray terrain: `<texture>_mask`, RGBA). */
+export interface MeshDetail {
+  /** The detail textures, all of one size (a texture array on the GPU); meshes sharing a level's details share the array. */
+  images: DecodedImage[];
+  /** Mask over the mesh UV: R, G, B, A are the weights of images 0–3 (normalized to their sum). Without it, images[0] only. */
+  mask?: DecodedImage;
+  /** Repeats of the detail textures per mesh UV unit. */
+  scale: number;
+  /** Multiplier of color × detail: 2 in X-Ray (a detail texture is grey 0.5 on average). */
+  multiply: number;
+  /** Names, for details. */
+  names?: string[];
 }
 
 /** Screen surface parameters: water (planar reflection, refraction, depth fog) or glass (refraction). */

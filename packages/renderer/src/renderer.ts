@@ -48,6 +48,20 @@ vec3 terrainColor(vec3 sat){
   gTerrN=vec3(nxy,sqrt(max(0.0,1.0-dot(nxy,nxy)))); gTerrAO=mix(ao,1.0,fd);
   return mix(clamp(acc*mix(1.0,ao,0.5),0.0,1.0),sat,fd);
 }
+// детальные текстуры (X-Ray): цвет × деталь × uDetK; четыре слоя смешиваются весами маски (RGBA по UV меша)
+uniform bool uDet; uniform int uDetN; uniform float uDetScale, uDetK; uniform highp sampler2DArray uDetArr; uniform sampler2D uDetMask;
+vec3 detailColor(vec3 c){
+  vec2 t=vUV*uDetScale;
+  vec3 d;
+  if(uDetN>1){
+    vec4 w=texture(uDetMask,vUV);
+    w/=max(dot(w,vec4(1.0)),0.001);
+    d=texture(uDetArr,vec3(t,0.0)).rgb*w.r+texture(uDetArr,vec3(t,1.0)).rgb*w.g;
+    if(uDetN>2) d+=texture(uDetArr,vec3(t,2.0)).rgb*w.b;
+    if(uDetN>3) d+=texture(uDetArr,vec3(t,3.0)).rgb*w.a;
+  } else d=texture(uDetArr,vec3(t,0.0)).rgb;
+  return c*d*uDetK;
+}
 // карта освещения уровня (яркость в R) по второму набору UV
 uniform sampler2D uLm; uniform bool uHasLm; uniform bool uLmRgb; uniform float uLmK;
 // рельеф (Source bump lightmaps): три карты по направлениям базиса, смешиваются по нормали из карты нормалей (касательное пространство)
@@ -124,6 +138,7 @@ void main(){
   vec4 c=uHasTex?texture(uTex,vUV):vec4(uBase,1.0);
   if(uAlphaTest&&c.a<0.5) discard;
   if(uTerr) c.rgb=terrainColor(c.rgb);
+  if(uDet) c.rgb=detailColor(c.rgb);
   c.rgb*=vS; // запечённый свет по вершинам (без него — 1)
   if(uUnlit){ o=vec4(c.rgb,1.0); return; } // 2D: цвет как в картинке
   // нормали моделей бывают развёрнуты как угодно (обход граней у игр разный, сцена может быть отражена):
@@ -230,6 +245,8 @@ export interface DrawOptions {
   clipY?: number;
   /** Terrain surface layers up close (if present). On by default. */
   terrainLayers?: boolean;
+  /** Detail textures (Mesh.detail: X-Ray terrain by its mask, detail textures of materials). On by default. */
+  detail?: boolean;
   /** Draw distance in model units (level parts further away are not drawn); unlimited by default. */
   drawDistance?: number;
   /** Reflection and refraction on water and glass (Mesh.screenFx). On by default; off = translucent color. */
@@ -268,6 +285,8 @@ interface GpuMesh {
   norm: WebGLTexture | null; normPack: NormalPacking; surf: WebGLTexture | null;
   /** Terrain layer map (R8, nearest). */
   tIdx: WebGLTexture | null;
+  /** Detail textures (shared between meshes: the textures are owned by Renderer.detTex). */
+  det: { arr: WebGLTexture; mask: WebGLTexture | null; n: number; scale: number; k: number } | null;
   bPos: WebGLBuffer; bNor: WebGLBuffer; bUV: WebGLBuffer; bBone: WebGLBuffer | null; bWt: WebGLBuffer | null; bTan: WebGLBuffer; bIdx: WebGLBuffer; bUV2: WebGLBuffer | null;
   /** Per-vertex opacity (terrain layers), null = 1. */
   bA: WebGLBuffer | null;
@@ -323,6 +342,8 @@ export class Renderer {
   private layPar = new Float32Array(64);
   private layMean = new Float32Array(96);
   private layFade = 150;
+  /** Detail texture arrays and masks of the model (shared by meshes). */
+  private detTex: WebGLTexture[] = [];
   private lmScale = 1;
   private lmRgb = false;
   /** What was drawn in the last frame (after culling): triangles, calls, total cells. */
@@ -349,6 +370,7 @@ export class Renderer {
     this.U = { proj: u(this.p, 'uProj'), mv: u(this.p, 'uMV'), model: u(this.p, 'uModel'), clipY: u(this.p, 'uClipY'), bones: u(this.p, 'uBones'), skinned: u(this.p, 'uSkinned'), tex: u(this.p, 'uTex'),
       hasTex: u(this.p, 'uHasTex'), alpha: u(this.p, 'uAlphaTest'), unlit: u(this.p, 'uUnlit'), flat: u(this.p, 'uFlat'), flatColor: u(this.p, 'uFlatColor'), flatAlpha: u(this.p, 'uFlatAlpha'), lm: u(this.p, 'uLm'), hasLm: u(this.p, 'uHasLm'), lmRgb: u(this.p, 'uLmRgb'), lmK: u(this.p, 'uLmK'), base: u(this.p, 'uBase'),
       terr: u(this.p, 'uTerr'), tIdx: u(this.p, 'uTIdx'), tLay: u(this.p, 'uTLay'), tNrm: u(this.p, 'uTNrm'), tMid: u(this.p, 'uTMid'), tHasN: u(this.p, 'uTHasN'), tHasM: u(this.p, 'uTHasM'), tMPar: u(this.p, 'uTMPar'), tMMean: u(this.p, 'uTMMean'), tPar: u(this.p, 'uTPar'), tMean: u(this.p, 'uTMean'), tFade: u(this.p, 'uTFade'),
+      det: u(this.p, 'uDet'), detN: u(this.p, 'uDetN'), detScale: u(this.p, 'uDetScale'), detK: u(this.p, 'uDetK'), detArr: u(this.p, 'uDetArr'), detMask: u(this.p, 'uDetMask'),
       lmB: u(this.p, 'uLmB'), hasLmB: u(this.p, 'uHasLmB'), clipOn: u(this.p, 'uClipOn'), clipPl: u(this.p, 'uClipPl'),
       fx: u(this.p, 'uFx'), refl: u(this.p, 'uRefl'), refr: u(this.p, 'uRefr'), depth: u(this.p, 'uDepth'), screen: u(this.p, 'uScreen'), nf: u(this.p, 'uNF'), fxScroll: u(this.p, 'uFxScroll'),
       fxRT: u(this.p, 'uFxRT'), fxLT: u(this.p, 'uFxLT'), fogC: u(this.p, 'uFogC'), fxK: u(this.p, 'uFxK'), fxRefl: u(this.p, 'uFxRefl'), fxFog: u(this.p, 'uFxFog'), time: u(this.p, 'uTime'),
@@ -404,6 +426,8 @@ export class Renderer {
     if (this.layTex) { gl.deleteTexture(this.layTex); this.layTex = null; }
     if (this.layNrm) { gl.deleteTexture(this.layNrm); this.layNrm = null; }
     if (this.layMid) { gl.deleteTexture(this.layMid); this.layMid = null; }
+    for (const t of this.detTex) gl.deleteTexture(t);
+    this.detTex = [];
   }
 
   /** Free the context completely (when the viewer is destroyed). */
@@ -428,13 +452,29 @@ export class Renderer {
     const B = model.bounds, ext = Math.max(B.max[0]! - B.min[0]!, B.max[1]! - B.min[1]!, B.max[2]! - B.min[2]!);
     const cellSize = Math.max(8, ext / 16), still = !model.skeleton;
     this.drawStats = { tris: 0, calls: 0, cells: 0 };
+    // detail textures: one array per set of images, one texture per mask (a level's terrain meshes share them)
+    const detArrays = new Map<string, WebGLTexture | null>(), detMasks = new Map<DecodedImage, WebGLTexture>(), imgIds = new Map<DecodedImage, number>();
+    const detailOf = (d: Mesh): GpuMesh['det'] => {
+      const D = d.detail;
+      if (!D || !D.images.length || !(D.scale > 0)) return null;
+      const key = D.images.map((im) => { let k = imgIds.get(im); if (k === undefined) imgIds.set(im, (k = imgIds.size)); return k; }).join(',');
+      let arr = detArrays.get(key);
+      if (arr === undefined) { arr = this.uploadArray(D.images.slice(0, 4), 13); detArrays.set(key, arr); if (arr) this.detTex.push(arr); }
+      if (!arr) return null;
+      let mask: WebGLTexture | null = null;
+      if (D.mask && D.images.length > 1) {
+        mask = detMasks.get(D.mask) ?? null;
+        if (!mask) { mask = this.upload(D.mask, true); detMasks.set(D.mask, mask); this.detTex.push(mask); }
+      }
+      return { arr, mask, n: mask ? Math.min(4, D.images.length) : 1, scale: D.scale, k: D.multiply > 0 ? D.multiply : 1 };
+    };
     for (const d of model.meshes) {
       const bPos = this.buf(gl.ARRAY_BUFFER, d.pos), bNor = this.buf(gl.ARRAY_BUFFER, d.nor), bUV = this.buf(gl.ARRAY_BUFFER, d.uv);
       const skin = !!model.skeleton;
       const bBone = skin ? this.buf(gl.ARRAY_BUFFER, d.bone) : null, bWt = skin ? this.buf(gl.ARRAY_BUFFER, d.weight) : null, bTan = this.buf(gl.ARRAY_BUFFER, computeTangents(d));
       const bUV2 = d.uv2 ? this.buf(gl.ARRAY_BUFFER, d.uv2) : null, bA = d.vertexAlpha ? this.buf(gl.ARRAY_BUFFER, d.vertexAlpha) : null, bS = d.vertexShade ? this.buf(gl.ARRAY_BUFFER, d.vertexShade) : null;
       const vao = gl.createVertexArray()!;
-      const m: GpuMesh = { fx: d.screenFx ?? null, count: d.indices.length, data: d, idx: d.indices.slice(), visible: !d.defaultHidden, tex: null, norm: null, normPack: 'rgb', surf: null, tIdx: null, itype: d.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+      const m: GpuMesh = { fx: d.screenFx ?? null, count: d.indices.length, data: d, idx: d.indices.slice(), visible: !d.defaultHidden, tex: null, norm: null, normPack: 'rgb', surf: null, tIdx: null, det: detailOf(d), itype: d.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
         bPos, bNor, bUV, bBone, bWt, bTan, bUV2, bA, bS, vao, bIdx: null as unknown as WebGLBuffer, box: still && !d.dynamic ? meshBox(d.pos, d.indices) : null };
       gl.bindVertexArray(vao);
       this.attribs(m);
@@ -747,7 +787,7 @@ export class Renderer {
     if (m.surf) { gl.deleteTexture(m.surf); m.surf = null; }
     if (img) m.surf = this.upload(img);
   }
-  private upload(img: DecodedImage): WebGLTexture {
+  private upload(img: DecodedImage, clamp = false): WebGLTexture {
     const gl = this.gl, t = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -760,8 +800,8 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     // 2D: pixels stay sharp when magnified
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, this.view2d ? gl.NEAREST : gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT);
     if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     return t;
   }
@@ -831,6 +871,8 @@ export class Renderer {
     gl.uniform1f(this.U.tFade!, this.layFade);
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.layTex);
+    gl.uniform1i(this.U.detArr!, 13);
+    gl.uniform1i(this.U.detMask!, 14);
     gl.uniform1i(this.U.tNrm!, 7);
     gl.uniform1i(this.U.tMid!, 8);
     gl.uniform1i(this.U.tHasN!, this.layNrm && o.normals !== false ? 1 : 0);
@@ -874,6 +916,13 @@ export class Renderer {
       gl.uniform1i(this.U.terr!, terr ? 1 : 0);
       gl.activeTexture(gl.TEXTURE5);
       gl.bindTexture(gl.TEXTURE_2D, terr ? m.tIdx : null);
+      const det = has && o.detail !== false ? m.det : null;
+      gl.uniform1i(this.U.det!, det ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE13);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, det ? det.arr : null);
+      gl.activeTexture(gl.TEXTURE14);
+      gl.bindTexture(gl.TEXTURE_2D, det ? det.mask : null);
+      if (det) { gl.uniform1i(this.U.detN!, det.n); gl.uniform1f(this.U.detScale!, det.scale); gl.uniform1f(this.U.detK!, det.k); }
       if (m.cells && m.vaoS) {
         gl.bindVertexArray(m.vaoS);
         if (m.sortDirty) { gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, m.cells.sorted); m.sortDirty = false; }

@@ -8,6 +8,7 @@ Displays `@gmvjs/core` models in the browser with WebGL2. The only DOM it needs 
 - normal maps and PBR;
 - baked level lighting, including Source bump lightmaps;
 - terrain layers;
+- detail textures (`Mesh.detail`: X-Ray terrain, four layers mixed by a mask);
 - water and glass with reflection and refraction;
 - cell-based culling of large levels;
 - ray picking of objects.
@@ -50,6 +51,7 @@ viewer.start();
 - normals and their debug view, PBR;
 - the lightmap and its brightness, `bumpLightmap`;
 - `screenFx` (water and glass);
+- `terrainLayers`, `detail` (detail textures up close);
 - the `clipY` cut from above, draw distance.
 
 ## What's inside

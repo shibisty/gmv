@@ -177,6 +177,9 @@ export async function loadLevel(main: VFile, ctx: LoadContext): Promise<Model> {
   if (!geom) throw new Error('Рядом с level нет level.geom');
   const dir = (main.path ?? '').split('/').slice(-2, -1)[0] ?? '';
   const model = levelModel(new Uint8Array(await main.arrayBuffer()), new Uint8Array(geom), dir || main.name);
+  // detail textures: the terrain is sharp up close (its four layers by the mask), materials get their detail texture
+  try { model.info.push(...(await (await import('./materials')).applyDetails(model, main.path ?? '', ctx))); }
+  catch (e) { model.info.push(`Детальные текстуры: ${(e as Error).message}`); }
   // grass: level.details + heights from level.cform
   const det = await ctx.sibling('level.details');
   if (det) {
