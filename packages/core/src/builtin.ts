@@ -48,6 +48,20 @@ export const coreEngine: EnginePlugin = defineEngine({
       container: true,
       open: (file) => openCdImage(file),
     },
+    {
+      // builds, repacks and disc images packed with 7-Zip; split archives .7z.001, .002… are joined from the selected files
+      id: '7z',
+      title: 'Архив 7z (LZMA, LZMA2, BCJ, BCJ2, Delta; тома .7z.001…)',
+      engine: 'core',
+      extensions: ['7z', '001'],
+      companionExtensions: Array.from({ length: 98 }, (_, i) => String(i + 2).padStart(3, '0')),
+      sniff: (h) => (hasMagic(h, '7z\xbc\xaf\x27\x1c') ? 1 : 0),
+      container: true,
+      open: async (file, siblings) => {
+        const { joinVolumes, openSevenZip } = await import('./archives/sevenzip');
+        return openSevenZip(joinVolumes(file, siblings));
+      },
+    },
   ],
   exporters: [
     {

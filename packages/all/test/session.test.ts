@@ -41,6 +41,29 @@ describe('ViewerSession', () => {
     expect(ce).not.toContain('pk3');
   });
 
+  it('архив 7z: LZMA, LZMA2+BCJ, BCJ2, Delta, тома .7z.001…; игра в .7z открывается как папка', async () => {
+    const { SEVENZIP_SAMPLES: S, makeSevenZipSource, makeSevenZipStore } = await import('@gmvjs/test-utils/sevenzip');
+    const { openSevenZip, joinVolumes } = await import('@gmvjs/core/archives/sevenzip');
+    const src = makeSevenZipSource();
+    for (const name of ['bcj2.7z', 'lzma2bcj.7z', 'delta.7z', 'game.7z']) {
+      const a = await openSevenZip(file(S[name]!, name));
+      expect(a.entries.map((e) => e.path).sort()).toEqual(Object.keys(src).sort());
+      for (const e of [...a.entries].reverse()) expect(await a.read(e)).toEqual(src[e.path]);
+    }
+    const vols = ['vol.7z.001', 'vol.7z.002', 'vol.7z.003', 'vol.7z.004'].map((n) => file(S[n]!, n));
+    const joined = joinVolumes(vols[0]!, vols.slice(1).reverse());
+    expect(joined.size).toBe(vols.reduce((a, v) => a + v.size, 0));
+    const va = await openSevenZip(joined);
+    expect(await va.read(va.lookup('game/data/code.exe')!)).toEqual(src['game/data/code.exe']);
+    // the session: a game packed in .7z — the .pak inside is mounted, the model is found
+    const { s } = newSession('quake');
+    expect(s.registry.containerExtensions()).toEqual(expect.arrayContaining(['7z', '001']));
+    const pak = makePak({ 'gfx/palette.lmp': new Uint8Array(768), 'progs/ogre.mdl': u8(makeQuakeMdl()) });
+    await s.addFiles([file(makeSevenZipStore({ 'Quake/id1/pak0.pak': u8(pak), 'Quake/readme.txt': enc('hi') }), 'quake.7z')]);
+    expect(s.archives.map((a) => a.kind)).toEqual(['7z', 'pak']);
+    expect(s.archiveModels().items.map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
+  });
+
   it('clearResources: закрывает архивы, папки, спутники и текстуры — ресурсы игр не смешиваются', async () => {
     const pal = new Uint8Array(768);
     const { s, log } = newSession('quake');

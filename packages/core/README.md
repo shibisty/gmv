@@ -79,14 +79,14 @@ By convention an engine package exports `<id>Engine` from its root and a subpath
 | `normals`, `surface` | tangents, normal map packing detection (RGB / RG / AG), combining PBR maps |
 | `skeleton` | `NodeSkeleton`: poses for node hierarchies: keys, layers, additive tracks, grid blending |
 | `scene`, `levelbuilder` | scene tree, ray picking, moving instances; building a level from instances by material |
-| `archives` | `createArchive`, folder (`openFolder`), ZIP (`openZip`; PK3/PK4/IWD/PAK), Xbox / Xbox 360 disc image (`openXiso`, XDVDFS; a `container` archive: the archives inside open as in the "Game folder") |
-| `codecs` | zlib / raw deflate (`DecompressionStream`) |
+| `archives` | `createArchive`, folder (`openFolder`), ZIP (`openZip`; PK3/PK4/IWD/PAK), Xbox / Xbox 360 disc image (`openXiso`, XDVDFS), CD image (`openCdImage`, ISO 9660, raw 2352 with `.cue`), 7z (`openSevenZip`: LZMA, LZMA2, BCJ, BCJ2, Delta, Deflate, Copy; solid folders are decoded as a stream through the dictionary window; split `.7z.001…` via `joinVolumes`). Images and 7z/ZIP are `container` archives: the archives inside open as in the "Game folder" |
+| `codecs` | zlib / raw deflate (`DecompressionStream`), LZMA / LZMA2 as streams over a window (`lzma`), 7-Zip filters BCJ x86, BCJ2, Delta (`bcj`) |
 | `images` | DDS (DXT1–5, uncompressed), TGA, PCX; BC4/BC5 (`decodeBC45`), BC6H (`decodeBC6H`, HDR floats) and BC7 (`decodeBC7`) decoders for engines |
 | `writers` | ZIP, DDS (RGBA), OBJ + MTL (the `obj` export) |
 | `i18n` | `setLocale('ru' / 'en')`, `tr()`, `presetText()`, `engineTitle()`, `exporterText()`: English preset texts come from `EnginePlugin.i18n` |
 | `diagnostics` | `buildDiagnostics`, `hexDump`: a report about a failed load |
 | `binary`, `math`, `geometry` | reading binary data, matrices and quaternions, bounds and normals |
-| `builtin` | `coreEngine`: the ZIP archive, DDS/TGA/PCX codecs, OBJ export; `createRegistry` always attaches it |
+| `builtin` | `coreEngine`: the ZIP, ISO, CD image and 7z archives, DDS/TGA/PCX codecs, OBJ export; `createRegistry` always attaches it |
 
 ## API notes
 
