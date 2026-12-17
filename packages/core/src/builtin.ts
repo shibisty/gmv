@@ -62,6 +62,20 @@ export const coreEngine: EnginePlugin = defineEngine({
         return openSevenZip(joinVolumes(file, siblings));
       },
     },
+    {
+      // mods, saves and repacks packed with WinRAR; volumes .partN.rar or .rar + .r00, .r01… are taken from the selected files
+      id: 'rar',
+      title: 'Архив RAR (RAR 5 и RAR 4: LZ, PPMd, фильтры; непрерывные архивы, тома .partN.rar / .r00…)',
+      engine: 'core',
+      extensions: ['rar'],
+      companionExtensions: Array.from({ length: 100 }, (_, i) => 'r' + String(i).padStart(2, '0')),
+      sniff: (h) => (hasMagic(h, 'Rar!\x1a\x07') ? 1 : 0),
+      container: true,
+      open: async (file, siblings) => {
+        const { openRar, rarVolumes } = await import('./archives/rar');
+        return openRar(rarVolumes(file, siblings));
+      },
+    },
   ],
   exporters: [
     {

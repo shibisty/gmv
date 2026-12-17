@@ -64,6 +64,50 @@ describe('ViewerSession', () => {
     expect(s.archiveModels().items.map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
   });
 
+  it('архив RAR: RAR 5 и RAR 4, PPMd, фильтры, непрерывные архивы и тома, имена Unicode; игра в .rar открывается как папка', async () => {
+    const { RAR_SAMPLES: R, makeRarStore } = await import('@gmvjs/test-utils/rar');
+    const { openRar, rarVolumes } = await import('@gmvjs/core/archives/rar');
+    const crcOf = (u: Uint8Array) => { let c = 0xffffffff; for (const b of u) { c ^= b; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return (c ^ 0xffffffff) >>> 0; };
+    // every compressed file is checked against the CRC32 stored in the archive: a wrong byte gives an error
+    const readAll = async (a: Awaited<ReturnType<typeof openRar>>) => { const m: Record<string, number> = {}; for (const e of a.entries) m[e.path] = (await a.read(e)).length; return m; };
+    const solid = await openRar([file(R['solid5.rar']!, 'solid5.rar')]);
+    expect(solid.version).toBe(5);
+    expect(await readAll(solid)).toEqual({ 'test.bin': 1200, 'test1.bin': 4096, 'test2.bin': 4096, 'test3.bin': 4096, 'test4.bin': 4096, 'test5.bin': 4096, 'test6.bin': 4096 });
+    // solid: reading backwards restarts the run, reading forwards continues it
+    const t6 = await solid.read(solid.lookup('test6.bin')!), t1 = await solid.read(solid.lookup('test1.bin')!);
+    expect(crcOf(t6)).not.toBe(crcOf(t1));
+    const vols = ['vol5.part03.rar', 'vol5.part01.rar', 'vol5.part04.rar', 'vol5.part02.rar'].map((n) => file(R[n]!, n));
+    const chain = rarVolumes(vols[2]!, vols);
+    expect(chain.map((v) => v.name)).toEqual(['vol5.part01.rar', 'vol5.part02.rar', 'vol5.part03.rar', 'vol5.part04.rar']);
+    const va = await openRar(chain);
+    expect((await readAll(va))['elf-linux-armv7-ls']).toBe(90808);
+    await expect(openRar([vols[1]!]).then((a) => a.read(a.lookup('elf-linux-armv7-ls')!))).rejects.toThrow(/обрываются|контрольная сумма|распаковано/);
+    const best = await openRar([file(R['best4.rar']!, 'best4.rar')]);
+    expect(best.version).toBe(4);
+    const html = new TextDecoder().decode(await best.read(best.lookup('testdir/libarchiveaddingtest.html')!));
+    expect(html).toMatch(/<html|<HTML/);
+    expect(new TextDecoder().decode(await best.read(best.lookup('testdir/test.txt')!))).toBe('test text document\r\n');
+    const exe = await openRar([file(R['filter4.rar']!, 'filter4.rar')]);
+    const bin = await exe.read(exe.lookup('bsdcat.exe')!);
+    expect(bin.length).toBe(204288);
+    expect(String.fromCharCode(bin[0]!, bin[1]!)).toBe('MZ');
+    const uni = await openRar([file(R['unicode4.rar']!, 'unicode4.rar')]);
+    expect(uni.entries.map((e) => e.path)).toEqual(['表だよ/新しいフォルダ/新規テキスト ドキュメント.txt', '表だよ/漢字長いファイル名long-filename-in-漢字.txt', 'abcdefghijklmnopqrsテスト.txt']);
+    // stored archives of both versions
+    for (const v of [4, 5] as const) {
+      const a = await openRar([file(makeRarStore({ 'dir/a.txt': enc('hello'), 'b.bin': new Uint8Array([1, 2, 3]) }, v), 's.rar')]);
+      expect(a.version).toBe(v);
+      expect(new TextDecoder().decode(await a.read(a.lookup('dir/a.txt')!))).toBe('hello');
+    }
+    // the session: a game packed in .rar — the .pak inside is mounted, the model is found
+    const { s } = newSession('quake');
+    expect(s.registry.containerExtensions()).toEqual(expect.arrayContaining(['rar', 'r00']));
+    const pak = makePak({ 'gfx/palette.lmp': new Uint8Array(768), 'progs/ogre.mdl': u8(makeQuakeMdl()) });
+    await s.addFiles([file(makeRarStore({ 'Quake/id1/pak0.pak': u8(pak), 'Quake/readme.txt': enc('hi') }), 'quake.rar')]);
+    expect(s.archives.map((a) => a.kind)).toEqual(['rar', 'pak']);
+    expect(s.archiveModels().items.map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
+  });
+
   it('clearResources: закрывает архивы, папки, спутники и текстуры — ресурсы игр не смешиваются', async () => {
     const pal = new Uint8Array(768);
     const { s, log } = newSession('quake');
