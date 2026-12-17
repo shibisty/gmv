@@ -108,6 +108,47 @@ describe('ViewerSession', () => {
     expect(s.archiveModels().items.map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
   });
 
+  it('установщик Inno Setup: файлы из .exe и из setup-1.bin…, фильтр x86, контрольные суммы; игра в установщике открывается как папка', async () => {
+    const { makeInnoSetup } = await import('@gmvjs/test-utils/inno');
+    const { openInnoSetup } = await import('@gmvjs/core/archives/inno');
+    const code: number[] = [];
+    for (let i = 0; i < 4000; i++) code.push(0x55, 0xe8, i & 255, (i >> 8) & 255, 0, 0, 0xe9, 0xfc, 0xff, 0xff, 0xff, 0xc3);
+    const src: Record<string, Uint8Array> = {
+      '{app}\\readme.txt': enc('Inno test '.repeat(500)),
+      '{app}\\data\\table.bin': Uint8Array.from({ length: 70000 }, (_, i) => (i * 7) & 255),
+      '{app}\\game.exe': Uint8Array.from(code),
+      '{tmp}\\helper.dll': new Uint8Array(0),
+    };
+    const paths = ['app/readme.txt', 'app/data/table.bin', 'app/game.exe', 'tmp/helper.dll'];
+    for (const sliceSize of [0, 9000]) {
+      const { exe, slices } = await makeInnoSetup(src, sliceSize ? { sliceSize } : {});
+      const sl = Object.entries(slices).map(([n, u]) => file(u, n));
+      if (sliceSize) expect(sl.length).toBeGreaterThan(2);
+      const a = (await openInnoSetup(file(exe, 'setup.exe'), sl))!;
+      expect(a.entries.map((e) => e.path)).toEqual(paths);
+      const vals = Object.values(src);
+      // read backwards (restarts the chunk) and forwards (continues it)
+      for (const i of [2, 1, 0, 1, 3]) expect(await a.read(a.entries[i]!)).toEqual(vals[i]);
+      if (sliceSize) await expect(openInnoSetup(file(exe, 'setup.exe'), sl.slice(0, 1)).then((x) => x!.read(x!.entries[1]!))).rejects.toThrow(/setup-2\.bin/);
+    }
+    // a damaged byte is caught by the checksum
+    const { exe } = await makeInnoSetup({ '{app}\\a.txt': enc('abcdef'.repeat(100)) });
+    const bad = exe.slice();
+    bad[bad.length - 300] ^= 1;
+    const ba = (await openInnoSetup(file(bad, 'setup.exe')))!;
+    await expect(ba.read(ba.entries[0]!)).rejects.toThrow(/контрольная сумма|zlib|data|incorrect/i);
+    // an .exe that is not an installer gives nothing
+    expect(await openInnoSetup(file(new Uint8Array([0x4d, 0x5a, ...new Array(200).fill(0)]), 'game.exe'))).toBeNull();
+    // the session: a game installer — the .pak inside is mounted, the model is found
+    const { s } = newSession('quake');
+    expect(s.registry.containerExtensions()).toEqual(expect.arrayContaining(['exe']));
+    const pak = makePak({ 'gfx/palette.lmp': new Uint8Array(768), 'progs/ogre.mdl': u8(makeQuakeMdl()) });
+    const inst = await makeInnoSetup({ '{app}\\id1\\pak0.pak': u8(pak), '{app}\\quake.exe': enc('MZ') }, { sliceSize: 4000, name: 'setup_quake' });
+    await s.addFiles([file(inst.exe, 'setup_quake.exe'), ...Object.entries(inst.slices).map(([n, u]) => file(u, n))]);
+    expect(s.archives.map((x) => x.kind)).toEqual(['inno', 'pak']);
+    expect(s.archiveModels().items.map((i) => i.entry.path)).toEqual(['progs/ogre.mdl']);
+  });
+
   it('clearResources: закрывает архивы, папки, спутники и текстуры — ресурсы игр не смешиваются', async () => {
     const pal = new Uint8Array(768);
     const { s, log } = newSession('quake');

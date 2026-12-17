@@ -78,6 +78,8 @@ export interface ArchivePlugin {
    * A function decides by file name (ZIP: a .zip is a container, a .pk3 is a game archive).
    */
   container?: boolean | ((name: string) => boolean);
+  /** Inside other containers, only files with such names are tried as nested containers (installers: setup*.exe, not every .exe of a game). */
+  nested?: RegExp;
   sniff?(head: Uint8Array, name: string): number;
   /** null: the file is part of another archive (for example *_001.vpk) and is skipped. */
   open(file: BlobFile, siblings: readonly BlobFile[]): Promise<Archive | null>;

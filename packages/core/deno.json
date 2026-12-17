@@ -8,6 +8,8 @@
     "./archives/cdimage": "./src/archives/cdimage.ts",
     "./archives/common": "./src/archives/common.ts",
     "./archives/folder": "./src/archives/folder.ts",
+    "./archives/inno-setup": "./src/archives/inno-setup.ts",
+    "./archives/inno": "./src/archives/inno.ts",
     "./archives/rar": "./src/archives/rar.ts",
     "./archives/sevenzip": "./src/archives/sevenzip.ts",
     "./archives/xiso": "./src/archives/xiso.ts",

@@ -76,6 +76,22 @@ export const coreEngine: EnginePlugin = defineEngine({
         return openRar(rarVolumes(file, siblings));
       },
     },
+    {
+      // a game installer made with Inno Setup (GOG, repacks, patches): the files it would install, with setup-1.bin… next to it
+      id: 'inno',
+      title: 'Установщик Inno Setup (setup.exe и setup-1.bin…; версии 1.3–7.2)',
+      engine: 'core',
+      extensions: ['exe'],
+      companionNames: /-\d+[a-z]?\.bin$/i,
+      sniff: (h) => (hasMagic(h, 'MZ') || hasMagic(h, 'Inno Setup') ? 0.5 : 0),
+      container: true,
+      nested: /(setup|install)[^/]*\.exe$/i,
+      // an .exe that is not an Inno Setup installer gives nothing (null), not an error: game executables are selected as companions too
+      open: async (file, siblings) => {
+        const { openInnoSetup } = await import('./archives/inno');
+        return openInnoSetup(file, siblings);
+      },
+    },
   ],
   exporters: [
     {

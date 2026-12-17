@@ -145,9 +145,20 @@ export class ViewerSession {
     const isCompanion = (f: BlobFile) => this.registry.archives.some((a) => a.companionExtensions?.includes(extOf(f.name)) || a.companionNames?.test(baseName(f.name)));
     for (const f of files) if (isCompanion(f) && !this.companions.some((c) => c.name === f.name && c.size === f.size)) this.companions.push(f);
     const all = [...files, ...this.companions.filter((c) => !files.includes(c))];
-    if (files.every(isCompanion)) { this.status(tr('session.companions', { list: files.map((f) => f.name).join(', ') })); return; }
+    // a companion that is also a primary archive by extension and signature (XR_3DA.exe vs an Inno Setup installer) is tried;
+    // the others (setup-1.bin next to an installer, .dir of IMG) are not opened on their own
+    const companionOnly = new Set<BlobFile>();
+    for (const f of files) {
+      if (!isCompanion(f)) continue;
+      const cands = this.registry.archives.filter((a) => a.extensions.includes(extOf(f.name)));
+      const head = cands.some((a) => a.sniff) ? new Uint8Array(await f.slice(0, 64).arrayBuffer()) : null;
+      if (!cands.some((a) => !a.sniff || a.sniff(head!, f.name) > 0)) companionOnly.add(f);
+    }
+    const companionsStatus = () => this.status(tr('session.companions', { list: files.map((f) => f.name).join(', ') }));
+    if (files.every((f) => companionOnly.has(f))) { companionsStatus(); return; }
     try {
       for (const [i, f] of files.entries()) {
+        if (companionOnly.has(f)) continue;
         try {
           const plugin = await this.registry.archiveFor(f);
           if (!plugin) continue; // a companion (.dir) or an unknown format
@@ -166,6 +177,7 @@ export class ViewerSession {
         }
       }
     } finally { this.progress(); }
+    if (!opened && !skipped.length && files.every(isCompanion)) { companionsStatus(); return; }
     if (skipped.length) {
       this.archivesChanged(tr('session.archivesSkipped', { n: this.archives.length, k: skipped.length, list: skipped.slice(0, 3).join('; ') + (skipped.length > 3 ? '…' : '') }));
       if (!opened) this.status(tr('session.archiveError', { error: skipped.slice(0, 3).join('; ') }), true);
@@ -200,8 +212,10 @@ export class ViewerSession {
     // nested containers (an .iso in a .7z, a .zip of the game in a folder) open like game archives
     const budget = { left: UNPACK_BUDGET };
     // only inside images and archives: a game folder with stray .zip/.iso next to it is not unpacked
-    const isCont = (name: string) => folder.kind !== 'folder' && this.registry.archives.some((a) => this.registry.isContainerPlugin(a, name) && a.extensions.includes(extOf(name)));
+    const isCont = (name: string) => folder.kind !== 'folder' && this.registry.archives.some((a) => this.registry.isContainerPlugin(a, name) && a.extensions.includes(extOf(name)) && (!a.nested || a.nested.test(baseName(name))));
     const exts = new Set(this.registry.archives.filter((a) => a.openFromFolder || (a.container && folder.kind !== 'folder')).flatMap((a) => a.extensions));
+    // an extension that only nested containers use (.exe of installers): the name decides before the file is unpacked
+    const wanted = (path: string) => this.registry.archives.some((a) => a.extensions.includes(extOf(path)) && (a.openFromFolder || (a.container && folder.kind !== 'folder' && (!a.nested || a.nested.test(baseName(path))))));
     // companion files (.dat for Far Cry 2 .fat) are passed along with archives and are not opened on their own
     const companions = new Set(this.registry.archives.filter((a) => a.openFromFolder).flatMap((a) => a.companionExtensions ?? []));
     const companionNames = this.registry.archives.filter((a) => a.openFromFolder && a.companionNames).map((a) => a.companionNames!);
@@ -209,7 +223,7 @@ export class ViewerSession {
     this.progress(tr('session.findArchives'));
     for (const e of folder.entries) {
       if ((companions.has(extOf(e.path)) && !exts.has(extOf(e.path))) || companionNames.some((r) => r.test(baseName(e.path)))) { const f = await this.entryBlob(folder, e, budget); if (f) extra.push(f); continue; }
-      if (!exts.has(extOf(e.path))) continue;
+      if (!exts.has(extOf(e.path)) || !wanted(e.path)) continue;
       const f = await this.entryBlob(folder, e, budget);
       // another engine's archives may have the same extension (X-Ray .db): leave them alone
       const plugin = f ? await this.registry.archiveFor(f) : null;
