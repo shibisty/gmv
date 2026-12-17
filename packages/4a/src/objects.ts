@@ -5,7 +5,7 @@ import { quicklzDecompress } from './quicklz';
 import type { InstancedScene, Mesh, PlacementRange } from '@gmvjs/core/types';
 import { metroEntities, parseMetroConfig, type MetroEntity } from './config';
 import { metroEntitiesNoDebug } from './levelbin-ll';
-import { partsToMeshes, readMetroModel, type MetroPart } from './model';
+import { applyMetroPreset, isCollisionPart, partsToMeshes, readMetroModel, type MetroModelData, type MetroPart } from './model';
 
 export function unpackLevelBin(u: Uint8Array): Uint8Array {
   if (u.length >= 8 && u[0] === 0x6c && u[1] === 0x65 && u[2] === 0x76 && u[3] === 0x6c) { // «levl»
@@ -35,7 +35,7 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
     for (let p = byId.get(e.parent), g = 0; p && g < 64; p = p.parent === 0xffff ? undefined : byId.get(p.parent), g++) if (HOLDER.test(p.cls)) return false;
     return true;
   };
-  const cache = new Map<string, MetroPart[] | null>(), missing = new Set<string>();
+  const cache = new Map<string, MetroPart[] | null>(), files = new Map<string, MetroModelData | null>(), missing = new Set<string>();
   const groups = new Map<string, { texture: string; shader: string; material: string; pos: number[]; nor: number[]; uv: number[]; idx: number[] }>();
   const protoOf = new Map<string, number>(), instances: InstancedScene = { meshes: [], protos: [], placements: [] };
   const groupIndex = (k: string) => [...groups.keys()].indexOf(k);
@@ -45,15 +45,20 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
     if (e.parent !== 0xffff && !(nd && showAttached(e))) { attached++; continue; }
     if (e.visual.startsWith('$')) continue; // $edit_geom: editor geometry
     // "static\\…\\trash_01@wet": the part after @ is a model preset (wet, bloody, armour colour…); the file is without it
-    const key = e.visual.split('@')[0]!.toLowerCase().replace(/\\/g, '/');
+    const [file0 = '', presetName] = e.visual.toLowerCase().replace(/\\/g, '/').split('@'), file = file0, key = presetName ? `${file}@${presetName}` : file;
     let parts = cache.get(key);
     if (parts === undefined) {
-      const u = await read(key + '.model');
-      parts = null;
-      if (u) {
-        try { parts = (await readMetroModel(u, read)).parts; } catch { parts = null; }
+      let data = files.get(file);
+      if (data === undefined) {
+        const u = await read(file + '.model');
+        data = null;
+        if (u) { try { data = await readMetroModel(u, read); } catch { data = null; } }
+        files.set(file, data);
       }
-      if (!parts?.length) { missing.add(key); parts = null; }
+      // collision parts are not drawn; a preset (wet, bloody…) changes textures by surface name
+      const own = data?.parts.filter((p) => !isCollisionPart(p)) ?? [];
+      parts = own.length ? applyMetroPreset(own, data!.presets?.find((x) => x.name.toLowerCase() === presetName)) : null;
+      if (!parts) missing.add(file);
       cache.set(key, parts);
     }
     if (!parts) continue;

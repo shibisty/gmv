@@ -108,16 +108,28 @@ export function metroEntity(name: string, cls: string, visual: string, pose: num
 }
 
 /** Static .model: one mesh, a triangle in the XY plane. */
-export function makeStaticModel(texture = 'props\\box'): Uint8Array {
+export function makeStaticModel(texture = 'props\\box', opt: { surfaces?: string[]; presets?: Array<{ name: string; overrides: string[][] }> } = {}): Uint8Array {
   const vb = new Bin().u32(2).u32(3);
   for (const [x, y, u, v] of [[0, 0, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1]]) vb.f32s(x!, y!, 0).u8(127).u8(127).u8(0).u8(0).u32(0).u32(0).f32s(u!, v!);
-  const mesh = new Bin();
-  chunkOf(mesh, 1, new Bin().u16(7).u16(0xffff).zeros(60));
-  chunkOf(mesh, 2, new Bin().cstr(texture).cstr('geometry\\default').cstr('materials\\wood'));
-  chunkOf(mesh, 3, vb);
-  chunkOf(mesh, 4, new Bin().u32(3).u16(0).u16(1).u16(2));
-  const meshes = chunkOf(new Bin(), 0, mesh);
-  return chunkOf(new Bin(), 9, meshes).toU8();
+  const meshes = new Bin();
+  // Last Light / Redux: a 4th string is the surface name (presets change texture and shader by it), "collision_part_N" — collision
+  for (const [i, surface] of (opt.surfaces ?? [null]).entries()) {
+    const mesh = new Bin();
+    chunkOf(mesh, 1, new Bin().u16(7).u16(0xffff).zeros(60));
+    const tx = new Bin().cstr(texture).cstr('geometry\\default').cstr('materials\\wood');
+    if (surface !== null) tx.cstr(surface).u8(2).u8(4).u8(0);
+    chunkOf(mesh, 2, tx);
+    chunkOf(mesh, 3, vb);
+    chunkOf(mesh, 4, new Bin().u32(3).u16(0).u16(1).u16(2));
+    chunkOf(meshes, i, mesh);
+  }
+  const out = chunkOf(new Bin(), 9, meshes);
+  if (opt.presets) {
+    const pb = new Bin().u16(opt.presets.length);
+    for (const p of opt.presets) { pb.cstr(p.name).cstr('').cstr('').u16(p.overrides.length); for (const o of p.overrides) for (const x of o) pb.cstr(x); }
+    chunkOf(out, 0x20, pb);
+  }
+  return out.toU8();
 }
 
 /** Skinned model: .model (skeleton + mesh name), .mesh (two bone vertices), .skeleton (a root and a child). */

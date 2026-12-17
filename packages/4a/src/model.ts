@@ -36,6 +36,8 @@ const nrm = (dv: DataView, o: number, out: number[]) => {
 
 export interface MetroPart {
   texture: string; shader: string; material: string;
+  /** Last Light / Redux: surface name (m_<texture>, head_umtl…) — presets change texture and shader by it; "collision_part_N" — collision. */
+  surface?: string;
   pos: number[]; nor: number[]; uv: number[]; idx: number[];
   /** For skinned meshes: 4 skeleton bone numbers and weights per vertex. */
   bones?: number[]; weights?: number[];
@@ -48,8 +50,9 @@ export function parseMetroMeshes(model9: Uint8Array): MetroPart[] {
     const sub = metroChunks(m.data), tx = sub.find((c) => c.id === 2), sv = sub.find((c) => c.id === 3), dvb = sub.find((c) => c.id === 5);
     const vbIdx = sub.findIndex((c) => c.id === 3 || c.id === 5), ib = vbIdx >= 0 ? sub[vbIdx + 1] : undefined;
     if ((!sv && !dvb) || !ib) continue;
-    const [texture = '', shader = '', material = ''] = tx ? cstrs(tx.data) : [];
+    const [texture = '', shader = '', material = '', surface = ''] = tx ? cstrs(tx.data) : [];
     const part: MetroPart = { texture, shader, material, pos: [], nor: [], uv: [], idx: [] };
+    if (/^[\w.\\/-]+$/.test(surface)) part.surface = surface;
     if (sv) {
       const d = dvOf(sv.data), n = d.getUint32(4, true);
       for (let i = 0; i < n && 8 + i * 32 + 32 <= sv.data.length; i++) {
@@ -202,6 +205,39 @@ function skeletonNodes(bones: MetroBone[]): SkeletonNode[] {
   });
 }
 
+/** Collision geometry inside a Last Light / Redux model (surface "collision_part_N"): not shown by default. */
+export const isCollisionPart = (p: MetroPart): boolean => /^collision/i.test(p.surface ?? '');
+
+/** Model preset (chunk 0x20): "wet", "bloody", a character's head; changes texture and shader of surfaces by name. */
+export interface MetroPreset { name: string; voice: string; overrides: Array<{ surface: string; texture: string; shader: string }> }
+
+/** Chunk 0x20: u16 count; preset = name\0, \0, voice\0, u16 count, (surface\0 texture\0 shader\0) × count. */
+export function parseMetroPresets(u: Uint8Array): MetroPreset[] {
+  const dv = dvOf(u), dec = new TextDecoder('windows-1251'), out: MetroPreset[] = [];
+  let p = 0;
+  const str = () => { let e = p; while (e < u.length && u[e]) e++; if (e >= u.length) throw new Error('preset'); const s = dec.decode(u.subarray(p, e)); p = e + 1; return s; };
+  const u16 = () => { if (p + 2 > u.length) throw new Error('preset'); const v = dv.getUint16(p, true); p += 2; return v; };
+  try {
+    const n = u16();
+    for (let i = 0; i < n; i++) {
+      const name = str(); str(); const voice = str(), k = u16(), overrides: MetroPreset['overrides'] = [];
+      for (let j = 0; j < k; j++) overrides.push({ surface: str().toLowerCase(), texture: str(), shader: str() });
+      out.push({ name, voice, overrides });
+    }
+  } catch { return out; }
+  return out;
+}
+
+/** Parts with the preset's texture and shader (by surface name; an empty string keeps the part's own). */
+export function applyMetroPreset(parts: MetroPart[], preset: MetroPreset | undefined): MetroPart[] {
+  if (!preset) return parts;
+  const by = new Map(preset.overrides.map((o) => [o.surface, o]));
+  return parts.map((p) => {
+    const o = p.surface ? by.get(p.surface.toLowerCase()) : undefined;
+    return o ? { ...p, texture: o.texture || p.texture, shader: o.shader || p.shader } : p;
+  });
+}
+
 export function partsToMeshes(parts: MetroPart[], skinned: boolean, keepEmpty = false): Mesh[] {
   return parts.filter((p) => keepEmpty || p.idx.length).map((p) => {
     const n = p.pos.length / 3, bone = new Float32Array(n * 4), weight = new Float32Array(n * 4);
@@ -211,7 +247,7 @@ export function partsToMeshes(parts: MetroPart[], skinned: boolean, keepEmpty = 
       pos: Float32Array.from(p.pos), nor: Float32Array.from(p.nor), uv: Float32Array.from(p.uv), bone, weight,
       indices: n > 65535 ? Uint32Array.from(p.idx) : Uint16Array.from(p.idx), skinned: skinned && !!p.bones,
       alphaTest: /aref|wallmark|alpha/i.test(p.shader) || undefined,
-      defaultHidden: /^\$|^light\\/i.test(p.texture) || undefined,
+      defaultHidden: /^\$|^light\\/i.test(p.texture) || isCollisionPart(p) || undefined,
     };
   });
 }
@@ -233,6 +269,8 @@ export interface MetroModelData {
   missing: string[];
   /** Last Light / Redux, chunk 0x22: the character's face animations instead of the generic ones (face_idle_0 → face_idle_miller). */
   faceMotions?: Array<[string, string]>;
+  /** Chunk 0x20: presets (wet, bloody, character heads). */
+  presets?: MetroPreset[];
 }
 
 /**
@@ -258,6 +296,8 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
     try { const info = parseMetroEmbeddedSkeleton(emb.data); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; res.skeletonName = 'встроенный'; }
     catch (e) { res.missing.push(`скелет: ${(e as Error).message}`); }
   }
+  const pre = top.find((c) => c.id === 0x20);
+  if (pre) { const list = parseMetroPresets(pre.data); if (list.length) res.presets = list; }
   const face = top.find((c) => c.id === 0x22);
   if (face && face.data.length > 2) {
     // u16 pair count, then pairs "generic name\0character's name\0"
@@ -309,10 +349,11 @@ function topoOrder(bones: MetroBone[]): { sorted: MetroBone[]; remap: number[] }
   return { sorted: order.map((i) => bones[i]!), remap };
 }
 
-export function metroModelFromData(d: MetroModelData, name: string): Model {
+export function metroModelFromData(d: MetroModelData, name: string, presetName?: string): Model {
   const skinned = !!d.bones && d.parts.some((p) => p.bones);
   const topo = skinned ? topoOrder(d.bones!) : null;
-  const meshes = partsToMeshes(d.parts, skinned);
+  const preset = d.presets?.find((x) => x.name.toLowerCase() === presetName?.toLowerCase());
+  const meshes = partsToMeshes(applyMetroPreset(d.parts, preset), skinned);
   if (topo) for (const m of meshes) if (m.skinned) for (let i = 0; i < m.bone.length; i++) m.bone[i] = topo.remap[m.bone[i]!] ?? 0;
   if (!meshes.length) throw new Error(`В модели 4A нет геометрии${d.missing.length ? ` (не найдены: ${d.missing.join(', ')})` : ''}`);
   const sk = topo ? new NodeSkeleton(skeletonNodes(topo.sorted)) : null;
@@ -325,6 +366,10 @@ export function metroModelFromData(d: MetroModelData, name: string): Model {
     ...(d.missing.length ? [`Не найдены: ${d.missing.join(', ')} — откройте content.vfi или папку content`] : []),
   ];
   const model: Model = { meshes, skeleton: sk, motions: [], bounds: sk ? skinnedBounds(sk, meshes) : boundsOf(meshes), flipZ: true, info };
+  if (d.presets?.length) {
+    model.options = [{ id: 'preset', label: 'Вариант', value: preset?.name ?? '', values: [{ id: '', label: 'основной' }, ...d.presets.map((x) => ({ id: x.name, label: x.name }))] }];
+    info.push(`Вариантов: ${d.presets.length}${preset ? `, показан ${preset.name}` : ''}`);
+  }
   if (topo) {
     const remap = (b: number) => topo.remap[b] ?? -1;
     const rest = (b: number) => {
@@ -445,5 +490,5 @@ export async function loadMetroModel(main: VFile, ctx: LoadContext): Promise<Mod
     return sib ? new Uint8Array(sib) : null;
   };
   const d = await readMetroModel(new Uint8Array(await main.arrayBuffer()), read);
-  return metroModelFromData(d, main.path ?? main.name);
+  return metroModelFromData(d, main.path ?? main.name, ctx.options?.preset);
 }

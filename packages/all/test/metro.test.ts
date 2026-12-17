@@ -144,6 +144,22 @@ describe('4A Engine (Metro 2033)', () => {
     }
   });
 
+  it('пресеты модели (0x20): текстура и шейдер по имени поверхности; часть collision_part скрыта, в уровне не ставится; визуал «…@пресет»', async () => {
+    const { makeLevelBinLL } = await import('@gmvjs/test-utils/metro');
+    const { crc32str } = await import('../../4a/src/levelbin-ll');
+    const box = makeStaticModel('props\\box', { surfaces: ['m_box', 'collision_part_0'], presets: [{ name: 'wet', overrides: [['m_box', 'props\\box_wet', 'geometry\\default_wet']] }] });
+    const d = await readMetroModel(box, async () => null);
+    expect([d.parts.map((p) => p.surface), d.presets!.map((p) => p.name)]).toEqual([['m_box', 'collision_part_0'], ['wet']]);
+    const plain = metroModelFromData(d, 'box'), wet = metroModelFromData(d, 'box', 'wet');
+    expect(plain.meshes.map((m) => [m.texture, !!m.defaultHidden])).toEqual([['props\\box', false], ['props\\box', true]]);
+    expect(wet.meshes.map((m) => [m.texture, m.shader])).toEqual([['props\\box_wet', 'geometry\\default_wet'], ['props\\box', 'geometry\\default']]);
+    expect(plain.options![0]!.values.map((v) => v.id)).toEqual(['', 'wet']);
+    const bin = makeLevelBinLL([{ cls: 'STATICPROP', name: 'a', visual: 'static\\props\\box@wet', pose: IDENT, id: 1 }, { cls: 'STATICPROP', name: 'b', visual: 'static\\props\\box', pose: IDENT, id: 2 }], true, crc32str);
+    const r = await placeLevelObjects(bin, async (rel) => (rel === 'static/props/box.model' ? box : null));
+    expect(r.instances.protos.map((p) => [p.name, p.parts.length])).toEqual([['static/props/box@wet', 1], ['static/props/box', 1]]);
+    expect(r.meshes.map((m) => m.texture).sort()).toEqual(['props\\box', 'props\\box_wet']);
+  });
+
   it('уровень из .vfi: геометрия + объекты level.bin; .model открывается с .mesh и .skeleton из архива', async () => {
     const { level, geom } = makeMetroLevel(), sk = makeSkinnedModel();
     const bin = packLevelBin(makeMetroConfig([['entities', 'array', [['count', 'u32', 1], metroEntity('a', 'STATICPROP', 'static\\props\\box', IDENT)]]]));
