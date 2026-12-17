@@ -414,11 +414,12 @@ export function makeM2(opt: { redux: boolean; crc: number; frames: number; flags
 }
 
 /** *.skeleton.bin (flags 0x14: string table, no sections): version, crc, facefx, motions, bones { name, parent, q, t, u16 }. */
-export function makeSkeletonBin(crc: number, motions: string, bones: Array<{ name: string; parent: string; q: number[]; t: number[] }>): Uint8Array {
+export function makeSkeletonBin(crc: number, motions: string, bones: Array<{ name: string; parent: string; q: number[]; t: number[] }>, locators: Array<{ name: string; parent: string; q: number[]; t: number[] }> = []): Uint8Array {
   const strs: string[] = [], id = (s: string) => { let i = strs.indexOf(s); if (i < 0) { i = strs.length; strs.push(s); } return i; };
   const data = new Bin().u32(8).u32(crc).u32(id('')).u32(id(motions)).u32(bones.length);
   for (const b of bones) data.u32(id(b.name)).u32(id(b.parent)).f32s(...b.q, ...b.t).u16(0);
-  data.u32(0); // locators
+  data.u32(locators.length); // locators: 37 bytes
+  for (const b of locators) data.u32(id(b.name)).u32(id(b.parent)).f32s(...b.q, ...b.t).u8(0);
   const st = new Bin().u32(strs.length);
   for (const s of strs) st.cstr(s);
   const out = new Bin().u8(0x14);
@@ -428,7 +429,7 @@ export function makeSkeletonBin(crc: number, motions: string, bones: Array<{ nam
 
 // ---------- Last Light / Redux level.bin (no debug names) ----------
 
-export interface LlEntity { cls: string; name: string; visual: string; pose: number[]; id: number; parent?: number; /** bytes of class fields before the uobject part */ pre?: number }
+export interface LlEntity { cls: string; name: string; visual: string; pose: number[]; id: number; parent?: number; /** bytes of class fields before the uobject part */ pre?: number; /** attachment bone / locator */ attBone?: string }
 
 /**
  * level.bin of Last Light (redux = false: flags 4, a flags byte in every section) or Redux (flags 0x24, a wrapping section):
@@ -444,7 +445,7 @@ export function makeLevelBinLL(ents: LlEntity[], redux: boolean, crc32: (s: stri
   };
   const els = new Bin().u32(0xffffffff);
   for (const e of ents) {
-    const b = new Bin().u32(crc32(e.cls)).u32(0).u32(id('')).u16(e.id).u16(e.parent ?? 0xffff).f32s(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0).zeros(e.pre ?? 0);
+    const b = new Bin().u32(crc32(e.cls)).u32(0).u32(id(e.attBone ?? '')).u16(e.id).u16(e.parent ?? 0xffff).f32s(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0).zeros(e.pre ?? 0);
     const p = e.pose;
     b.u32(id(e.name)).u8(0).u8(0).f32s(p[0]!, p[1]!, p[2]!, p[4]!, p[5]!, p[6]!, p[8]!, p[9]!, p[10]!, p[12]!, p[13]!, p[14]!).u32(id(e.visual)).u16(0).zeros(8);
     els.bytes(sec(0, b.toU8()));

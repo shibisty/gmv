@@ -141,6 +141,9 @@ export interface MetroEntity {
   /** Model: "static\…", "dynamic\…" relative to content/meshes, without extension. */
   visual: string;
   fields: CfgNode[];
+  /** Last Light / Redux: attachment bone or locator of the parent's model and the offset from it (row-vector 4×4). */
+  attBone?: string;
+  attOffset?: number[];
 }
 
 /** Level objects (level.bin / level.add.bin). */
@@ -157,6 +160,7 @@ export function metroEntities(cfg: MetroConfig): MetroEntity[] {
     out.push({
       name: cfgStr(f, 'name') || e.name, cls: cfgStr(f, 'class'), staticData: cfgStr(f, 'static_data_key'),
       id: cfgNum(f, 'id'), parent: cfgGet(f, 'parent_id') ? cfgNum(f, 'parent_id') : 0xffff, pose: pose ?? null, visual: cfgStr(f, 'visual'), fields: f,
+      attBone: cfgStr(f, 'att_bone_id'), attOffset: (mats.find((x) => x.name === 'att_offset')?.value as number[] | undefined) ?? undefined,
     });
   }
   return out;

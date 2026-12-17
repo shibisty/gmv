@@ -160,6 +160,25 @@ describe('4A Engine (Metro 2033)', () => {
     expect(r.meshes.map((m) => m.texture).sort()).toEqual(['props\\box', 'props\\box_wet']);
   });
 
+  it('level.bin LL/Redux: вещь на персонаже ставится по локатору его скелета в позе привязки, без кости — скрыта', async () => {
+    const { makeLevelBinLL, makeSkeletonBin } = await import('@gmvjs/test-utils/metro');
+    const { crc32str } = await import('../../4a/src/levelbin-ll');
+    const id = [0, 0, 0, 1];
+    const sb = makeSkeletonBin(0x77, 'test\\rig', [{ name: 'a_child', parent: 'root', q: id, t: [1, 0, 0] }, { name: 'root', parent: '', q: id, t: [0, 1, 0] }],
+      [{ name: 'loc_hat', parent: 'root', q: id, t: [0, 2, 0] }]);
+    const { model, mesh } = makeSkinnedModel(), box = makeStaticModel();
+    const files: Record<string, Uint8Array> = { 'dynamic/test/body.mesh': mesh, 'dynamic/test/rig.skeleton.bin': sb, 'dynamic/test/npc.model': model, 'static/props/box.model': box };
+    const at = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
+    const bin = makeLevelBinLL([
+      { cls: 'NPC_FX', name: 'npc', visual: 'dynamic\\test\\npc', pose: at(10), id: 1 },
+      { cls: 'EFFECT', name: 'hat', visual: 'static\\props\\box', pose: at(99), id: 2, parent: 1, attBone: 'loc_hat' },
+      { cls: 'WEAPON_AK_74', name: 'ak', visual: 'static\\props\\box', pose: at(50), id: 3, parent: 1 },
+    ], false, crc32str);
+    const r = await placeLevelObjects(bin, async (rel) => files[rel] ?? null);
+    expect(r.instances.placements.map((p) => [p.name, p.pose.slice(12, 15)])).toEqual([['npc', [10, 0, 0]], ['hat', [10, 3, 0]]]);
+    expect(r.info.join('\n')).toMatch(/по костям: 1\n.*не показаны: 1/);
+  });
+
   it('уровень из .vfi: геометрия + объекты level.bin; .model открывается с .mesh и .skeleton из архива', async () => {
     const { level, geom } = makeMetroLevel(), sk = makeSkinnedModel();
     const bin = packLevelBin(makeMetroConfig([['entities', 'array', [['count', 'u32', 1], metroEntity('a', 'STATICPROP', 'static\\props\\box', IDENT)]]]));

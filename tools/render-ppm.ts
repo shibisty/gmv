@@ -1,7 +1,7 @@
 // Debugging: a simple software render of a model to PPM (without a browser). Not part of the build.
 import { writeFileSync } from 'node:fs';
 import type { Model } from '../packages/core/src/index';
-export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: number; zUp?: boolean; tex?: Map<number, { width: number; height: number; rgba?: Uint8Array }>; clipY?: number; W?: number; H?: number; focus?: { center: number[]; size: number } } = {}) {
+export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: number; zUp?: boolean; tex?: Map<number, { width: number; height: number; rgba?: Uint8Array }>; clipY?: number; W?: number; H?: number; focus?: { center: number[]; size: number }; box?: { min: number[]; max: number[] } } = {}) {
   const W = opt.W ?? 900, H = opt.H ?? 700, zb = new Float32Array(W * H).fill(-1e9), img = Buffer.alloc(W * H * 3, 40);
   // skeleton: vertices in the current pose (as in the shader: the weighted sum of skin matrices)
   const posed = m.meshes.map((me) => {
@@ -42,6 +42,7 @@ export function renderPPM(m: Model, out: string, opt: { yaw?: number; pitch?: nu
       const ids = [me.indices[i]!, me.indices[i + 1]!, me.indices[i + 2]!];
       const P = posed[mi]!;
       if (opt.clipY !== undefined && ids.some((v) => P[v * 3 + 1]! > opt.clipY!)) continue; // cut: remove everything above (ceilings)
+      if (opt.box && ids.some((v) => [0, 1, 2].some((k) => P[v * 3 + k]! < opt.box!.min[k]! || P[v * 3 + k]! > opt.box!.max[k]!))) continue;
       const p = ids.map((v) => tr(P[v * 3]!, P[v * 3 + 1]!, P[v * 3 + 2]!));
       const e1 = [0, 1, 2].map((k) => P[ids[1]! * 3 + k]! - P[ids[0]! * 3 + k]!), e2 = [0, 1, 2].map((k) => P[ids[2]! * 3 + k]! - P[ids[0]! * 3 + k]!);
       const nx = e1[1]! * e2[2]! - e1[2]! * e2[1]!, ny = e1[2]! * e2[0]! - e1[0]! * e2[2]!, nz = e1[0]! * e2[1]! - e1[1]! * e2[0]!;

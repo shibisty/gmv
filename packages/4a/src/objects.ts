@@ -5,7 +5,15 @@ import { quicklzDecompress } from './quicklz';
 import type { InstancedScene, Mesh, PlacementRange } from '@gmvjs/core/types';
 import { metroEntities, parseMetroConfig, type MetroEntity } from './config';
 import { metroEntitiesNoDebug } from './levelbin-ll';
-import { applyMetroPreset, isCollisionPart, partsToMeshes, readMetroModel, type MetroModelData, type MetroPart } from './model';
+import { applyMetroPreset, isCollisionPart, metroAttachMatrix, partsToMeshes, readMetroModel, type MetroModelData, type MetroPart } from './model';
+
+const IDENT16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+/** Product of 4×4 matrices in the row-vector layout (v·a·b): rows, translation in the last row. */
+function rowMul(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
+  const o = new Array<number>(16).fill(0);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) for (let k = 0; k < 4; k++) o[r * 4 + c] += a[r * 4 + k]! * b[k * 4 + c]!;
+  return o;
+}
 
 export function unpackLevelBin(u: Uint8Array): Uint8Array {
   if (u.length >= 8 && u[0] === 0x6c && u[1] === 0x65 && u[2] === 0x76 && u[3] === 0x6c) { // «levl»
@@ -27,34 +35,57 @@ export interface PlacedObjects { meshes: Mesh[]; info: string[]; entities: Metro
 export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => Promise<Uint8Array | null>): Promise<PlacedObjects> {
   const raw = unpackLevelBin(bin), nd = metroEntitiesNoDebug(raw);
   const ents = nd ? nd.entities : metroEntities(parseMetroConfig(raw));
-  // Last Light / Redux keep the world pose of attached objects too: lamps on cables, props on a railcar are shown,
-  // things held by characters and weapon parts are not (characters stand in the bind pose here)
-  const byId = new Map(ents.map((e) => [e.id, e]));
-  const showAttached = (e: MetroEntity): boolean => {
-    if (!e.pose || e.pose.slice(12, 15).every((v) => Math.abs(v) < 1e-4)) return false;
-    for (let p = byId.get(e.parent), g = 0; p && g < 64; p = p.parent === 0xffff ? undefined : byId.get(p.parent), g++) if (HOLDER.test(p.cls)) return false;
-    return true;
-  };
   const cache = new Map<string, MetroPart[] | null>(), files = new Map<string, MetroModelData | null>(), missing = new Set<string>();
+  const fileOf = (visual: string) => visual.toLowerCase().replace(/\\/g, '/').split('@')[0]!;
+  const modelData = async (file: string): Promise<MetroModelData | null> => {
+    let data = files.get(file);
+    if (data === undefined) {
+      const u = await read(file + '.model');
+      data = null;
+      if (u) { try { data = await readMetroModel(u, read); } catch { data = null; } }
+      files.set(file, data);
+    }
+    return data;
+  };
+  // World pose. Last Light / Redux keep the world pose of attached objects too (lamps on cables, props on a railcar).
+  // Things on characters, monsters and weapons: by the attachment bone or locator of the holder's model in the bind pose
+  // (characters stand in it here) — helmets, gas masks, head lamps, pouches; without a bone (a weapon in the slot) not shown.
+  const byId = new Map(ents.map((e) => [e.id, e])), worlds = new Map<MetroEntity, Promise<number[] | null>>();
+  let onBone = 0;
+  const worldOf = (e: MetroEntity, depth = 0): Promise<number[] | null> => {
+    let w = worlds.get(e);
+    if (!w) worlds.set(e, (w = (async () => {
+      if (e.parent === 0xffff) return e.pose;
+      const p = byId.get(e.parent);
+      if (!p || depth > 64) return null;
+      const wp = await worldOf(p, depth + 1);
+      if (!wp) return null;
+      if (HOLDER.test(p.cls) || !nd) {
+        if (!e.attBone || !p.visual) return null;
+        const data = await modelData(fileOf(p.visual)), b = data ? metroAttachMatrix(data, e.attBone) : null;
+        if (!b) return null;
+        onBone++;
+        return rowMul(rowMul(e.attOffset ?? IDENT16, b), wp);
+      }
+      if (!e.pose || e.pose.slice(12, 15).every((v) => Math.abs(v) < 1e-4)) return null;
+      return e.pose;
+    })()));
+    return w;
+  };
   const groups = new Map<string, { texture: string; shader: string; material: string; pos: number[]; nor: number[]; uv: number[]; idx: number[] }>();
   const protoOf = new Map<string, number>(), instances: InstancedScene = { meshes: [], protos: [], placements: [] };
   const groupIndex = (k: string) => [...groups.keys()].indexOf(k);
   let placed = 0, tris = 0, attached = 0;
   for (const e of ents) {
     if (!e.visual || !e.pose || SKIP.has(e.cls)) continue;
-    if (e.parent !== 0xffff && !(nd && showAttached(e))) { attached++; continue; }
+    const M = await worldOf(e);
+    if (!M) { attached++; continue; }
     if (e.visual.startsWith('$')) continue; // $edit_geom: editor geometry
     // "static\\…\\trash_01@wet": the part after @ is a model preset (wet, bloody, armour colour…); the file is without it
     const [file0 = '', presetName] = e.visual.toLowerCase().replace(/\\/g, '/').split('@'), file = file0, key = presetName ? `${file}@${presetName}` : file;
     let parts = cache.get(key);
     if (parts === undefined) {
-      let data = files.get(file);
-      if (data === undefined) {
-        const u = await read(file + '.model');
-        data = null;
-        if (u) { try { data = await readMetroModel(u, read); } catch { data = null; } }
-        files.set(file, data);
-      }
+      const data = await modelData(file);
       // collision parts are not drawn; a preset (wet, bloody…) changes textures by surface name
       const own = data?.parts.filter((p) => !isCollisionPart(p)) ?? [];
       parts = own.length ? applyMetroPreset(own, data!.presets?.find((x) => x.name.toLowerCase() === presetName)) : null;
@@ -62,7 +93,6 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
       cache.set(key, parts);
     }
     if (!parts) continue;
-    const M = e.pose;
     let pi = protoOf.get(key);
     if (pi === undefined) {
       pi = instances.protos.length;
@@ -105,7 +135,8 @@ export async function placeLevelObjects(bin: Uint8Array, read: (rel: string) => 
   const withVisual = ents.filter((e) => e.visual).length;
   const info = [
     `level.bin${nd ? ` (версия ${nd.version})` : ''}: объектов ${ents.length}, с моделью ${withVisual}; показано ${placed} (моделей ${[...cache.values()].filter(Boolean).length}, треугольников ${tris})`,
-    ...(attached ? [nd ? `Прикреплённые к персонажам и оружию не показаны: ${attached}` : `Прикреплённые к другим объектам (оружие, руки) не показаны: ${attached}`] : []),
+    ...(onBone ? [`На персонажах по костям: ${onBone}`] : []),
+    ...(attached ? [nd ? `Прикреплённые без кости к персонажам и оружию не показаны: ${attached}` : `Прикреплённые к другим объектам без кости не показаны: ${attached}`] : []),
     ...(missing.size ? [`Модели не найдены или не прочитаны: ${missing.size} (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? '…' : ''})`] : []),
   ];
   return { meshes, info, entities: ents, instances };

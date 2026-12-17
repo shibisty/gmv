@@ -108,12 +108,15 @@ export function metroEntitiesNoDebug(u: Uint8Array): { version: number; entities
   for (const { s, p, cls, found } of raw) {
     const pref = best.get(cls), off = pref !== undefined && fits(p + 64 + pref, s.end) ? pref : found;
     const id = dv.getUint16(p + 12, true), parent = dv.getUint16(p + 14, true), className = metroClassName(cls);
-    if (off < 0) { entities.push({ name: '', cls: className, staticData: '', id, parent, pose: null, visual: '', fields: [] }); continue; }
+    // att_offset "matrix_43T": 3 rows of 4 (rotation columns + translation) -> row-vector 4×4
+    const a = Array.from({ length: 12 }, (_, k) => dv.getFloat32(p + 16 + k * 4, true)), attBone = str(p + 8) ?? '';
+    const att = { attBone, attOffset: [a[0]!, a[4]!, a[8]!, 0, a[1]!, a[5]!, a[9]!, 0, a[2]!, a[6]!, a[10]!, 0, a[3]!, a[7]!, a[11]!, 1] };
+    if (off < 0) { entities.push({ name: '', cls: className, staticData: '', id, parent, pose: null, visual: '', fields: [], ...att }); continue; }
     const o = p + 64 + off, m = Array.from({ length: 12 }, (_, k) => dv.getFloat32(o + 6 + k * 4, true));
     entities.push({
       name: str(o) ?? '', cls: className, staticData: '', id, parent,
       pose: [m[0]!, m[1]!, m[2]!, 0, m[3]!, m[4]!, m[5]!, 0, m[6]!, m[7]!, m[8]!, 0, m[9]!, m[10]!, m[11]!, 1],
-      visual: str(o + 54) ?? '', fields: [],
+      visual: str(o + 54) ?? '', fields: [], ...att,
     });
   }
   return { version, entities };

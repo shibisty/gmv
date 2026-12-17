@@ -125,7 +125,7 @@ export function metroBoneLocalQ(q: number[], pos: number[]): Float64Array {
 }
 
 /** Skeleton embedded in a Last Light / Redux .model (chunk 0x18: u8 + inline config "skeleton": bones rec_N { name, parent, q, t }). */
-export function parseMetroEmbeddedSkeleton(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[] } {
+export function parseMetroEmbeddedSkeleton(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[]; locators: MetroBone[] } {
   const root = parseMetroInlineConfig(u, 1)[0];
   if (!root) throw new Error('Скелет 4A: пустой конфиг');
   const top = root.value as CfgNode[], crc = Number(cfgGet(top, 'crc')?.value ?? 0), motions = String(cfgGet(top, 'motions')?.value ?? '');
@@ -135,7 +135,13 @@ export function parseMetroEmbeddedSkeleton(u: Uint8Array): { bones: MetroBone[];
     const rec = sec.value as CfgNode[], q = cfgGet(rec, 'q')?.value as number[] | undefined, t = cfgGet(rec, 't')?.value as number[] | undefined;
     bones.push({ name: String(cfgGet(rec, 'name')?.value ?? ''), parent: String(cfgGet(rec, 'parent')?.value ?? ''), rot: [0, 0, 0], pos: t ?? [0, 0, 0], q: q ?? [0, 0, 0, 1] });
   }
-  return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean) };
+  const locators: MetroBone[] = [];
+  for (const sec of (cfgGet(top, 'locators')?.value as CfgNode[] | undefined) ?? []) {
+    if (sec.type !== 'section') continue;
+    const rec = sec.value as CfgNode[], q = cfgGet(rec, 'q')?.value as number[] | undefined, t = cfgGet(rec, 't')?.value as number[] | undefined;
+    locators.push({ name: String(cfgGet(rec, 'name')?.value ?? ''), parent: String(cfgGet(rec, 'parent')?.value ?? ''), rot: [0, 0, 0], pos: t ?? [0, 0, 0], q: q ?? [0, 0, 0, 1] });
+  }
+  return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean), locators };
 }
 
 /**
@@ -143,7 +149,7 @@ export function parseMetroEmbeddedSkeleton(u: Uint8Array): { bones: MetroBone[];
  * (u32 count + strings). Data: u32 version, u32 crc, facefx (string number), motions (string number), u32 bone count, then bones of
  * 38 bytes: name and parent (string numbers), q x, y, z, w, t x, y, z, u16 body part. Locators and the rest follow; not needed here.
  */
-export function parseMetroSkeletonBin(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[] } {
+export function parseMetroSkeletonBin(u: Uint8Array): { bones: MetroBone[]; crc: number; motionFolders: string[]; locators: MetroBone[] } {
   const dv = dvOf(u);
   if (u.length < 30 || !(u[0]! & 4) || dv.getUint32(1, true) !== 1) throw new Error('Скелет 4A (.skeleton.bin): неизвестный формат');
   const size = dv.getUint32(5, true), at = 9;
@@ -163,7 +169,20 @@ export function parseMetroSkeletonBin(u: Uint8Array): { bones: MetroBone[]; crc:
     const f = (k: number) => dv.getFloat32(p + 8 + k * 4, true);
     bones.push({ name: str(p), parent: str(p + 4), rot: [0, 0, 0], q: [f(0), f(1), f(2), f(3)], pos: [f(4), f(5), f(6)] });
   }
-  return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean) };
+  // locators (attachment points: loc_ammo_rifle, weapon points…): u32 count, 37 bytes each: name, parent, q, t, u8 flags
+  const locators: MetroBone[] = [];
+  let lp = at + 20 + n * 38;
+  const nl = lp + 4 <= at + size ? dv.getUint32(lp, true) : 0;
+  lp += 4;
+  if (nl < 4096 && lp + nl * 37 <= at + size) {
+    try {
+      for (let i = 0; i < nl; i++, lp += 37) {
+        const f = (k: number) => dv.getFloat32(lp + 8 + k * 4, true);
+        locators.push({ name: str(lp), parent: str(lp + 4), rot: [0, 0, 0], q: [f(0), f(1), f(2), f(3)], pos: [f(4), f(5), f(6)] });
+      }
+    } catch { locators.length = 0; }
+  }
+  return { bones, crc, motionFolders: motions.split(',').map((x) => x.trim().toLowerCase().replace(/\\/g, '/')).filter(Boolean), locators };
 }
 
 /** Local bone matrix (column-major): Ry(y)·Rx(x)·Rz(z) plus translation. */
@@ -203,6 +222,31 @@ function skeletonNodes(bones: MetroBone[]): SkeletonNode[] {
     inv[15] = 1;
     return { name: b.name, parent: parent[i]!, local: local[i]!, offset: inv };
   });
+}
+
+/**
+ * Bind-pose matrix of a bone or locator in model space (row vector × M, translation in the last row — the same layout
+ * as level poses), or null if the model has no such point.
+ */
+export function metroAttachMatrix(d: MetroModelData, name: string): number[] | null {
+  const all = [...(d.bones ?? []), ...(d.locators ?? [])];
+  const index = new Map(all.map((b, i) => [b.name.toLowerCase(), i]));
+  let i = index.get(name.toLowerCase());
+  if (i === undefined) return null;
+  let m: Float64Array | null = null;
+  for (let g = 0; i !== undefined && g < 256; g++) {
+    const b: MetroBone = all[i]!, local = b.q ? metroBoneLocalQ(b.q, b.pos) : metroBoneLocal(b.rot, b.pos);
+    m = m ? mulCol(local, m) : local; // parent world = parent local · …
+    i = b.parent ? index.get(b.parent.toLowerCase()) : undefined;
+  }
+  return Array.from(m!);
+}
+
+/** Column-major product a·b. */
+function mulCol(a: Float64Array, b: Float64Array): Float64Array {
+  const o = new Float64Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r]! * b[c * 4]! + a[4 + r]! * b[c * 4 + 1]! + a[8 + r]! * b[c * 4 + 2]! + a[12 + r]! * b[c * 4 + 3]!;
+  return o;
 }
 
 /** Collision geometry inside a Last Light / Redux model (surface "collision_part_N"): not shown by default. */
@@ -271,6 +315,8 @@ export interface MetroModelData {
   faceMotions?: Array<[string, string]>;
   /** Chunk 0x20: presets (wet, bloody, character heads). */
   presets?: MetroPreset[];
+  /** Last Light / Redux: skeleton attachment points (loc_ammo_rifle…); parent is a bone or a locator. */
+  locators?: MetroBone[];
 }
 
 /**
@@ -287,13 +333,13 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
     if (inner) {
       const sub = await readMetroModel(inner.data, read);
       res.parts.push(...sub.parts); res.missing.push(...sub.missing); res.meshNames.push(...sub.meshNames);
-      if (sub.bones && !res.bones) { res.bones = sub.bones; res.skeletonCrc = sub.skeletonCrc; res.motionFolders = sub.motionFolders; }
+      if (sub.bones && !res.bones) { res.bones = sub.bones; res.skeletonCrc = sub.skeletonCrc; res.motionFolders = sub.motionFolders; res.locators = sub.locators; }
       if (sub.faceMotions && !res.faceMotions) res.faceMotions = sub.faceMotions;
     }
   }
   const emb = top.find((c) => c.id === 0x18);
   if (emb && !res.bones) {
-    try { const info = parseMetroEmbeddedSkeleton(emb.data); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; res.skeletonName = 'встроенный'; }
+    try { const info = parseMetroEmbeddedSkeleton(emb.data); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; res.skeletonName = 'встроенный'; if (info.locators.length) res.locators = info.locators; }
     catch (e) { res.missing.push(`скелет: ${(e as Error).message}`); }
   }
   const pre = top.find((c) => c.id === 0x20);
@@ -325,7 +371,7 @@ export async function readMetroModel(u: Uint8Array, read: (rel: string) => Promi
       const sb = await read(rel + '.bin');
       if (!sb) res.missing.push(rel);
       else {
-        try { const info = parseMetroSkeletonBin(sb); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; }
+        try { const info = parseMetroSkeletonBin(sb); res.bones = info.bones; res.skeletonCrc = info.crc; res.motionFolders = info.motionFolders; if (info.locators.length) res.locators = info.locators; }
         catch (e) { res.missing.push(`${rel}.bin: ${(e as Error).message}`); }
       }
     }
