@@ -16,3 +16,9 @@ export const unreal5Engine: EnginePlugin = defineEngine({
 
 export { parseUtoc, isUtoc, ChunkType, IoStoreReader, IoStoreError, hex, type Utoc, type IoChunk, type IoBlock, type RangeReader } from './iostore';
 export { blake3 } from './blake3';
+export { schemaProps, enumName, typeString, type Schema, type SchemaStruct, type SchemaProp, type SchemaEnum, type PropType } from './schema';
+export { schemaFromExe, SchemaExeError } from './schema-exe';
+export { encodeSchema, decodeSchema, loadSchema } from './schema-pack';
+
+/** Class schema of S.T.A.L.K.E.R. 2, taken from its executable (tools/ue-schema.ts); a separate chunk, loaded on demand. */
+export const stalker2Schema = (): Promise<import('./schema').Schema> => import('./schemas/stalker2').then((m) => m.load());

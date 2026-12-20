@@ -6,6 +6,18 @@ Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…): a bridge for now; models and an
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
+## Native UE5 (in progress, S.T.A.L.K.E.R. 2 first)
+
+Building blocks for reading cooked UE5 games directly, without FModel:
+
+- **IoStore** containers (`.utoc/.ucas`, version 8): `parseUtoc(bytes)`, `new IoStoreReader(toc, partitions).read(i, verify)` —
+  chunks, compression blocks, file paths from the directory index, BLAKE3-160 chunk hashes (`blake3`). Oodle blocks need the
+  `oodle` decompressor from [`@gmvjs/oodle`](../oodle/README.md) (GPL-3.0, a separate package: add `oodleEngine` to the registry).
+- **Class schema** (what a .usmap holds, needed for unversioned properties) is read from the game executable:
+  `schemaFromExe(exeBytes)` parses the reflection tables UnrealHeaderTool compiles into the binary. The schema of
+  S.T.A.L.K.E.R. 2 ships with the package (`stalker2Schema()`, a separate ~0.7 MB chunk loaded on demand; regenerate it with
+  `npm run ue-schema -- <Stalker2-Win64-Shipping.exe> stalker2` after a game update). Compact format: `encodeSchema` / `loadSchema`.
+
 ## Installation
 
 ```sh
