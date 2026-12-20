@@ -1,6 +1,6 @@
 {
   "name": "@gmvjs/unreal5",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "gmv: Unreal Engine 5, via PSK export",
   "license": "MIT",
   "exports": {

@@ -13,3 +13,6 @@ export const unreal5Engine: EnginePlugin = defineEngine({
       hint: 'FModel: экспорт в PSK/PSKX/PSA и текстур в PNG. glTF из FModel открывайте через «Форматы (assimp) → glTF». Нативные .pak/.utoc/.uasset пока не читаются.' },
   ],
 });
+
+export { parseUtoc, isUtoc, ChunkType, IoStoreReader, IoStoreError, hex, type Utoc, type IoChunk, type IoBlock, type RangeReader } from './iostore';
+export { blake3 } from './blake3';

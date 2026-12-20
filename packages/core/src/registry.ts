@@ -1,6 +1,6 @@
 // Plugin registry: engines -> formats, archives, codecs, texture dictionaries, game presets. Format detection.
 import { extOf, readHead } from './binary';
-import { pickGames, type ArchivePlugin, type EnginePlugin, type ExporterPlugin, type FormatPlugin, type GamePreset, type ImageCodec, type MaterialResolver, type TextureDictionaryPlugin } from './plugin';
+import { pickGames, registerDecompressors, type ArchivePlugin, type EnginePlugin, type ExporterPlugin, type FormatPlugin, type GamePreset, type ImageCodec, type MaterialResolver, type TextureDictionaryPlugin } from './plugin';
 import { registerTexts } from './i18n';
 import type { BlobFile, DecodedImage, Model, VFile } from './types';
 import type { ImageDecoder } from './textures';
@@ -53,6 +53,7 @@ export class Registry implements ImageDecoder {
     add(this.games, engine.games, 'пресет');
     add(this.materials, engine.materials, 'материалы');
     add(this.exporters, engine.exporters, 'экспорт');
+    registerDecompressors(engine.decompressors);
     return this;
   }
 

@@ -219,6 +219,22 @@ export interface EnginePlugin {
   i18n?: { en?: EngineTexts };
   /** Engine slice by games (pickGames): the full engine it was taken from. */
   base?: EnginePlugin;
+  /**
+   * Data decompressors by name (`oodle`), for archives of other engines: registered globally when the engine is added
+   * (see `decompressor`). Lets a codec under another licence live in its own package.
+   */
+  decompressors?: Record<string, Decompressor>;
+}
+
+/** Decompress `src` to exactly `size` bytes. */
+export type Decompressor = (src: Uint8Array, size: number) => Uint8Array;
+
+const DECOMPRESSORS = new Map<string, Decompressor>();
+/** A decompressor registered by some engine (`oodle` comes with @gmvjs/oodle), or undefined. */
+export const decompressor = (name: string): Decompressor | undefined => DECOMPRESSORS.get(name.toLowerCase());
+/** Register decompressors (the registry does it for its engines). */
+export function registerDecompressors(list: Record<string, Decompressor> | undefined): void {
+  for (const [k, f] of Object.entries(list ?? {})) DECOMPRESSORS.set(k.toLowerCase(), f);
 }
 
 /** Engine texts in one language: name, preset groups, presets and export options by id. */
