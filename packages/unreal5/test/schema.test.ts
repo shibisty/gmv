@@ -52,7 +52,7 @@ describe('Схема из exe', () => {
     expect(s.structs.get('Object')!.super).toBeNull();
     expect(s.structs.get('SomeInterface')!.super).toBe('Interface');
     expect(s.structs.get('Class')!.super).toBe('Struct'); // built-in CoreUObject classes
-    expect(schemaProps(s, 'StaticMesh').map((p) => p.name)).toEqual(['NeverStream', 'StaticMaterials', 'LODGroup', 'Mode', 'Offsets', 'Offsets', 'Offsets', 'Offsets', 'Tags', 'Maybe', 'Bounds']);
+    expect(schemaProps(s, 'StaticMesh').map((p) => p.name)).toEqual(['StaticMaterials', 'LODGroup', 'Mode', 'Offsets', 'Offsets', 'Offsets', 'Offsets', 'Tags', 'Maybe', 'Bounds', 'NeverStream']);
   });
 
   it('enum: имена и значения', () => {

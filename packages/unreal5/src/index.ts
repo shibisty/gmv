@@ -22,3 +22,5 @@ export { encodeSchema, decodeSchema, loadSchema } from './schema-pack';
 
 /** Class schema of S.T.A.L.K.E.R. 2, taken from its executable (tools/ue-schema.ts); a separate chunk, loaded on demand. */
 export const stalker2Schema = (): Promise<import('./schema').Schema> => import('./schemas/stalker2').then((m) => m.load());
+export { parseZenPackage, readNameBatch, resolveImport, ScriptObjects, indexType, NULL_INDEX, ZenError, type ZenPackage, type ZenExport, type BulkEntry, type ImportTarget, type ObjectIndex, type ScriptObject } from './zen';
+export { PropsReader, Reader, PropsError, NATIVE, type Props, type Value, type ObjRef, type SoftRef } from './props';

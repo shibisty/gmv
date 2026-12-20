@@ -51,10 +51,13 @@ export const typeString = (p: PropType): string => {
   }
 };
 
-/** Properties of a struct with its parents, in serialization order (parents first); each entry repeated `dim` times. */
+/**
+ * Properties of a struct with its parents in unversioned serialization order: the struct's own properties first, then
+ * its parent's and so on (as TFieldIterator walks them); each entry repeated `dim` times.
+ */
 export function schemaProps(s: Schema, name: string): SchemaProp[] {
   const chain: SchemaStruct[] = [];
-  for (let st = s.structs.get(name); st; st = st.super ? s.structs.get(st.super) : undefined) chain.unshift(st);
+  for (let st = s.structs.get(name); st; st = st.super ? s.structs.get(st.super) : undefined) chain.push(st);
   const out: SchemaProp[] = [];
   for (const st of chain) for (const p of st.props) for (let i = 0; i < p.dim; i++) out.push(p);
   return out;

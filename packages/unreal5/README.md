@@ -17,6 +17,10 @@ Building blocks for reading cooked UE5 games directly, without FModel:
   `schemaFromExe(exeBytes)` parses the reflection tables UnrealHeaderTool compiles into the binary. The schema of
   S.T.A.L.K.E.R. 2 ships with the package (`stalker2Schema()`, a separate ~0.7 MB chunk loaded on demand; regenerate it with
   `npm run ue-schema -- <Stalker2-Win64-Shipping.exe> stalker2` after a game update). Compact format: `encodeSchema` / `loadSchema`.
+- **Zen packages** (UE 5.3+): `parseZenPackage(bytes)` — names, imports, exports (data offsets), bulk data map;
+  `ScriptObjects` (global.utoc chunk) names native classes; `resolveImport` gives `/Script/…` paths or another package's
+  export. **Unversioned properties**: `new PropsReader(schema).read(new Reader(bytes, offset, end, names), className)`;
+  structs with native serializers are in `NATIVE`.
 
 ## Installation
 
