@@ -21,6 +21,12 @@ Building blocks for reading cooked UE5 games directly, without FModel:
   `ScriptObjects` (global.utoc chunk) names native classes; `resolveImport` gives `/Script/…` paths or another package's
   export. **Unversioned properties**: `new PropsReader(schema).read(new Reader(bytes, offset, end, names), className)`;
   structs with native serializers are in `NATIVE`.
+- **Texture2D**: `readTexture2D(reader, pkg)` after the properties, `decodeTexture(tex, readBulk, maxSize)` → RGBA:
+  mips inline or in `.ubulk` / `.uptnl`, **virtual textures** (128 px tiles with borders, Morton order, chunks in `.ubulk`);
+  DXT1/3/5, BC4, BC5, BC7, B8G8R8A8, R8G8B8A8, G8, FloatRGBA.
+- **StaticMesh**: `readStaticMesh(reader, pkg, readBulk)` — the first LOD with geometry (Nanite meshes: the fallback mesh);
+  `staticMeshModel(lod, materials)` gives a gmv `Model` (Y mirrored, Z up); `textureParams`, `pickBaseColor`,
+  `pickNormal` for material instances.
 
 ## Installation
 

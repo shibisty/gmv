@@ -50,7 +50,7 @@ export interface ZenTestPackage {
   importedPackages?: string[];
   importedHashes?: bigint[];
   exports: ZenTestExport[];
-  bulk?: Array<{ offset: number; size: number }>;
+  bulk?: Array<{ offset: number; size: number; flags?: number }>;
 }
 
 /** Index of a name in the package written for `p` (package name first, then `p.names`, then export names). */
@@ -66,7 +66,7 @@ export function writeZenPackage(p: ZenTestPackage): Uint8Array {
   // bulk data map: padding size 0, map size, entries
   const bulk = p.bulk ?? [];
   w.u64(0).u64(bulk.length * 32);
-  for (const b of bulk) w.u64(b.offset).u64(-1).u64(b.size).u32(0x10501).u32(0);
+  for (const b of bulk) w.u64(b.offset).u64(-1).u64(b.size).u32(b.flags ?? 0x10501).u32(0);
   const hashesOff = w.length;
   for (const h of hashes) w.u64(h);
   const importOff = w.length;

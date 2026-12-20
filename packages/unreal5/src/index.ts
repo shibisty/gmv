@@ -24,3 +24,6 @@ export { encodeSchema, decodeSchema, loadSchema } from './schema-pack';
 export const stalker2Schema = (): Promise<import('./schema').Schema> => import('./schemas/stalker2').then((m) => m.load());
 export { parseZenPackage, readNameBatch, resolveImport, ScriptObjects, indexType, NULL_INDEX, ZenError, type ZenPackage, type ZenExport, type BulkEntry, type ImportTarget, type ObjectIndex, type ScriptObject } from './zen';
 export { PropsReader, Reader, PropsError, NATIVE, type Props, type Value, type ObjRef, type SoftRef } from './props';
+export { readTexture2D, decodeTexture, readBulk, loadBulk, morton2, textureFormatSupported, TextureError, type UeTexture, type TextureMip, type VirtualTexture, type BulkRef, type BulkFile, type BulkReader } from './texture';
+export { readStaticMesh, MeshError, type UeStaticMesh, type MeshLod, type MeshSection } from './staticmesh';
+export { staticMeshModel, textureParams, pickBaseColor, pickNormal, type SectionMaterial, type TextureParam } from './model';
