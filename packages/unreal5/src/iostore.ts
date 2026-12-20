@@ -162,23 +162,34 @@ export class IoStoreReader {
 
   /** Chunk bytes; `verify` checks them against the hash from the .utoc. */
   async read(index: number, verify = false): Promise<Uint8Array> {
+    const c = this.toc.chunks[index] ?? fail(`нет чанка ${index}`);
+    const data = await this.readRange(index, 0, c.size);
+    if (verify && this.toc.hashes && !equal(blake3(data, 20), this.toc.hashes[index]!)) fail(`хеш чанка ${index} не совпал`);
+    return data;
+  }
+
+  /** `size` bytes of a chunk from `from`: only the compression blocks covering the range are read. */
+  async readRange(index: number, from: number, size: number): Promise<Uint8Array> {
     const { toc } = this;
     const c = toc.chunks[index] ?? fail(`нет чанка ${index}`);
-    if (c.size === 0) return new Uint8Array(0);
-    const first = Math.floor(c.offset / toc.blockSize), last = Math.floor((c.offset + c.size - 1) / toc.blockSize);
+    if (from < 0 || size < 0 || from + size > c.size) fail(`диапазон ${from}+${size} вне чанка ${index} (${c.size})`);
+    if (size === 0) return new Uint8Array(0);
+    const start = c.offset + from;
+    const first = Math.floor(start / toc.blockSize), last = Math.floor((start + size - 1) / toc.blockSize);
     const out = new Uint8Array((last - first + 1) * toc.blockSize);
     let o = 0;
+    const partOf = (i: number) => (Number.isFinite(toc.partitionSize) ? Math.floor(toc.blocks[i]!.offset / toc.partitionSize) : 0);
     // neighbouring blocks are read at once
     for (let i = first; i <= last;) {
-      const part = Math.floor(toc.blocks[i]!.offset / toc.partitionSize);
+      const part = partOf(i);
       let j = i;
-      while (j < last && Math.floor(toc.blocks[j + 1]!.offset / toc.partitionSize) === part && toc.blocks[j + 1]!.offset === toc.blocks[j]!.offset + align16(toc.blocks[j]!.compressed)) j++;
-      const start = toc.blocks[i]!.offset, end = toc.blocks[j]!.offset + align16(toc.blocks[j]!.compressed);
+      while (j < last && partOf(j + 1) === part && toc.blocks[j + 1]!.offset === toc.blocks[j]!.offset + align16(toc.blocks[j]!.compressed)) j++;
+      const bStart = toc.blocks[i]!.offset, bEnd = toc.blocks[j]!.offset + align16(toc.blocks[j]!.compressed);
       const reader = this.parts[part] ?? fail(`нет части контейнера ${part}`);
-      const raw = await reader(start - part * (Number.isFinite(toc.partitionSize) ? toc.partitionSize : 0), end - start);
+      const raw = await reader(bStart - part * (Number.isFinite(toc.partitionSize) ? toc.partitionSize : 0), bEnd - bStart);
       for (let k = i; k <= j; k++) {
         const blk = toc.blocks[k]!;
-        const src = raw.subarray(blk.offset - start, blk.offset - start + blk.compressed);
+        const src = raw.subarray(blk.offset - bStart, blk.offset - bStart + blk.compressed);
         if (blk.method === 0) out.set(src.subarray(0, blk.size), o);
         else {
           const name = toc.methods[blk.method] ?? '?';
@@ -189,10 +200,8 @@ export class IoStoreReader {
       }
       i = j + 1;
     }
-    const skip = c.offset - first * toc.blockSize;
-    const data = out.subarray(skip, skip + c.size);
-    if (verify && toc.hashes && !equal(blake3(data, 20), toc.hashes[index]!)) fail(`хеш чанка ${index} не совпал`);
-    return data;
+    const skip = start - first * toc.blockSize;
+    return out.subarray(skip, skip + size);
   }
 }
 

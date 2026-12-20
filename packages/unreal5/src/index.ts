@@ -1,29 +1,51 @@
-// Unreal Engine 5: a bridge only for now; models and animations exported to ActorX PSK/PSKX/PSA. PSK parsing comes from @gmvjs/unreal2.
+// Unreal Engine 5: native IoStore packages (S.T.A.L.K.E.R. 2: StaticMesh, Texture2D) and a bridge for ActorX PSK/PSKX/PSA
+// exported by FModel (PSK parsing comes from @gmvjs/unreal2).
 import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
 import { pskFormat, pskUi } from '@gmvjs/unreal2';
 import { EN } from './i18n';
 
+const S2_HINT = 'Откройте папку игры (или Stalker2/Content/Paks): контейнеры .utoc/.ucas подключатся сами. Модели — пакеты StaticMesh (*.uasset, например _Stalker_2/nature/rocks/…/SM_*.uasset) с текстурами материалов из всех контейнеров, текстуры (T_*.uasset) — плоским изображением, включая виртуальные. Нужен распаковщик Oodle (@gmvjs/oodle, GPL-3.0). Схема классов игры встроена (из Stalker2-Win64-Shipping.exe).';
+
 export const unreal5Engine: EnginePlugin = defineEngine({
   id: 'unreal5',
-  title: 'Unreal Engine 5, через экспорт PSK',
+  title: 'Unreal Engine 5',
   i18n: { en: EN },
-  formats: [pskFormat('unreal5')],
+  formats: [
+    pskFormat('unreal5'),
+    {
+      id: 'unreal5-uasset',
+      title: 'Пакет UE5 (IoStore): StaticMesh, Texture2D',
+      engine: 'unreal5',
+      extensions: ['uasset'],
+      status: 'beta',
+      load: async (main, ctx) => { const m = await import('./load'); return m.loadUasset(main, ctx, stalker2Schema); },
+      resolveMaps: async (mesh, model) => {
+        const f = (await import('./load')).normalLoader(model, mesh);
+        const image = f ? await f() : null;
+        return image ? { normal: { image, label: 'UE5' } } : null;
+      },
+    },
+  ],
+  archives: [
+    {
+      id: 'unreal5-iostore',
+      title: 'Unreal Engine 5: контейнеры IoStore .utoc + .ucas',
+      engine: 'unreal5',
+      extensions: ['utoc'],
+      companionExtensions: ['ucas'],
+      openFromFolder: true,
+      sniff: (h) => (h.length >= 16 && String.fromCharCode(...h.subarray(0, 16)) === '-==--==--==--==-' ? 1 : 0),
+      open: async (file, siblings) => (await import('./archive')).openIoStore(file, siblings),
+    },
+  ],
   games: [
+    { id: 'stalker2', group: 'Игры', title: 'S.T.A.L.K.E.R. 2: Heart of Chornobyl (2024)', engine: 'unreal5', formats: ['unreal5-uasset'], status: 'beta',
+      ui: { archives: true, archiveExts: ['utoc', 'ucas'], archiveLabel: 'Открыть .utoc + .ucas…', zUp: true },
+      hint: S2_HINT, markers: ['Stalker2.exe', 'Stalker2/Content/Paks/global.utoc'] },
     { id: 'ue5', group: 'Игры', title: 'Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…) — экспорт PSK/PSA (FModel)', engine: 'unreal5', formats: ['unreal5-psk'], ui: pskUi, status: 'bridge',
-      hint: 'FModel: экспорт в PSK/PSKX/PSA и текстур в PNG. glTF из FModel открывайте через «Форматы (assimp) → glTF». Нативные .pak/.utoc/.uasset пока не читаются.' },
+      hint: 'FModel: экспорт в PSK/PSKX/PSA и текстур в PNG. glTF из FModel открывайте через «Форматы (assimp) → glTF». Нативно читается S.T.A.L.K.E.R. 2 (отдельный пресет).' },
   ],
 });
 
-export { parseUtoc, isUtoc, ChunkType, IoStoreReader, IoStoreError, hex, type Utoc, type IoChunk, type IoBlock, type RangeReader } from './iostore';
-export { blake3 } from './blake3';
-export { schemaProps, enumName, typeString, type Schema, type SchemaStruct, type SchemaProp, type SchemaEnum, type PropType } from './schema';
-export { schemaFromExe, SchemaExeError } from './schema-exe';
-export { encodeSchema, decodeSchema, loadSchema } from './schema-pack';
-
 /** Class schema of S.T.A.L.K.E.R. 2, taken from its executable (tools/ue-schema.ts); a separate chunk, loaded on demand. */
 export const stalker2Schema = (): Promise<import('./schema').Schema> => import('./schemas/stalker2').then((m) => m.load());
-export { parseZenPackage, readNameBatch, resolveImport, ScriptObjects, indexType, NULL_INDEX, ZenError, type ZenPackage, type ZenExport, type BulkEntry, type ImportTarget, type ObjectIndex, type ScriptObject } from './zen';
-export { PropsReader, Reader, PropsError, NATIVE, type Props, type Value, type ObjRef, type SoftRef } from './props';
-export { readTexture2D, decodeTexture, readBulk, loadBulk, morton2, textureFormatSupported, TextureError, type UeTexture, type TextureMip, type VirtualTexture, type BulkRef, type BulkFile, type BulkReader } from './texture';
-export { readStaticMesh, MeshError, type UeStaticMesh, type MeshLod, type MeshSection } from './staticmesh';
-export { staticMeshModel, textureParams, pickBaseColor, pickNormal, type SectionMaterial, type TextureParam } from './model';

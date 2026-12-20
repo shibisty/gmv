@@ -6,7 +6,22 @@ Unreal Engine 5 (Fortnite, S.T.A.L.K.E.R. 2…): a bridge for now; models and an
 
 An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and game presets. Heavy parsers are loaded on demand (`import()` inside `load`), so adding the package costs almost nothing until a file of this engine is opened.
 
-## Native UE5 (in progress, S.T.A.L.K.E.R. 2 first)
+## S.T.A.L.K.E.R. 2 (native)
+
+Preset `stalker2` (subpath `@gmvjs/unreal5/stalker2`): open the game folder (or `Stalker2/Content/Paks`) — every `.utoc` with its
+`.ucas` becomes an archive (`unreal5-iostore`), `global.utoc` gives the native classes. `*.uasset` packages open as models:
+StaticMesh with the base color and normal textures of its material instances (looked up across all containers, parents
+followed), Texture2D as a flat image (virtual textures included). Oodle blocks need the `oodle` decompressor:
+
+```ts
+import { createRegistry } from '@gmvjs/core';
+import { unreal5Engine } from '@gmvjs/unreal5';
+import { oodleEngine } from '@gmvjs/oodle'; // GPL-3.0-or-later
+
+const registry = createRegistry([unreal5Engine, oodleEngine]);
+```
+
+## Native UE5 API (`@gmvjs/unreal5/native`)
 
 Building blocks for reading cooked UE5 games directly, without FModel:
 

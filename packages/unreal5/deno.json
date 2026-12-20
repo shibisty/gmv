@@ -1,11 +1,13 @@
 {
   "name": "@gmvjs/unreal5",
   "version": "0.1.3",
-  "description": "gmv: Unreal Engine 5, via PSK export",
+  "description": "gmv: Unreal Engine 5 — IoStore packages (S.T.A.L.K.E.R. 2), PSK bridge",
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./ue5": "./src/games/ue5.ts"
+    "./ue5": "./src/games/ue5.ts",
+    "./stalker2": "./src/games/stalker2.ts",
+    "./native": "./src/native.ts"
   },
   "publish": {
     "include": [
