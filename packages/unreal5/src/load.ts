@@ -4,7 +4,7 @@ import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { ioArchiveInfo, packageNameOf, type IoEntry } from './archive';
 import { lodMeshes, pickBaseColor, pickNormal, staticMeshModel, textureParams, type SectionMaterial } from './model';
-import { loadMap, type MapSource, type TerrainColor } from './map';
+import { gridOf, loadMap, type MapSource, type TerrainColor } from './map';
 import { PropsReader, Reader, type ObjRef, type Props, type SoftRef } from './props';
 import type { Schema } from './schema';
 import { readStaticMesh } from './staticmesh';
@@ -186,15 +186,44 @@ export class UeGame implements MapSource {
     return grids;
   }
 
-  /** Level 0 cells of the landscape grid(s) over a world XY box, parsed and ready (bulk data registered). */
-  async terrainCells(cell: ZenPackage, box: [number, number, number, number], max = 4): Promise<ZenPackage[]> {
+  /**
+   * The area of a small cell (≤ 127 m: MainGrid, Architecture, Props, TreesEnv) in the other content grids: their level 0
+   * cells over it (the near baked foliage cell included, clipped later). Null for big cells.
+   */
+  async areaCells(cell: ZenPackage, max = 16): Promise<{ cells: Array<{ pkg: ZenPackage; grid: string }>; box: [number, number, number, number] } | null> {
+    const m = /_L0_X(-?\d+)Y(-?\d+)$/.exec(cell.name), grid = gridOf(cell.name);
+    const grids = await this.streamingGrids(cell);
+    const own = grids.find((g) => g.name === grid);
+    if (!m || !own || own.cellSize > 12700) return null;
+    const x0 = own.origin[0]! + Number(m[1]) * own.cellSize, y0 = own.origin[1]! + Number(m[2]) * own.cellSize;
+    const box: [number, number, number, number] = [x0, y0, x0 + own.cellSize, y0 + own.cellSize];
+    const dir = cell.name.slice(0, cell.name.lastIndexOf('/') + 1), cells: Array<{ pkg: ZenPackage; grid: string }> = [];
+    // actors bigger than a cell sit in higher levels (cells of 2^L × the size): look through all of them
+    const content = grids.filter((g) => !/^HLOD|Navigation|RainShadow|Terrain|Landscape|^BakedFoliageGrid$/i.test(g.name));
+    for (const g of content) cells.push(...await this.gridCells(dir, g, box, 0, (n) => n !== cell.name, max - cells.length));
+    return { cells, box };
+  }
+
+  /** Cells of the landscape grid(s) over a world XY box (all levels: proxies crossing a cell border sit in level 1+). */
+  async terrainCells(cell: ZenPackage, box: [number, number, number, number], max = 8): Promise<ZenPackage[]> {
     const dir = cell.name.slice(0, cell.name.lastIndexOf('/') + 1), out: ZenPackage[] = [];
-    for (const g of (await this.streamingGrids(cell)).filter((x) => /terrain|landscape/i.test(x.name))) {
-      const ix = (v: number, k: number) => Math.floor((v - g.origin[k]!) / g.cellSize);
-      for (let y = ix(box[1], 1); y <= ix(box[3], 1); y++) for (let x = ix(box[0], 0); x <= ix(box[2], 0); x++) {
-        if (out.length >= max) return out;
-        const p = await this.package(`${dir}${g.name}_L0_X${x}Y${y}`).catch(() => null);
-        if (p) { this.bulkOf.set(p.pkg, p.bulk); out.push(p.pkg); }
+    for (const g of (await this.streamingGrids(cell)).filter((x) => /terrain|landscape/i.test(x.name) && !/^HLOD/i.test(x.name))) {
+      out.push(...(await this.gridCells(dir, g, box, 0, () => true, max - out.length)).map((c) => c.pkg));
+    }
+    return out;
+  }
+
+  /** Existing cells of a grid over a box, all levels (level L: cells of 2^L × CellSize), parsed, bulk registered. */
+  private async gridCells(dir: string, g: StreamingGrid, box: [number, number, number, number], minLevel: number, want: (name: string) => boolean, max: number):
+    Promise<Array<{ pkg: ZenPackage; grid: string }>> {
+    const out: Array<{ pkg: ZenPackage; grid: string }> = [];
+    for (let level = minLevel; level < 10 && out.length < max; level++) {
+      const size = g.cellSize * 2 ** level, ix = (v: number, k: number) => Math.floor((v - g.origin[k]!) / size);
+      for (let y = ix(box[1] + 1, 1); y <= ix(box[3] - 1, 1); y++) for (let x = ix(box[0] + 1, 0); x <= ix(box[2] - 1, 0); x++) {
+        const name = `${dir}${g.name}_L${level}_X${x}Y${y}`;
+        if (out.length >= max || !want(name) || !this.find(name)) continue;
+        const p = await this.package(name).catch(() => null);
+        if (p) { this.bulkOf.set(p.pkg, p.bulk); out.push({ pkg: p.pkg, grid: g.name }); }
       }
     }
     return out;
@@ -322,7 +351,7 @@ export async function loadUasset(main: VFile, ctx: LoadContext, schema: () => Pr
   const exports = pkg.exports.map((e) => ({ e, cls: game.className(e) }));
   if (exports.some((x) => x.cls === 'World' || x.cls === 'Level')) {
     game.bulkOf.set(pkg, bulk);
-    return loadMap(game, pkg, { terrainColor: await game.terrainColor(), terrainFor: (box) => game.terrainCells(pkg, box) });
+    return loadMap(game, pkg, { terrainColor: await game.terrainColor(), terrainFor: (box) => game.terrainCells(pkg, box), area: () => game.areaCells(pkg) });
   }
   const mesh = exports.find((x) => x.cls === 'StaticMesh');
   if (mesh) return staticMesh(game, pkg, mesh.e, bulk);

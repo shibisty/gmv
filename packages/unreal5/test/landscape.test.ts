@@ -97,3 +97,13 @@ describe('запечённая растительность S.T.A.L.K.E.R. 2', (
     expect([b![0], b![10]].map((v) => Math.round(v!))).toEqual([-2, 2]);
   });
 });
+
+describe('ячейки World Partition', () => {
+  it('сетка по имени ячейки', async () => {
+    const { gridOf } = await import('../src/map');
+    expect(gridOf('/Game/M/_Generated_/Architecture_L0_X12Y17')).toBe('Architecture');
+    expect(gridOf('/Game/M/_Generated_/HLOD_Architecture_HQ_L3_X-1Y-2')).toBe('HLOD_Architecture_HQ');
+    expect(gridOf('/Game/M/_Generated_/MainGrid_L0_X-25Y-40_DLAF335570')).toBe('MainGrid');
+    expect(gridOf('/Game/Maps/Cell')).toBe('');
+  });
+});

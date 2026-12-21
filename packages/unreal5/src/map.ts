@@ -97,6 +97,8 @@ export interface MapOptions {
   terrainStep?: number;
   /** Baked foliage types to show (default: trees and bushes; grass only for small counts). */
   foliage?: FoliageType[];
+  /** Cells of the other content grids over the same area, and the area (UE axes XY box). */
+  area?: () => Promise<{ cells: Array<{ pkg: ZenPackage; grid: string }>; box: [number, number, number, number] } | null>;
   /** Level packages of the terrain grid covering a world XY box (UE axes), for cells without their own landscape. */
   terrainFor?: (box: [number, number, number, number]) => Promise<ZenPackage[]>;
 }
@@ -180,14 +182,18 @@ async function addLandscape(B: LevelBuilder, src: MapSource, pkg: ZenPackage, op
 
 /** LODs used for baked foliage (counts are large): trees, bushes, grass. */
 const FOLIAGE_LOD: Record<FoliageType, number> = { TreeBakedFoliage: 3, BushBakedFoliage: 3, GrassBakedFoliage: 9 };
-/** Most foliage triangles added to one scene. */
-const FOLIAGE_TRIS = 6_000_000;
+/** Most foliage triangles added to one scene, and the triangle budget a region keeps foliage within. */
+const FOLIAGE_TRIS = 6_000_000, TOTAL_TRIS = 10_000_000;
 
-async function addFoliage(B: LevelBuilder, src: MapSource, pkg: ZenPackage, comps: Comp[], worldOf: (i: number) => Mat, opts: MapOptions, distinct: Set<string>):
+/** Grid of a World Partition cell package: `<Grid>_L0_X<i>Y<j>`. */
+export const gridOf = (name: string): string => /([^/]+?)_L\d+_X-?\d+Y-?\d+(?:_DL\w+)?$/.exec(name)?.[1] ?? '';
+
+async function addFoliage(B: LevelBuilder, src: MapSource, pkg: ZenPackage, worldOf: (i: number) => Mat, opts: MapOptions, distinct: Set<string>,
+  keepAt: (M: Mat) => boolean, budgetTris: number, layer?: string):
   Promise<{ instances: number; summary: string; skipped: string; places: Mat[]; distant: number }> {
   const res = { instances: 0, summary: '', skipped: '', places: [] as Mat[], distant: 0 };
   const counts = new Map<string, number>();
-  let dropped = 0, grassOff = 0, budget = FOLIAGE_TRIS;
+  let dropped = 0, grassOff = 0, budget = Math.min(FOLIAGE_TRIS, budgetTris);
   for (const [index, e] of pkg.exports.entries()) {
     if (src.className(e) !== 'BakedFoliageActor') continue;
     const props = src.exportProps(pkg, index);
@@ -195,51 +201,55 @@ async function addFoliage(B: LevelBuilder, src: MapSource, pkg: ZenPackage, comp
     const meshes = foliageMeshes(props);
     // distant trees are camera-facing billboards (the material turns the cards): their geometry alone is misleading
     if (props.bIsDistantTrees === true) { res.distant += meshes.reduce((n, m) => n + m.subs.reduce((k, s) => k + s.num, 0), 0); continue; }
-    const total = (t: FoliageType) => meshes.filter((m) => m.type === t).reduce((n, m) => n + m.subs.reduce((k, s) => k + s.num, 0), 0);
-    const types = new Set<FoliageType>(opts.foliage ?? ['TreeBakedFoliage', 'BushBakedFoliage', ...(total('GrassBakedFoliage') <= 20000 ? ['GrassBakedFoliage' as const] : [])]);
-    if (!types.has('GrassBakedFoliage')) grassOff += total('GrassBakedFoliage');
-    const use = meshes.filter((m) => types.has(m.type) && m.subs.some((s) => s.num));
-    const span = foliageSpan(use, pkg.bulk);
-    if (!span) continue;
-    const data = await src.readBulk(pkg, span.offset, span.size);
-    // actor placement: its root component; subcomponent cells split the landscape component it covers
-    const root = props.RootComponent as ObjRef | undefined;
     // the actor sits at the corner of the landscape component it covers (section base in quads of 1 m)
+    const root = props.RootComponent as ObjRef | undefined;
     const A = props.ComponentSectionBaseX !== undefined || !(root && root.ref > 0)
       ? transform([Number(props.ComponentSectionBaseX ?? 0) * 100, Number(props.ComponentSectionBaseY ?? 0) * 100, 0], [0, 0, 0], [1, 1, 1])
       : worldOf(root.ref - 1);
-    const cellsPerSide = (m: (typeof use)[number]) => Math.max(1, Math.round(Math.sqrt(m.subs[0]?.cells ?? 1)));
     const extent = Number(props.ComponentSizeQuads ?? 0) * 100 || 25400;
-    const parts = await Promise.all(use.map((m) => src.meshParts(m.mesh, undefined, [], FOLIAGE_LOD[m.type]).catch(() => null)));
+    const span = foliageSpan(meshes, pkg.bulk);
+    if (!span) continue;
+    const data = await src.readBulk(pkg, span.offset, span.size);
+    // instance matrices of every mesh inside the area (subcomponent cells split the actor's square)
+    const placed = meshes.map((m) => {
+      const side = Math.max(1, Math.round(Math.sqrt(m.subs[0]?.cells ?? 1))), out: Mat[] = [];
+      for (const s of m.subs) {
+        const e2 = pkg.bulk[s.bulk];
+        if (!e2 || !s.num) continue;
+        for (const T of foliageTransforms(s, data.subarray(e2.offset - span.offset, e2.offset - span.offset + e2.size), extent / side)) {
+          const M = mul(mul(T, A), MIRROR_Y);
+          if (keepAt(M)) out.push(M);
+        }
+      }
+      return out;
+    });
+    const count = (t: FoliageType) => meshes.reduce((n, m, i) => n + (m.type === t ? placed[i]!.length : 0), 0);
+    const types = new Set<FoliageType>(opts.foliage ?? ['TreeBakedFoliage', 'BushBakedFoliage', ...(count('GrassBakedFoliage') <= 20000 ? ['GrassBakedFoliage' as const] : [])]);
+    if (!types.has('GrassBakedFoliage')) grassOff += count('GrassBakedFoliage');
+    const use = meshes.map((m, i) => ({ m, list: placed[i]! })).filter((x) => types.has(x.m.type) && x.list.length);
+    const parts = await Promise.all(use.map(({ m }) => src.meshParts(m.mesh, undefined, [], FOLIAGE_LOD[m.type]).catch(() => null)));
     // triangle budget: trees first, then bushes, then grass; a type over the rest of it is thinned out evenly
     const trisOf = (ps: Mesh[] | null) => (ps ?? []).reduce((n, p) => n + p.indices.length / 3, 0);
     const keepOf = new Map<FoliageType, number>();
     for (const t of FOLIAGE_TYPES) {
-      const want = use.reduce((n, m, i) => n + (m.type === t ? trisOf(parts[i]!) * m.subs.reduce((k, s) => k + s.num, 0) : 0), 0);
+      const want = use.reduce((n, x, i) => n + (x.m.type === t ? trisOf(parts[i]!) * x.list.length : 0), 0);
       keepOf.set(t, want > budget ? Math.max(0, budget) / want : 1);
       budget -= Math.min(want, Math.max(0, budget));
     }
-    use.forEach((m, i) => {
-      const keep = keepOf.get(m.type) ?? 1;
-      const ps = parts[i];
+    use.forEach(({ m, list }, i) => {
+      const keep = keepOf.get(m.type) ?? 1, ps = parts[i];
       if (!ps?.length) return;
       distinct.add(m.mesh);
-      const pi = B.proto(m.mesh.split('/').pop()!, ps, 'ue5', (p) => p.name);
+      const name = m.mesh.split('/').pop()!, pi = B.proto(name, ps, 'ue5', (p) => p.name);
       let acc = 0;
-      for (const s of m.subs) {
-        const e2 = pkg.bulk[s.bulk];
-        if (!e2 || !s.num) continue;
-        const local = foliageTransforms(s, data.subarray(e2.offset - span.offset, e2.offset - span.offset + e2.size), extent / cellsPerSide(m));
-        for (const T of local) {
-          acc += keep;
-          if (acc < 1) { dropped++; continue; }
-          acc -= 1;
-          const M = mul(mul(T, A), MIRROR_Y);
-          B.place(pi, ps, M, m.mesh.split('/').pop()!, m.type);
-          if (res.places.length < 2000) res.places.push(M);
-          res.instances++;
-          counts.set(m.type, (counts.get(m.type) ?? 0) + 1);
-        }
+      for (const M of list) {
+        acc += keep;
+        if (acc < 1) { dropped++; continue; }
+        acc -= 1;
+        B.place(pi, ps, M, name, layer ?? m.type);
+        if (res.places.length < 2000) res.places.push(M);
+        res.instances++;
+        counts.set(m.type, (counts.get(m.type) ?? 0) + 1);
       }
     });
   }
@@ -250,40 +260,58 @@ async function addFoliage(B: LevelBuilder, src: MapSource, pkg: ZenPackage, comp
 }
 
 export async function loadMap(src: MapSource, pkg: ZenPackage, opts: MapOptions = {}): Promise<Model> {
-  const { comps, worldOf } = await componentWorld(src, pkg);
+  // the cell, and with a region the same area of the other content grids
+  const area = opts.area ? await opts.area().catch(() => null) : null;
+  const cells: Array<{ pkg: ZenPackage; grid: string; clip?: [number, number, number, number] }> = [{ pkg, grid: gridOf(pkg.name) }];
+  for (const x of area?.cells ?? []) cells.push({ pkg: x.pkg, grid: x.grid, clip: area!.box });
+  // objects of the other cells: those standing in the area (a margin for ones whose pivot is just outside)
+  const near = (M: Mat, clip?: [number, number, number, number]) => !clip || inClip(M, [clip[0] - 1000, clip[1] - 1000, clip[2] + 1000, clip[3] + 1000]);
   // placements grouped by mesh + material overrides
   const groups = new Map<string, { mesh: { package: string; hash?: bigint }; overrides: Array<string | null>; place: Array<{ M: Mat; name: string; layer: string }> }>();
   let noMesh = 0, badInstances = 0, unreadable = 0, components = 0, instances = 0;
-  const splines: Array<{ c: GoodComp; mesh: { package: string; hash?: bigint }; overrides: Array<string | null>; M: Mat }> = [];
-  for (const c of comps) {
-    if (!MESH_CLASS.test(c.cls) && c.cls !== 'SplineMeshComponent') continue;
-    if ('error' in c) { unreadable++; continue; }
-    const mesh = src.refTarget(c.from?.StaticMesh ?? pkg, c.props.StaticMesh as ObjRef);
-    if (!mesh) { noMesh++; continue; }
-    if (c.props.bVisible === false || c.props.bHiddenInGame === true) continue;
-    const overrides = ((c.props.OverrideMaterials as ObjRef[] | undefined) ?? []).map((o) => {
-      // dynamic material instances made in the level (exports) are not loadable assets: keep the mesh's own material
-      const t = src.refTarget(c.from?.OverrideMaterials ?? pkg, o);
-      return t && t.export === undefined ? t.package : null;
-    });
-    if (c.cls === 'SplineMeshComponent') {
-      splines.push({ c, mesh, overrides, M: mul(worldOf(c.index), MIRROR_Y) });
-      components++; instances++;
-      continue;
-    }
-    const key = `${mesh.package}|${overrides.join(',')}`;
-    let g = groups.get(key);
-    if (!g) groups.set(key, (g = { mesh, overrides, place: [] }));
-    const W = worldOf(c.index);
-    components++;
-    if (/Instanced/.test(c.cls)) {
-      const list = readPackedInstances(c.r, Number(c.props.NumCustomDataFloats ?? 0));
-      if (!list) { badInstances++; continue; }
-      for (const I of list) g.place.push({ M: mul(mul(I, W), MIRROR_Y), name: c.name, layer: c.cls });
-      instances += list.length;
-    } else {
-      g.place.push({ M: mul(W, MIRROR_Y), name: c.name, layer: c.cls });
-      instances++;
+  const splines: Array<{ c: GoodComp; mesh: { package: string; hash?: bigint }; overrides: Array<string | null>; M: Mat; layer: string }> = [];
+  const worlds = new Map<ZenPackage, { comps: Comp[]; worldOf: (i: number) => Mat }>();
+  const inClip = (M: Mat, clip?: [number, number, number, number]) => !clip || (M[12]! >= clip[0] && M[12]! <= clip[2] && -M[13]! >= clip[1] && -M[13]! <= clip[3]);
+  for (const cell of cells) {
+    const cw = await componentWorld(src, cell.pkg);
+    worlds.set(cell.pkg, cw);
+    const { comps, worldOf } = cw, p = cell.pkg, layerOf = (cls: string) => (area ? cell.grid : cls);
+    for (const c of comps) {
+      if (!MESH_CLASS.test(c.cls) && c.cls !== 'SplineMeshComponent') continue;
+      if ('error' in c) { unreadable++; continue; }
+      const mesh = src.refTarget(c.from?.StaticMesh ?? p, c.props.StaticMesh as ObjRef);
+      if (!mesh) { noMesh++; continue; }
+      if (c.props.bVisible === false || c.props.bHiddenInGame === true) continue;
+      const overrides = ((c.props.OverrideMaterials as ObjRef[] | undefined) ?? []).map((o) => {
+        // dynamic material instances made in the level (exports) are not loadable assets: keep the mesh's own material
+        const t = src.refTarget(c.from?.OverrideMaterials ?? p, o);
+        return t && t.export === undefined ? t.package : null;
+      });
+      const pivotNear = near(mul(worldOf(c.index), MIRROR_Y), cell.clip);
+      if (c.cls === 'SplineMeshComponent') {
+        if (!pivotNear) continue;
+        splines.push({ c, mesh, overrides, M: mul(worldOf(c.index), MIRROR_Y), layer: layerOf(c.cls) });
+        components++; instances++;
+        continue;
+      }
+      const key = `${mesh.package}|${overrides.join(',')}`;
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = { mesh, overrides, place: [] }));
+      const W = worldOf(c.index);
+      components++;
+      if (/Instanced/.test(c.cls)) {
+        const list = readPackedInstances(c.r, Number(c.props.NumCustomDataFloats ?? 0));
+        if (!list) { badInstances++; continue; }
+        for (const I of list) {
+          const M = mul(mul(I, W), MIRROR_Y);
+          if (!near(M, cell.clip)) continue;
+          g.place.push({ M, name: c.name, layer: layerOf(c.cls) });
+          instances++;
+        }
+      } else if (pivotNear) {
+        g.place.push({ M: mul(W, MIRROR_Y), name: c.name, layer: layerOf(c.cls) });
+        instances++;
+      }
     }
   }
   const B = new LevelBuilder();
@@ -311,20 +339,27 @@ export async function loadMap(src: MapSource, pkg: ZenPackage, opts: MapOptions 
     distinct.add(sp.mesh.package);
     const bent = bendParts(parts, splineParams(sp.c.props));
     const pi = B.proto(`${sp.mesh.package.split('/').pop()} (сплайн)`, bent, 'ue5', (p) => p.name);
-    B.place(pi, bent, sp.M, sp.c.name, 'SplineMeshComponent');
+    B.place(pi, bent, sp.M, sp.c.name, sp.layer);
   }
   // baked foliage actors (S.T.A.L.K.E.R. 2): quantized instance transforms in the level's bulk data
-  const fol = await addFoliage(B, src, pkg, comps, worldOf, opts, distinct);
-  for (const M of fol.places) placesBox.push(M);
+  const fol = { instances: 0, distant: 0, summary: [] as string[], skipped: [] as string[] };
+  for (const cell of cells) {
+    const w = worlds.get(cell.pkg)!;
+    const f = await addFoliage(B, src, cell.pkg, w.worldOf, opts, distinct, (M) => inClip(M, cell.clip), Math.max(1_500_000, TOTAL_TRIS - B.tris), area ? cell.grid : undefined);
+    for (const M of f.places) placesBox.push(M);
+    fol.instances += f.instances; fol.distant += f.distant;
+    if (f.summary) fol.summary.push(f.summary);
+    if (f.skipped) fol.skipped.push(f.skipped);
+  }
   // landscape: of this cell, or the terrain cells under its content (a margin around it)
   let terrain = await addLandscape(B, src, pkg, opts), terrainCells = 0;
   if (!terrain && opts.terrainFor && (components || fol.instances)) {
-    const box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const M of [...[...groups.values()].flatMap((g) => g.place.map((pl) => pl.M)), ...placesBox]) {
+    const box = area ? [...area.box] : [Infinity, Infinity, -Infinity, -Infinity];
+    if (!area) for (const M of [...[...groups.values()].flatMap((g) => g.place.map((pl) => pl.M)), ...placesBox]) {
       const x = M[12]!, y = -M[13]!;   // back to UE axes
       box[0] = Math.min(box[0]!, x); box[1] = Math.min(box[1]!, y); box[2] = Math.max(box[2]!, x); box[3] = Math.max(box[3]!, y);
     }
-    const margin = Math.max(2000, 0.15 * Math.max(box[2]! - box[0]!, box[3]! - box[1]!));
+    const margin = area ? 0 : Math.max(2000, 0.15 * Math.max(box[2]! - box[0]!, box[3]! - box[1]!));
     const clip: [number, number, number, number] = [box[0]! - margin, box[1]! - margin, box[2]! + margin, box[3]! + margin];
     for (const t of await opts.terrainFor(clip).catch(() => [])) {
       const n = await addLandscape(B, src, t, opts, clip);
@@ -340,11 +375,12 @@ export async function loadMap(src: MapSource, pkg: ZenPackage, opts: MapOptions 
   }
   const info = [
     `Ячейка: ${pkg.name.split('/').pop()}`,
+    ...(area?.cells.length ? [`Район ${Math.round((area.box[2] - area.box[0]) / 100)}×${Math.round((area.box[3] - area.box[1]) / 100)} м, ещё ячейки: ${area.cells.map((c) => c.pkg.name.split('/').pop()).join(', ')}`] : []),
     `Компонентов с мешами: ${components}, размещений: ${instances}, разных мешей: ${distinct.size}, треугольников: ${Math.round(B.tris)}`,
   ];
   if (fol.distant) info.push(`Дальние деревья-билборды не показаны: ${fol.distant}`);
-  if (fol.instances) info.push(`Запечённая растительность: ${fol.instances} экземпляров (${fol.summary})${fol.skipped ? `; ${fol.skipped}` : ''}`);
-  if (terrain) info.push(`Ландшафт: компонентов ${terrain}${terrainCells ? ` из ячеек сетки ландшафта (${terrainCells}), вокруг содержимого` : ''}${opts.terrainColor ? '' : ', без карты цвета'}`);
+  if (fol.instances) info.push(`Запечённая растительность: ${fol.instances} экземпляров (${fol.summary.join('; ')})${fol.skipped.length ? `; ${fol.skipped.join('; ')}` : ''}`);
+  if (terrain) info.push(`Ландшафт: компонентов ${terrain}${terrainCells ? ` из ячеек сетки ландшафта (${terrainCells}), ${area ? 'по району' : 'вокруг содержимого'}` : ''}${opts.terrainColor ? '' : ', без карты цвета'}`);
   if (noMesh) info.push(`Компонентов без меша в уровне (меш задан в Blueprint): ${noMesh}`);
   if (badInstances) info.push(`Компонентов с нераспознанными экземплярами: ${badInstances}`);
   if (unreadable) info.push(`Нечитаемых компонентов: ${unreadable}`);
