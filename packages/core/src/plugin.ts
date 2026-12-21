@@ -221,7 +221,7 @@ export interface EnginePlugin {
   base?: EnginePlugin;
   /**
    * Data decompressors by name (`oodle`), for archives of other engines: registered globally when the engine is added
-   * (see `decompressor`). Lets a codec under another licence live in its own package.
+   * (see `decompressor`), so archive readers of one engine can use codecs registered by another.
    */
   decompressors?: Record<string, Decompressor>;
 }
@@ -230,7 +230,7 @@ export interface EnginePlugin {
 export type Decompressor = (src: Uint8Array, size: number) => Uint8Array;
 
 const DECOMPRESSORS = new Map<string, Decompressor>();
-/** A decompressor registered by some engine (`oodle` comes with @gmvjs/oodle), or undefined. */
+/** A decompressor registered by some engine (`oodle`: the unreal5 engine), or undefined. */
 export const decompressor = (name: string): Decompressor | undefined => DECOMPRESSORS.get(name.toLowerCase());
 /** Register decompressors (the registry does it for its engines). */
 export function registerDecompressors(list: Record<string, Decompressor> | undefined): void {

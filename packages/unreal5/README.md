@@ -11,23 +11,16 @@ An engine plugin for [`@gmvjs/core`](../core/README.md): formats, archives and g
 Preset `stalker2` (subpath `@gmvjs/unreal5/stalker2`): open the game folder (or `Stalker2/Content/Paks`) — every `.utoc` with its
 `.ucas` becomes an archive (`unreal5-iostore`), `global.utoc` gives the native classes. `*.uasset` packages open as models:
 StaticMesh with the base color and normal textures of its material instances (looked up across all containers, parents
-followed), Texture2D as a flat image (virtual textures included). Oodle blocks need the `oodle` decompressor:
-
-```ts
-import { createRegistry } from '@gmvjs/core';
-import { unreal5Engine } from '@gmvjs/unreal5';
-import { oodleEngine } from '@gmvjs/oodle'; // GPL-3.0-or-later
-
-const registry = createRegistry([unreal5Engine, oodleEngine]);
-```
+followed), Texture2D as a flat image (virtual textures included). Oodle (Kraken) blocks are decompressed by
+`@gmvjs/codecs/oodle`, which the engine registers itself.
 
 ## Native UE5 API (`@gmvjs/unreal5/native`)
 
 Building blocks for reading cooked UE5 games directly, without FModel:
 
 - **IoStore** containers (`.utoc/.ucas`, version 8): `parseUtoc(bytes)`, `new IoStoreReader(toc, partitions).read(i, verify)` —
-  chunks, compression blocks, file paths from the directory index, BLAKE3-160 chunk hashes (`blake3`). Oodle blocks need the
-  `oodle` decompressor from [`@gmvjs/oodle`](../oodle/README.md) (GPL-3.0, a separate package: add `oodleEngine` to the registry).
+  chunks, compression blocks, file paths from the directory index, BLAKE3-160 chunk hashes (`blake3`). Compressed blocks use decompressors registered by name
+  (`registerDecompressors`; the engine registers `oodle`).
 - **Class schema** (what a .usmap holds, needed for unversioned properties) is read from the game executable:
   `schemaFromExe(exeBytes)` parses the reflection tables UnrealHeaderTool compiles into the binary. The schema of
   S.T.A.L.K.E.R. 2 ships with the package (`stalker2Schema()`, a separate ~0.7 MB chunk loaded on demand; regenerate it with

@@ -1,15 +1,17 @@
 // Unreal Engine 5: native IoStore packages (S.T.A.L.K.E.R. 2: StaticMesh, Texture2D) and a bridge for ActorX PSK/PSKX/PSA
 // exported by FModel (PSK parsing comes from @gmvjs/unreal2).
 import { defineEngine, type EnginePlugin } from '@gmvjs/core/plugin';
+import { oodleDecompress } from '@gmvjs/codecs/oodle';
 import { pskFormat, pskUi } from '@gmvjs/unreal2';
 import { EN } from './i18n';
 
-const S2_HINT = 'Откройте папку игры (или Stalker2/Content/Paks): контейнеры .utoc/.ucas подключатся сами. Модели — пакеты StaticMesh (*.uasset, например _Stalker_2/nature/rocks/…/SM_*.uasset) с текстурами материалов из всех контейнеров, текстуры (T_*.uasset) — плоским изображением, включая виртуальные. Нужен распаковщик Oodle (@gmvjs/oodle, GPL-3.0). Схема классов игры встроена (из Stalker2-Win64-Shipping.exe).';
+const S2_HINT = 'Откройте папку игры (или Stalker2/Content/Paks): контейнеры .utoc/.ucas подключатся сами. Модели — пакеты StaticMesh (*.uasset, например _Stalker_2/nature/rocks/…/SM_*.uasset) с текстурами материалов из всех контейнеров, текстуры (T_*.uasset) — плоским изображением, включая виртуальные. Схема классов игры встроена (из Stalker2-Win64-Shipping.exe).';
 
 export const unreal5Engine: EnginePlugin = defineEngine({
   id: 'unreal5',
   title: 'Unreal Engine 5',
   i18n: { en: EN },
+  decompressors: { oodle: oodleDecompress },
   formats: [
     pskFormat('unreal5'),
     {

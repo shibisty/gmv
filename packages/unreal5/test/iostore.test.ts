@@ -85,7 +85,7 @@ describe('IoStore', () => {
 
   it('без распаковщика Oodle — понятная ошибка; неверный хеш и шифрование — ошибки', async () => {
     const z = open([{ path: 'a', type: 1, data: zeros }], { method: { name: 'Oodle', compress: rleCompress } });
-    await expect(z.r.read(0)).rejects.toThrow(/@gmvjs\/oodle/);
+    await expect(z.r.read(0)).rejects.toThrow(/нет распаковщика Oodle/);
     const { utoc, ucas } = writeIoStore([{ path: 'a', type: 1, data: pattern(100) }], { hash: () => new Uint8Array(20).fill(1) });
     const r = new IoStoreReader(parseUtoc(utoc), [async (o, n) => ucas.slice(o, o + n)]);
     expect(await r.read(0)).toEqual(pattern(100));

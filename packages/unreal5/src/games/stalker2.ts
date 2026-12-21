@@ -1,5 +1,5 @@
 // S.T.A.L.K.E.R. 2: Heart of Chornobyl — native IoStore packages — subpath `@gmvjs/unreal5/stalker2`: the game preset and an
-// engine limited to it. Oodle blocks need the decompressor from @gmvjs/oodle (GPL-3.0), registered separately.
+// engine limited to it.
 import { pickGames, type EnginePlugin, type GamePreset } from '@gmvjs/core/plugin';
 import { unreal5Engine } from '../index';
 

@@ -1,6 +1,7 @@
 // IoStore containers of Unreal Engine 5 (.utoc table + .ucas data, version 8 = UE 5.3+; older versions 3…7 as well):
 // chunk ids, offsets in the uncompressed stream, compression blocks (Oodle and others), directory index with file
-// names, per-chunk hashes (BLAKE3-160). Encrypted containers (AES key) are not supported.
+// names, per-chunk hashes (BLAKE3-160). Encrypted containers (AES key) are not supported. Compressed blocks go through
+// decompressors registered by name (the unreal5 engine registers Oodle from @gmvjs/codecs).
 import { decompressor } from '@gmvjs/core/plugin';
 import { blake3 } from './blake3';
 
@@ -193,7 +194,7 @@ export class IoStoreReader {
         if (blk.method === 0) out.set(src.subarray(0, blk.size), o);
         else {
           const name = toc.methods[blk.method] ?? '?';
-          const f = decompressor(name) ?? fail(name === 'Oodle' ? 'нужен распаковщик Oodle (пакет @gmvjs/oodle)' : `нет распаковщика ${name}`);
+          const f = decompressor(name) ?? fail(`нет распаковщика ${name} (зарегистрируйте движок unreal5 или @gmvjs/codecs/oodle)`);
           out.set(f(src, blk.size), o);
         }
         o += blk.size;

@@ -1,10 +1,11 @@
 {
   "name": "@gmvjs/codecs",
-  "version": "0.1.4",
-  "description": "gmv: LZO and LZ4 decompressors",
+  "version": "0.1.5",
+  "description": "gmv: LZO, LZ4, LZX, Crunch and Oodle Kraken decompressors",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./oodle": "./src/oodle.ts"
   },
   "publish": {
     "include": [

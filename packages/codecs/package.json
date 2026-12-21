@@ -1,12 +1,14 @@
 {
   "name": "@gmvjs/codecs",
-  "version": "0.1.4",
-  "description": "gmv: LZO and LZ4 decompressors",
+  "version": "0.1.5",
+  "description": "gmv: LZO, LZ4, LZX, Crunch and Oodle Kraken decompressors",
   "keywords": [
     "gmv",
     "lzo",
     "lz4",
-    "decompress"
+    "decompress",
+    "oodle",
+    "kraken"
   ],
   "license": "MIT",
   "author": "Alexander Shibisty",
@@ -26,6 +28,11 @@
       "gmv-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./oodle": {
+      "gmv-source": "./src/oodle.ts",
+      "types": "./dist/oodle.d.ts",
+      "import": "./dist/oodle.js"
     }
   },
   "main": "./dist/index.js",
