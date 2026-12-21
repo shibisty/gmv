@@ -100,7 +100,12 @@ export type ImportTarget = { script: string } | { package: string; hash: bigint 
 
 export function resolveImport(pkg: ZenPackage, i: number, so: ScriptObjects | null): ImportTarget {
   const v = pkg.imports[i];
-  if (v === undefined || v === NULL_INDEX) return null;
+  return v === undefined ? null : resolveIndex(pkg, v, so);
+}
+
+/** Target of an FPackageObjectIndex of the import kinds (script object or another package's public export). */
+export function resolveIndex(pkg: ZenPackage, v: ObjectIndex, so: ScriptObjects | null): ImportTarget {
+  if (v === NULL_INDEX) return null;
   const t = indexType(v);
   if (t === 1) { const path = so?.path(v); return path ? { script: path } : null; }
   if (t === 2) {

@@ -4,20 +4,36 @@ import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { ioArchiveInfo, packageNameOf, type IoEntry } from './archive';
 import { lodMeshes, pickBaseColor, pickNormal, staticMeshModel, textureParams, type SectionMaterial } from './model';
-import { loadMap, type MapSource } from './map';
-import { PropsReader, Reader, type ObjRef, type Props } from './props';
+import { loadMap, type MapSource, type TerrainColor } from './map';
+import { PropsReader, Reader, type ObjRef, type Props, type SoftRef } from './props';
 import type { Schema } from './schema';
 import { readStaticMesh } from './staticmesh';
-import { decodeTexture, readTexture2D, type BulkReader } from './texture';
-import { parseZenPackage, resolveImport, ScriptObjects, type ZenExport, type ZenPackage } from './zen';
+import { decodeTexture, decodeTextureRegion, readTexture2D, type BulkReader } from './texture';
+import { indexType, parseZenPackage, resolveImport, resolveIndex, ScriptObjects, type ZenExport, type ZenPackage } from './zen';
 
 export class UeLoadError extends Error {}
 const fail = (what: string): never => { throw new UeLoadError(what); };
+
+const STALKER2_TERRAIN_COLOR = '/Game/_Stalker_2/Materials/Material_Terrain/Textures/HLOD/T_lv_ter_hlod_Diffuse';
 
 /** Largest side of decoded textures: single assets and levels (many textures at once). */
 const TEXTURE_SIZE = 2048, MAP_TEXTURE_SIZE = 512;
 
 interface Found { archive: Archive; entry: IoEntry }
+const NULL_OBJECT = 0xffffffffffffffffn;
+
+/** A saved value over its archetype's: structs merge member by member (unsaved members keep the archetype's). */
+function mergeValue(base: unknown, v: Props[string]): Props[string] {
+  const plain = (x: unknown): x is Props => !!x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Map) && !(x instanceof Uint8Array) && !('ref' in x) && !('soft' in x);
+  if (!plain(base) || !plain(v)) return v;
+  const out: Props = { ...base };
+  for (const [k, x] of Object.entries(v)) out[k] = mergeValue(base[k], x);
+  return out;
+}
+
+/** A World Partition streaming grid: cells `<Grid>_L0_X<i>Y<j>` of CellSize from Origin. */
+export interface StreamingGrid { name: string; origin: number[]; cellSize: number }
+const GRIDS = new WeakMap<Archive, Map<string, Promise<StreamingGrid[]>>>();
 
 /** Packages of the opened game: lookup across containers, script objects, schema. */
 export class UeGame implements MapSource {
@@ -102,16 +118,120 @@ export class UeGame implements MapSource {
     return t ? decodeTexture(t, p.bulk, size) : null;
   }
 
-  /** Exports of component classes with their properties (for levels). */
-  components(pkg: ZenPackage): ReturnType<MapSource['components']> {
-    const out: ReturnType<MapSource['components']> = [];
-    pkg.exports.forEach((e, index) => {
+  /** Bulk readers of packages opened by the caller (textures that are exports of a level). */
+  readonly bulkOf = new WeakMap<ZenPackage, BulkReader>();
+
+  /** Texture by reference: an export of `pkg` (decoded with its bulk data) or an imported package. */
+  async textureRef(pkg: ZenPackage, ref: ObjRef | null | undefined, size: number): Promise<DecodedImage | null> {
+    const t = this.refTarget(pkg, ref);
+    if (!t) return null;
+    if (t.export === undefined) return this.texture(t.package, t.hash, size);
+    const e = pkg.exports[t.export]!, bulk = this.bulkOf.get(pkg);
+    if (this.className(e) !== 'Texture2D' || !bulk) return null;
+    const tex = readTexture2D(this.readProps(pkg, e).r, pkg);
+    return tex ? decodeTexture(tex, bulk, size) : null;
+  }
+
+  /** S.T.A.L.K.E.R. 2: the colour map of the whole landscape (terrain HLOD diffuse, 8192² over 8128 quads). */
+  async terrainColor(): Promise<TerrainColor | null> {
+    const p = await this.package(STALKER2_TERRAIN_COLOR).catch(() => null);
+    const e = p && p.pkg.exports.find((x) => this.className(x) === 'Texture2D');
+    if (!p || !e) return null;
+    const tex = readTexture2D(this.readProps(p.pkg, e).r, p.pkg);
+    if (!tex) return null;
+    return { quads: 8128, region: (rect, size) => decodeTextureRegion(tex, p.bulk, rect, size) };
+  }
+
+  /** Streaming grids of the World Partition map a cell belongs to (read once per persistent map). */
+  streamingGrids(cell: ZenPackage): Promise<StreamingGrid[]> {
+    const level = cell.exports.find((e) => this.className(e) === 'Level');
+    const ref = level ? (this.readProps(cell, level).props.WorldPartitionRuntimeCell as SoftRef | undefined) : undefined;
+    const persistent = ref?.soft?.split('.')[0];
+    if (!persistent) return Promise.resolve([]);
+    const key = this.archives[0]!;
+    let byMap = GRIDS.get(key);
+    if (!byMap) GRIDS.set(key, (byMap = new Map()));
+    let grids = byMap.get(persistent);
+    if (!grids) {
+      grids = (async () => {
+        const p = await this.package(persistent);
+        const e = p?.pkg.exports.find((x) => this.className(x) === 'WorldPartitionRuntimeSpatialHash');
+        if (!p || !e) return [];
+        return ((this.readProps(p.pkg, e).props.StreamingGrids as Props[] | undefined) ?? []).map((g) => ({
+          name: String(g.GridName ?? ''), origin: (g.Origin as number[] | undefined) ?? [0, 0, 0], cellSize: Number(g.CellSize ?? 0),
+        })).filter((g) => g.name && g.cellSize > 0);
+      })().catch(() => []);
+      byMap.set(persistent, grids);
+    }
+    return grids;
+  }
+
+  /** Level 0 cells of the landscape grid(s) over a world XY box, parsed and ready (bulk data registered). */
+  async terrainCells(cell: ZenPackage, box: [number, number, number, number], max = 4): Promise<ZenPackage[]> {
+    const dir = cell.name.slice(0, cell.name.lastIndexOf('/') + 1), out: ZenPackage[] = [];
+    for (const g of (await this.streamingGrids(cell)).filter((x) => /terrain|landscape/i.test(x.name))) {
+      const ix = (v: number, k: number) => Math.floor((v - g.origin[k]!) / g.cellSize);
+      for (let y = ix(box[1], 1); y <= ix(box[3], 1); y++) for (let x = ix(box[0], 0); x <= ix(box[2], 0); x++) {
+        if (out.length >= max) return out;
+        const p = await this.package(`${dir}${g.name}_L0_X${x}Y${y}`).catch(() => null);
+        if (p) { this.bulkOf.set(p.pkg, p.bulk); out.push(p.pkg); }
+      }
+    }
+    return out;
+  }
+
+  /** Exports of component classes with their properties (for levels), merged over their archetypes. */
+  async components(pkg: ZenPackage): ReturnType<MapSource['components']> {
+    const out: Awaited<ReturnType<MapSource['components']>> = [];
+    await Promise.all(pkg.exports.map(async (e, index) => {
       const cls = this.className(e);
       if (!cls || !/Component$/.test(cls)) return;
-      try { const { props, r } = this.readProps(pkg, e); out.push({ index, name: e.name, cls, props, r }); }
-      catch (err) { out.push({ index, name: e.name, cls, error: (err as Error).message }); }
-    });
-    return out;
+      try {
+        const { props, r } = this.readProps(pkg, e);
+        // properties equal to the archetype are not saved: Blueprint components take the rest (mesh, transform)
+        // from <Name>_GEN_VARIABLE of the Blueprint class; references there belong to the Blueprint's package
+        const t = await this.archetype(pkg, e.templateIndex).catch(() => null);
+        const from: Record<string, ZenPackage> = {};
+        const merged: Props = t ? { ...t.props } : {};
+        if (t) for (const k of Object.keys(t.props)) from[k] = t.from[k]!;
+        for (const [k, v] of Object.entries(props)) { merged[k] = mergeValue(merged[k], v); delete from[k]; }
+        out.push({ index, name: e.name, cls, props: merged, r, from });
+      } catch (err) { out.push({ index, name: e.name, cls, error: (err as Error).message }); }
+    }));
+    return out.sort((a, b) => a.index - b.index);
+  }
+
+  private readonly archetypes = new Map<string, Promise<{ props: Props; from: Record<string, ZenPackage> } | null>>();
+  private readonly templatePackages = new Map<string, Promise<{ pkg: ZenPackage; bulk: BulkReader } | null>>();
+
+  /** Properties of an archetype object (and its own archetypes), with the package each property's references use. */
+  private archetype(pkg: ZenPackage, index: bigint, depth = 0): Promise<{ props: Props; from: Record<string, ZenPackage> } | null> {
+    if (depth > 6 || index === NULL_OBJECT) return Promise.resolve(null);
+    const kind = indexType(index);
+    if (kind === 0) return this.archetypeOf(pkg, pkg.exports[Number(index)], depth);
+    const t = kind === 2 ? resolveIndex(pkg, index, this.so) : null;
+    if (!t || !('package' in t)) return Promise.resolve(null);
+    const key = `${t.package}#${t.hash}`;
+    let hit = this.archetypes.get(key);
+    if (!hit) {
+      hit = (async () => {
+        let p = this.templatePackages.get(t.package);
+        if (!p) { p = this.package(t.package).catch(() => null); this.templatePackages.set(t.package, p); }
+        const got = await p;
+        return got ? this.archetypeOf(got.pkg, got.pkg.exports.find((x) => x.publicHash === t.hash), depth) : null;
+      })();
+      this.archetypes.set(key, hit);
+    }
+    return hit;
+  }
+
+  private async archetypeOf(pkg: ZenPackage, e: ZenExport | undefined, depth: number): Promise<{ props: Props; from: Record<string, ZenPackage> } | null> {
+    if (!e || !this.className(e)) return null;
+    const own = this.readProps(pkg, e).props;
+    const base = await this.archetype(pkg, e.templateIndex, depth + 1).catch(() => null);
+    const props: Props = { ...(base?.props ?? {}) }, from: Record<string, ZenPackage> = { ...(base?.from ?? {}) };
+    for (const [k, v] of Object.entries(own)) { props[k] = mergeValue(props[k], v); from[k] = pkg; }
+    return { props, from };
   }
 
   /** StaticMesh sections in UE axes with base color textures (material overrides by section material index). */
@@ -180,7 +300,10 @@ export async function loadUasset(main: VFile, ctx: LoadContext, schema: () => Pr
   const entry = (main.archive!.lookup(main.path ?? main.name) as IoEntry | null) ?? fail(`нет ${main.name} в контейнере`);
   const { pkg, bulk } = await game.open(main.archive!, entry, main.path ?? main.name);
   const exports = pkg.exports.map((e) => ({ e, cls: game.className(e) }));
-  if (exports.some((x) => x.cls === 'World' || x.cls === 'Level')) return loadMap(game, pkg);
+  if (exports.some((x) => x.cls === 'World' || x.cls === 'Level')) {
+    game.bulkOf.set(pkg, bulk);
+    return loadMap(game, pkg, { terrainColor: await game.terrainColor(), terrainFor: (box) => game.terrainCells(pkg, box) });
+  }
   const mesh = exports.find((x) => x.cls === 'StaticMesh');
   if (mesh) return staticMesh(game, pkg, mesh.e, bulk);
   const tex = exports.find((x) => x.cls === 'Texture2D');

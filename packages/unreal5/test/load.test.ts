@@ -135,8 +135,13 @@ describe('S.T.A.L.K.E.R. 2: ячейка уровня (.umap)', () => {
   };
   const ex = (name: string, cls: bigint, f: (w: ZenWriter) => void) => { const w = new ZenWriter(); f(w); w.u32(0); return { name, classIndex: cls, data: w.out }; };
   const f64s = (w: ZenWriter, v: number[]) => { for (const x of v) w.f64(x); };
+  // a Blueprint whose component template holds the mesh and a transform
+  const bp = writeZenPackage({
+    name: '/Game/BP_Lamp', imports: [PKG_IMPORT | 0n], importedPackages: ['/Game/SM_A'], importedHashes: [0x1000n],
+    exports: [{ ...ex('Mesh_GEN_VARIABLE', C.StaticMeshComponent, (w) => { w.bytes(unversionedHeader([0, 2]).b).i32(-1); f64s(w, [0, 0, 7]); }), publicHash: 0x77n }],
+  });
   const umap = writeZenPackage({
-    name: '/Game/Maps/Cell', imports: [PKG_IMPORT | 0n], importedPackages: ['/Game/SM_A'], importedHashes: [0x1000n],
+    name: '/Game/Maps/Cell', imports: [PKG_IMPORT | 0n], importedPackages: ['/Game/SM_A', '/Game/BP_Lamp'], importedHashes: [0x1000n, 0x77n],
     exports: [
       ex('PersistentLevel', C.Level, (w) => w.bytes(unversionedHeader([]).b)),
       // root at (1000, 0, 0), turned 90° (yaw); a mesh 10 units along its X
@@ -149,6 +154,8 @@ describe('S.T.A.L.K.E.R. 2: ячейка уровня (.umap)', () => {
         for (const z of [0, 5]) { for (const h of [0x3c00, 0, 0, 0, 0, 0x3c00, 0, 0, 0, 0, 0x3c00, 0]) w.u16(h); w.f32(0).f32(0).f32(z).f32(1); }
         w.i32(4).i32(2).f32(0.5).f32(0.25);
       }),
+      // a Blueprint component: nothing saved in the level, all from the archetype
+      { ...ex('Mesh', C.StaticMeshComponent, (w) => w.bytes(unversionedHeader([]).b)), template: PKG_IMPORT | (1n << 32n) | 1n },
     ],
   });
 
@@ -156,17 +163,17 @@ describe('S.T.A.L.K.E.R. 2: ячейка уровня (.umap)', () => {
     const g = writeIoStore([{ path: '', type: 5, data: g2 }], { mountPoint: '../../../' });
     const c = writeIoStore([
       { path: 'T_A.uasset', type: 1, data: texture }, { path: 'M_A.uasset', type: 1, data: material }, { path: 'SM_A.uasset', type: 1, data: mesh },
-      { path: 'Maps/Cell.umap', type: 1, data: umap },
+      { path: 'Maps/Cell.umap', type: 1, data: umap }, { path: 'BP_Lamp.uasset', type: 1, data: bp },
     ], { mountPoint: '../../../Game/Content/' });
     const gf = [file(g.utoc, 'global.utoc'), file(g.ucas, 'global.ucas')], cf = [file(c.utoc, 'pakchunk0-Windows.utoc'), file(c.ucas, 'pakchunk0-Windows.ucas')];
     const archives = [await openIoStore(gf[0]!, gf), await openIoStore(cf[0]!, cf)];
     const { loadUasset } = await import('../src/load');
     const m = await loadUasset(archives[1]!.fileOf(archives[1]!.lookup('/Game/Maps/Cell')!), ctxOf(archives), async () => mapSchema);
     const poses = m.instances!.placements.map((p) => p.pose.slice(12, 15).map((v) => Math.round(v * 100) / 100));
-    expect(poses).toEqual([[1000, -10, 0], [0, 0, 100], [0, 0, 105]]);
+    expect(poses).toEqual([[1000, -10, 0], [0, 0, 100], [0, 0, 105], [0, 0, 7]]);
     expect(m.defaultZUp).toBe(true);
     expect(m.meshes[0]!.image!.width).toBe(1);
-    expect(m.info[1]).toBe('Компонентов с мешами: 2, размещений: 3, разных мешей: 1, треугольников: 3');
+    expect(m.info[1]).toBe('Компонентов с мешами: 3, размещений: 4, разных мешей: 1, треугольников: 4');
   });
 
   it('разбор упакованных экземпляров: нет разметки — null', async () => {

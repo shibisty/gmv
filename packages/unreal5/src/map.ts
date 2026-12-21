@@ -4,7 +4,9 @@
 import { boundsOf } from '@gmvjs/core/geometry';
 import { half } from '@gmvjs/core/binary';
 import { LevelBuilder } from '@gmvjs/core/levelbuilder';
-import type { Mesh, Model } from '@gmvjs/core/types';
+import type { DecodedImage, Mesh, Model } from '@gmvjs/core/types';
+import { landscapeGrid, landscapeMesh, landscapePart } from './landscape';
+import { bendParts, splineParams } from './spline';
 import type { ObjRef, Props, Reader, Value } from './props';
 import type { ZenPackage } from './zen';
 
@@ -68,17 +70,40 @@ export function readPackedInstances(r: Reader, numCustom: number): Mat[] | null 
 /** What the map loader needs from the game: component properties and meshes with textures (UE axes). */
 export interface MapSource {
   /** Exports with their class names, properties and readers positioned after the properties (null when unreadable). */
-  components(pkg: ZenPackage): Array<{ index: number; name: string; cls: string; props: Props; r: Reader } | { index: number; name: string; cls: string; error: string }>;
+  /** Component exports: properties merged over their archetypes; `from` = package whose references a property uses. */
+  components(pkg: ZenPackage): Promise<Array<{ index: number; name: string; cls: string; props: Props; r: Reader; from?: Record<string, ZenPackage> } | { index: number; name: string; cls: string; error: string }>>;
   className(e: ZenPackage['exports'][number]): string | null;
-  refTarget(pkg: ZenPackage, ref: ObjRef | null | undefined): { package: string; hash?: bigint } | null;
+  refTarget(pkg: ZenPackage, ref: ObjRef | null | undefined): { package: string; hash?: bigint; export?: number } | null;
   meshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>): Promise<Mesh[] | null>;
+  /** A texture by reference (exports of this package included), at most `size` pixels. */
+  textureRef(pkg: ZenPackage, ref: ObjRef | null | undefined, size: number): Promise<DecodedImage | null>;
+}
+
+/** A colour map over the whole landscape (S.T.A.L.K.E.R. 2: the terrain HLOD diffuse texture). */
+export interface TerrainColor {
+  /** Part of the texture, rect in 0..1, at most `size` pixels. */
+  region(rect: [number, number, number, number], size: number): Promise<DecodedImage | null>;
+  /** Landscape quads the texture covers on each side (from quad 0). */
+  quads: number;
+}
+
+export interface MapOptions {
+  terrainColor?: TerrainColor | null;
+  /** Keep every n-th landscape vertex (1 = full detail). */
+  terrainStep?: number;
+  /** Level packages of the terrain grid covering a world XY box (UE axes), for cells without their own landscape. */
+  terrainFor?: (box: [number, number, number, number]) => Promise<ZenPackage[]>;
 }
 
 const MESH_CLASS = /StaticMeshComponent$/;
 const vec = (v: Value | undefined, d: number[]): number[] => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number') ? (v as number[]) : d);
 
-export async function loadMap(src: MapSource, pkg: ZenPackage): Promise<Model> {
-  const comps = src.components(pkg);
+type Comp = Awaited<ReturnType<MapSource['components']>>[number];
+type GoodComp = Exclude<Comp, { error: string }>;
+
+/** Components of a level package and their world matrices (AttachParent chains, memoized). */
+async function componentWorld(src: MapSource, pkg: ZenPackage): Promise<{ comps: Comp[]; worldOf: (i: number) => Mat }> {
+  const comps = await src.components(pkg);
   const byIndex = new Map(comps.map((c) => [c.index, c]));
   const world = new Map<number, Mat>();
   const worldOf = (i: number, depth = 0): Mat => {
@@ -88,7 +113,8 @@ export async function loadMap(src: MapSource, pkg: ZenPackage): Promise<Model> {
     if (!c || 'error' in c || depth > 64) return IDENTITY;
     const p = c.props;
     const local = transform(vec(p.RelativeLocation, [0, 0, 0]), vec(p.RelativeRotation, [0, 0, 0]), vec(p.RelativeScale3D, [1, 1, 1]));
-    const parent = p.AttachParent as ObjRef | undefined;
+    // an AttachParent inherited from an archetype points into the Blueprint package, not this level
+    const parent = c.from?.AttachParent ? undefined : (p.AttachParent as ObjRef | undefined);
     let m = local;
     if (parent && parent.ref > 0) {
       // absolute location / rotation / scale (USceneComponent flags) ignore that part of the parent
@@ -106,16 +132,68 @@ export async function loadMap(src: MapSource, pkg: ZenPackage): Promise<Model> {
     world.set(i, m);
     return m;
   };
+  return { comps, worldOf: (i) => worldOf(i) };
+}
+
+/**
+ * Landscape components of a package into the builder. `clip`: world XY box (UE axes) to keep, for terrain shown under
+ * another cell. Returns the number of components added.
+ */
+async function addLandscape(B: LevelBuilder, src: MapSource, pkg: ZenPackage, opts: MapOptions, clip?: [number, number, number, number]): Promise<number> {
+  const { comps, worldOf } = await componentWorld(src, pkg);
+  const lands = comps.filter((c): c is GoodComp => c.cls === 'LandscapeComponent' && !('error' in c));
+  const built = await Promise.all(lands.map(async (c) => {
+    const g = landscapeGrid(c.props), M = worldOf(c.index);
+    // component quads inside the clip box (landscapes are axis-aligned: x along M0, y along M5)
+    let q: [number, number, number, number] = [0, 0, g.size, g.size];
+    if (clip) {
+      const a = (clip[0] - M[12]!) / M[0]!, b = (clip[2] - M[12]!) / M[0]!, c2 = (clip[1] - M[13]!) / M[5]!, d = (clip[3] - M[13]!) / M[5]!;
+      q = [Math.max(0, Math.floor(Math.min(a, b))), Math.max(0, Math.floor(Math.min(c2, d))), Math.min(g.size, Math.ceil(Math.max(a, b))), Math.min(g.size, Math.ceil(Math.max(c2, d)))];
+      if (q[2] <= q[0] || q[3] <= q[1]) return null;
+    }
+    const hm = await src.textureRef(pkg, c.props.HeightmapTexture as ObjRef, 4096).catch(() => null);
+    if (!hm?.rgba) return null;
+    const part = landscapePart(c.name, landscapeMesh(g, hm, opts.terrainStep ?? 1, q));
+    const tc = opts.terrainColor, bx = Number(c.props.SectionBaseX ?? 0) + q[0], by = Number(c.props.SectionBaseY ?? 0) + q[1];
+    const w = q[2] - q[0], h = q[3] - q[1];
+    if (tc) {
+      const img = await tc.region([bx / tc.quads, by / tc.quads, (bx + w) / tc.quads, (by + h) / tc.quads], Math.max(w, h)).catch(() => null);
+      if (img) { part.image = img; part.texture = `terrain@${pkg.name}:${bx},${by}`; delete part.color; }
+    }
+    return { c, part, M };
+  }));
+  let n = 0;
+  for (const t of built) {
+    if (!t) continue;
+    const pi = B.proto(t.c.name, [t.part], 'ue5-landscape', (p) => (p.image ? 'Ландшафт' : 'Ландшафт (без цвета)'));
+    B.place(pi, [t.part], mul(t.M, MIRROR_Y), t.c.name, 'Landscape');
+    n++;
+  }
+  return n;
+}
+
+export async function loadMap(src: MapSource, pkg: ZenPackage, opts: MapOptions = {}): Promise<Model> {
+  const { comps, worldOf } = await componentWorld(src, pkg);
   // placements grouped by mesh + material overrides
   const groups = new Map<string, { mesh: { package: string; hash?: bigint }; overrides: Array<string | null>; place: Array<{ M: Mat; name: string; layer: string }> }>();
   let noMesh = 0, badInstances = 0, unreadable = 0, components = 0, instances = 0;
+  const splines: Array<{ c: GoodComp; mesh: { package: string; hash?: bigint }; overrides: Array<string | null>; M: Mat }> = [];
   for (const c of comps) {
-    if (!MESH_CLASS.test(c.cls)) continue;
+    if (!MESH_CLASS.test(c.cls) && c.cls !== 'SplineMeshComponent') continue;
     if ('error' in c) { unreadable++; continue; }
-    const mesh = src.refTarget(pkg, c.props.StaticMesh as ObjRef);
+    const mesh = src.refTarget(c.from?.StaticMesh ?? pkg, c.props.StaticMesh as ObjRef);
     if (!mesh) { noMesh++; continue; }
     if (c.props.bVisible === false || c.props.bHiddenInGame === true) continue;
-    const overrides = ((c.props.OverrideMaterials as ObjRef[] | undefined) ?? []).map((o) => src.refTarget(pkg, o)?.package ?? null);
+    const overrides = ((c.props.OverrideMaterials as ObjRef[] | undefined) ?? []).map((o) => {
+      // dynamic material instances made in the level (exports) are not loadable assets: keep the mesh's own material
+      const t = src.refTarget(c.from?.OverrideMaterials ?? pkg, o);
+      return t && t.export === undefined ? t.package : null;
+    });
+    if (c.cls === 'SplineMeshComponent') {
+      splines.push({ c, mesh, overrides, M: mul(worldOf(c.index), MIRROR_Y) });
+      components++; instances++;
+      continue;
+    }
     const key = `${mesh.package}|${overrides.join(',')}`;
     let g = groups.get(key);
     if (!g) groups.set(key, (g = { mesh, overrides, place: [] }));
@@ -133,6 +211,7 @@ export async function loadMap(src: MapSource, pkg: ZenPackage): Promise<Model> {
   }
   const B = new LevelBuilder();
   let missing = 0;
+  const distinct = new Set<string>();
   const list = [...groups.values()].filter((g) => g.place.length);
   const loaded: Array<{ g: (typeof list)[number]; parts: Mesh[] | null }> = [];
   let next = 0, firstError: string | undefined, firstMissing: string | undefined;
@@ -143,8 +222,33 @@ export async function loadMap(src: MapSource, pkg: ZenPackage): Promise<Model> {
   loaded.sort((a, b) => list.indexOf(a.g) - list.indexOf(b.g));
   for (const { g, parts } of loaded) {
     if (!parts?.length) { missing++; firstMissing ??= g.mesh.package; continue; }
+    distinct.add(g.mesh.package);
     const pi = B.proto(g.mesh.package.split('/').pop()!, parts, 'ue5', (p) => p.name);
     for (const pl of g.place) B.place(pi, parts, pl.M, pl.name, pl.layer);
+  }
+  // spline meshes: each one its own bent copy of the mesh
+  for (const sp of splines) {
+    const parts = await src.meshParts(sp.mesh.package, sp.mesh.hash, sp.overrides).catch(() => null);
+    if (!parts?.length) { missing++; firstMissing ??= sp.mesh.package; continue; }
+    distinct.add(sp.mesh.package);
+    const bent = bendParts(parts, splineParams(sp.c.props));
+    const pi = B.proto(`${sp.mesh.package.split('/').pop()} (сплайн)`, bent, 'ue5', (p) => p.name);
+    B.place(pi, bent, sp.M, sp.c.name, 'SplineMeshComponent');
+  }
+  // landscape: of this cell, or the terrain cells under its content (a margin around it)
+  let terrain = await addLandscape(B, src, pkg, opts), terrainCells = 0;
+  if (!terrain && opts.terrainFor && components) {
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const g of groups.values()) for (const pl of g.place) {
+      const x = pl.M[12]!, y = -pl.M[13]!;   // back to UE axes
+      box[0] = Math.min(box[0]!, x); box[1] = Math.min(box[1]!, y); box[2] = Math.max(box[2]!, x); box[3] = Math.max(box[3]!, y);
+    }
+    const margin = Math.max(2000, 0.15 * Math.max(box[2]! - box[0]!, box[3]! - box[1]!));
+    const clip: [number, number, number, number] = [box[0]! - margin, box[1]! - margin, box[2]! + margin, box[3]! + margin];
+    for (const t of await opts.terrainFor(clip).catch(() => [])) {
+      const n = await addLandscape(B, src, t, opts, clip);
+      if (n) { terrain += n; terrainCells++; }
+    }
   }
   const meshes = B.build();
   if (!meshes.length) {
@@ -154,8 +258,9 @@ export async function loadMap(src: MapSource, pkg: ZenPackage): Promise<Model> {
   }
   const info = [
     `Ячейка: ${pkg.name.split('/').pop()}`,
-    `Компонентов с мешами: ${components}, размещений: ${instances}, разных мешей: ${groups.size - missing}, треугольников: ${Math.round(B.tris)}`,
+    `Компонентов с мешами: ${components}, размещений: ${instances}, разных мешей: ${distinct.size}, треугольников: ${Math.round(B.tris)}`,
   ];
+  if (terrain) info.push(`Ландшафт: компонентов ${terrain}${terrainCells ? ` из ячеек сетки ландшафта (${terrainCells}), вокруг содержимого` : ''}${opts.terrainColor ? '' : ', без карты цвета'}`);
   if (noMesh) info.push(`Компонентов без меша в уровне (меш задан в Blueprint): ${noMesh}`);
   if (badInstances) info.push(`Компонентов с нераспознанными экземплярами: ${badInstances}`);
   if (unreadable) info.push(`Нечитаемых компонентов: ${unreadable}`);

@@ -40,7 +40,11 @@ export function writeScriptObjects(objs: Array<[string, bigint, bigint]>): Uint8
   return w.out;
 }
 
-export interface ZenTestExport { name: string; classIndex: bigint; data: Uint8Array; outer?: bigint }
+export interface ZenTestExport {
+  name: string; classIndex: bigint; data: Uint8Array; outer?: bigint;
+  /** Archetype (TemplateIndex) and public export hash. */
+  template?: bigint; publicHash?: bigint;
+}
 
 export interface ZenTestPackage {
   name: string;
@@ -76,7 +80,7 @@ export function writeZenPackage(p: ZenTestPackage): Uint8Array {
   const exportOff = w.length;
   let cooked = 0;
   p.exports.forEach((e, i) => {
-    w.u64(cooked).u64(e.data.length).u32(names.indexOf(e.name)).u32(0).u64(e.outer ?? -1).u64(e.classIndex).u64(-1).u64(-1).u64(0x1000 + i).u32(i === 0 ? 3 : 8).u32(0);
+    w.u64(cooked).u64(e.data.length).u32(names.indexOf(e.name)).u32(0).u64(e.outer ?? -1).u64(e.classIndex).u64(-1).u64(e.template ?? -1).u64(e.publicHash ?? 0x1000 + i).u32(i === 0 ? 3 : 8).u32(0);
     cooked += e.data.length;
   });
   const bundleOff = w.length;
