@@ -153,8 +153,12 @@ export function parseZenPackage(u: Uint8Array): ZenPackage {
   // imported package names: name batch + numbers
   let importedPackages: string[] = [];
   if (importedNamesOff > 0 && importedNamesOff < headerSize) {
+    // FName numbers: N > 0 is the suffix _N-1 (cooked "SM_wall_1" is the name "SM_wall" with number 2)
     const b = readNameBatch(u, importedNamesOff);
-    importedPackages = b.names;
+    importedPackages = b.names.map((n, i) => {
+      const q = b.end + i * 4, num = q + 4 <= headerSize ? d.getInt32(q, true) : 0;
+      return num > 0 ? `${n}_${num - 1}` : n;
+    });
   }
   return { name: nm(nameIdx, nameNum), flags, names, imports, exports, bulk, importedPackages, importedHashes, bytes: u };
 }

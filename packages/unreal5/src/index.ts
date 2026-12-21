@@ -16,9 +16,9 @@ export const unreal5Engine: EnginePlugin = defineEngine({
     pskFormat('unreal5'),
     {
       id: 'unreal5-uasset',
-      title: 'Пакет UE5 (IoStore): StaticMesh, Texture2D',
+      title: 'Пакет UE5 (IoStore): StaticMesh, Texture2D, уровни (.umap)',
       engine: 'unreal5',
-      extensions: ['uasset'],
+      extensions: ['uasset', 'umap'],
       status: 'beta',
       load: async (main, ctx) => { const m = await import('./load'); return m.loadUasset(main, ctx, stalker2Schema); },
       resolveMaps: async (mesh, model) => {

@@ -116,3 +116,63 @@ describe('S.T.A.L.K.E.R. 2: открытие пакетов из контейн�
     await expect(fmt.load({ name: 'x.uasset', arrayBuffer: async () => new ArrayBuffer(8) }, ctxOf([]))).rejects.toThrow(/папку игры/);
   });
 });
+
+describe('S.T.A.L.K.E.R. 2: ячейка уровня (.umap)', () => {
+  const C = { ...CLS, Level: S | 20n, SceneComponent: S | 21n, StaticMeshComponent: S | 22n, InstancedStaticMeshComponent: S | 23n };
+  const g2 = writeScriptObjects([['/Script/Engine', S | 1n, NULL_INDEX], ...Object.entries(C).map(([n, i]) => [n, i, S | 1n] as [string, bigint, bigint])]);
+  const vec = (t: string) => ({ t: 'Struct', struct: t }) as const;
+  const mapSchema: Schema = {
+    enums: schema.enums,
+    structs: new Map([...schema.structs, ...Object.entries({
+      Level: { name: 'Level', super: 'Object', props: [] },
+      SceneComponent: { name: 'SceneComponent', super: 'Object', props: [
+        { name: 'AttachParent', dim: 1, type: { t: 'Object' } }, { name: 'RelativeLocation', dim: 1, type: vec('Vector') },
+        { name: 'RelativeRotation', dim: 1, type: vec('Rotator') }, { name: 'RelativeScale3D', dim: 1, type: vec('Vector') },
+      ] },
+      StaticMeshComponent: { name: 'StaticMeshComponent', super: 'SceneComponent', props: [{ name: 'StaticMesh', dim: 1, type: { t: 'Object' } }] },
+      InstancedStaticMeshComponent: { name: 'InstancedStaticMeshComponent', super: 'StaticMeshComponent', props: [{ name: 'NumCustomDataFloats', dim: 1, type: { t: 'Int' } }] },
+    }).map(([k, v]) => [k, v as Schema['structs'] extends Map<string, infer V> ? V : never] as const)]),
+  };
+  const ex = (name: string, cls: bigint, f: (w: ZenWriter) => void) => { const w = new ZenWriter(); f(w); w.u32(0); return { name, classIndex: cls, data: w.out }; };
+  const f64s = (w: ZenWriter, v: number[]) => { for (const x of v) w.f64(x); };
+  const umap = writeZenPackage({
+    name: '/Game/Maps/Cell', imports: [PKG_IMPORT | 0n], importedPackages: ['/Game/SM_A'], importedHashes: [0x1000n],
+    exports: [
+      ex('PersistentLevel', C.Level, (w) => w.bytes(unversionedHeader([]).b)),
+      // root at (1000, 0, 0), turned 90° (yaw); a mesh 10 units along its X
+      ex('Root', C.SceneComponent, (w) => { w.bytes(unversionedHeader([1, 2]).b); f64s(w, [1000, 0, 0]); f64s(w, [0, 90, 0]); }),
+      ex('Mesh', C.StaticMeshComponent, (w) => { w.bytes(unversionedHeader([0, 1, 2]).b).i32(-1).i32(2); f64s(w, [10, 0, 0]); }),
+      // two instances: identity rotation (halves), z 0 and 5; one custom float each
+      ex('ISM', C.InstancedStaticMeshComponent, (w) => {
+        w.bytes(unversionedHeader([0, 1, 3]).b).i32(1).i32(-1); f64s(w, [0, 0, 100]);
+        w.u32(0).i32(0).u32(0).u32(1).u32(0).u32(1).u32(1).u8(3).i32(40).i32(2);
+        for (const z of [0, 5]) { for (const h of [0x3c00, 0, 0, 0, 0, 0x3c00, 0, 0, 0, 0, 0x3c00, 0]) w.u16(h); w.f32(0).f32(0).f32(z).f32(1); }
+        w.i32(4).i32(2).f32(0.5).f32(0.25);
+      }),
+    ],
+  });
+
+  it('компоненты по цепочке AttachParent и упакованные экземпляры', async () => {
+    const g = writeIoStore([{ path: '', type: 5, data: g2 }], { mountPoint: '../../../' });
+    const c = writeIoStore([
+      { path: 'T_A.uasset', type: 1, data: texture }, { path: 'M_A.uasset', type: 1, data: material }, { path: 'SM_A.uasset', type: 1, data: mesh },
+      { path: 'Maps/Cell.umap', type: 1, data: umap },
+    ], { mountPoint: '../../../Game/Content/' });
+    const gf = [file(g.utoc, 'global.utoc'), file(g.ucas, 'global.ucas')], cf = [file(c.utoc, 'pakchunk0-Windows.utoc'), file(c.ucas, 'pakchunk0-Windows.ucas')];
+    const archives = [await openIoStore(gf[0]!, gf), await openIoStore(cf[0]!, cf)];
+    const { loadUasset } = await import('../src/load');
+    const m = await loadUasset(archives[1]!.fileOf(archives[1]!.lookup('/Game/Maps/Cell')!), ctxOf(archives), async () => mapSchema);
+    const poses = m.instances!.placements.map((p) => p.pose.slice(12, 15).map((v) => Math.round(v * 100) / 100));
+    expect(poses).toEqual([[1000, -10, 0], [0, 0, 100], [0, 0, 105]]);
+    expect(m.defaultZUp).toBe(true);
+    expect(m.meshes[0]!.image!.width).toBe(1);
+    expect(m.info[1]).toBe('Компонентов с мешами: 2, размещений: 3, разных мешей: 1, треугольников: 3');
+  });
+
+  it('разбор упакованных экземпляров: нет разметки — null', async () => {
+    const { readPackedInstances } = await import('../src/map');
+    const { Reader } = await import('../src/props');
+    const u = new Uint8Array(32);
+    expect(readPackedInstances(new Reader(u, 0, 32, []), 0)).toBeNull();
+  });
+});

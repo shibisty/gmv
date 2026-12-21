@@ -27,8 +27,8 @@ describe('Пакеты zen', () => {
     const a = Uint8Array.of(1, 2, 3), b = Uint8Array.of(4, 5, 6, 7, 8);
     const u = writeZenPackage({
       name: '/Game/Test/T_A', names: ['None'],
-      imports: [SCRIPT | 2n, (0n << 32n) | 1n | 0x8000000000000000n, NULL_INDEX],
-      importedPackages: ['/Game/Test/M_Other'], importedHashes: [111n, 222n],
+      imports: [SCRIPT | 2n, (0n << 32n) | 1n | 0x8000000000000000n, NULL_INDEX, (1n << 32n) | 0n | 0x8000000000000000n],
+      importedPackages: ['/Game/Test/M_Other', '/Game/Test/SM_Wall'], importedNumbers: [0, 2], importedHashes: [111n, 222n],
       exports: [{ name: 'T_A', classIndex: SCRIPT | 2n, data: a }, { name: 'Sub', classIndex: SCRIPT | 3n, data: b }],
       bulk: [{ offset: 0, size: 100 }, { offset: 100, size: 50 }],
     });
@@ -41,6 +41,8 @@ describe('Пакеты zen', () => {
     expect(resolveImport(p, 0, so)).toEqual({ script: '/Script/Engine.Texture2D' });
     expect(resolveImport(p, 1, so)).toEqual({ package: '/Game/Test/M_Other', hash: 222n });
     expect(resolveImport(p, 2, so)).toBeNull();
+    // FName number of an imported package name: SM_Wall + 2 → SM_Wall_1
+    expect(resolveImport(p, 3, so)).toEqual({ package: '/Game/Test/SM_Wall_1', hash: 111n });
     expect(() => parseZenPackage(u.subarray(0, 20))).toThrow(/короткий/);
   });
 });

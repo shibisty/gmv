@@ -8,17 +8,23 @@ import type { MeshLod } from './staticmesh';
 /** Material of a section: object path of the material (import or export) and its slot name. */
 export interface SectionMaterial { path: string; slot: string }
 
-export function staticMeshModel(lod: MeshLod, materials: readonly SectionMaterial[], info: string[] = []): Model {
+/** Meshes per non-empty section of a LOD; `mirror` flips Y (UE is left-handed) for display, UE axes are kept otherwise. */
+export function lodMeshes(lod: MeshLod, materials: readonly SectionMaterial[], mirror: boolean): Mesh[] {
   const n = lod.vertexCount;
   const pos = lod.pos.slice(), nor = lod.nor.slice();
-  for (let i = 1; i < pos.length; i += 3) { pos[i] = -pos[i]!; nor[i] = -nor[i]!; }
+  if (mirror) for (let i = 1; i < pos.length; i += 3) { pos[i] = -pos[i]!; nor[i] = -nor[i]!; }
   const uv = lod.uvs[0] ?? new Float32Array(n * 2);
   const bone = new Float32Array(n * 4), weight = new Float32Array(n * 4);
-  const meshes: Mesh[] = lod.sections.filter((s) => s.triangles > 0).map((s, k) => {
+  return lod.sections.filter((s) => s.triangles > 0).map((s, k) => {
     const m = materials[s.material];
     const idx = lod.indices.slice(s.firstIndex, s.firstIndex + s.triangles * 3);
     return { name: m?.slot || `section ${k}`, texture: m?.path ?? '', material: m?.path, vertexCount: n, pos, nor, uv, bone, weight, indices: idx, skinned: false };
   });
+}
+
+export function staticMeshModel(lod: MeshLod, materials: readonly SectionMaterial[], info: string[] = []): Model {
+  const n = lod.vertexCount;
+  const meshes = lodMeshes(lod, materials, true);
   const tris = lod.sections.reduce((a, s) => a + s.triangles, 0);
   return {
     meshes, skeleton: null, motions: [], bounds: boundsOf(meshes), flipZ: false, defaultZUp: true, cameraYaw: Math.PI / 2,

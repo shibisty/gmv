@@ -48,6 +48,8 @@ export interface ZenTestPackage {
   names?: string[];
   imports?: bigint[];
   importedPackages?: string[];
+  /** FName numbers of the imported package names (0: none, N: suffix _N-1). */
+  importedNumbers?: number[];
   importedHashes?: bigint[];
   exports: ZenTestExport[];
   bulk?: Array<{ offset: number; size: number; flags?: number }>;
@@ -86,7 +88,7 @@ export function writeZenPackage(p: ZenTestPackage): Uint8Array {
   const importedNamesOff = w.length;
   const pkgs = p.importedPackages ?? [];
   w.bytes(nameBatch(pkgs));
-  for (let i = 0; i < pkgs.length; i++) w.u32(0);
+  for (let i = 0; i < pkgs.length; i++) w.u32(p.importedNumbers?.[i] ?? 0);
   const headerSize = w.length;
   for (const e of p.exports) w.bytes(e.data);
   w.u32(0x9e2a83c1);

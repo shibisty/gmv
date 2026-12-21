@@ -3,7 +3,8 @@
 import type { LoadContext } from '@gmvjs/core/plugin';
 import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/types';
 import { ioArchiveInfo, packageNameOf, type IoEntry } from './archive';
-import { pickBaseColor, pickNormal, staticMeshModel, textureParams, type SectionMaterial } from './model';
+import { lodMeshes, pickBaseColor, pickNormal, staticMeshModel, textureParams, type SectionMaterial } from './model';
+import { loadMap, type MapSource } from './map';
 import { PropsReader, Reader, type ObjRef, type Props } from './props';
 import type { Schema } from './schema';
 import { readStaticMesh } from './staticmesh';
@@ -13,13 +14,13 @@ import { parseZenPackage, resolveImport, ScriptObjects, type ZenExport, type Zen
 export class UeLoadError extends Error {}
 const fail = (what: string): never => { throw new UeLoadError(what); };
 
-/** Largest side of decoded textures. */
-const TEXTURE_SIZE = 2048;
+/** Largest side of decoded textures: single assets and levels (many textures at once). */
+const TEXTURE_SIZE = 2048, MAP_TEXTURE_SIZE = 512;
 
 interface Found { archive: Archive; entry: IoEntry }
 
 /** Packages of the opened game: lookup across containers, script objects, schema. */
-export class UeGame {
+export class UeGame implements MapSource {
   private readonly so: ScriptObjects;
   readonly props: PropsReader;
   constructor(private readonly archives: readonly Archive[], so: ScriptObjects, schema: Schema) {
@@ -80,14 +81,68 @@ export class UeGame {
     return (hash !== undefined ? pkg.exports.find((e) => e.publicHash === hash) : undefined) ?? pkg.exports.find((e) => e.name === short) ?? pkg.exports[0] ?? null;
   }
 
-  async texture(name: string, hash?: bigint): Promise<DecodedImage | null> {
+  private readonly textures = new Map<string, Promise<DecodedImage | null>>();
+  private readonly meshes = new Map<string, Promise<Mesh[] | null>>();
+
+  /** Decoded texture (cached by package and size). */
+  texture(name: string, hash?: bigint, size = TEXTURE_SIZE): Promise<DecodedImage | null> {
+    const key = `${name}@${size}`;
+    let t = this.textures.get(key);
+    if (!t) { t = this.decodeTexture(name, hash, size); this.textures.set(key, t); }
+    return t;
+  }
+
+  private async decodeTexture(name: string, hash: bigint | undefined, size: number): Promise<DecodedImage | null> {
     const p = await this.package(name);
     if (!p) return null;
     const e = this.pickExport(p.pkg, hash);
     if (!e || this.className(e) !== 'Texture2D') return null;
     const { r } = this.readProps(p.pkg, e);
     const t = readTexture2D(r, p.pkg);
-    return t ? decodeTexture(t, p.bulk, TEXTURE_SIZE) : null;
+    return t ? decodeTexture(t, p.bulk, size) : null;
+  }
+
+  /** Exports of component classes with their properties (for levels). */
+  components(pkg: ZenPackage): ReturnType<MapSource['components']> {
+    const out: ReturnType<MapSource['components']> = [];
+    pkg.exports.forEach((e, index) => {
+      const cls = this.className(e);
+      if (!cls || !/Component$/.test(cls)) return;
+      try { const { props, r } = this.readProps(pkg, e); out.push({ index, name: e.name, cls, props, r }); }
+      catch (err) { out.push({ index, name: e.name, cls, error: (err as Error).message }); }
+    });
+    return out;
+  }
+
+  /** StaticMesh sections in UE axes with base color textures (material overrides by section material index). */
+  meshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>, size = MAP_TEXTURE_SIZE): Promise<Mesh[] | null> {
+    const key = `${name}|${overrides.join(',')}|${size}`;
+    let m = this.meshes.get(key);
+    if (!m) { m = this.loadMeshParts(name, hash, overrides, size); this.meshes.set(key, m); }
+    return m;
+  }
+
+  private async loadMeshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>, size: number): Promise<Mesh[] | null> {
+    const p = await this.package(name);
+    if (!p) return null;
+    const e = p.pkg.exports.find((x) => this.className(x) === 'StaticMesh');
+    if (!e) return null;
+    void hash;
+    const { props, r } = this.readProps(p.pkg, e);
+    const sm = await readStaticMesh(r, p.pkg, p.bulk);
+    const mats: SectionMaterial[] = ((props.StaticMaterials as Props[] | undefined) ?? []).map((m, i) => ({
+      path: overrides[i] ?? this.refTarget(p.pkg, m.MaterialInterface as ObjRef)?.package ?? '', slot: String(m.MaterialSlotName ?? ''),
+    }));
+    for (let i = mats.length; i < overrides.length; i++) mats.push({ path: overrides[i] ?? '', slot: '' });
+    const parts = lodMeshes(sm.lods[0]!, mats, false);
+    await Promise.all(parts.map(async (part) => {
+      if (!part.material) return;
+      const mt = await this.materialTextures(part.material).catch(() => null);
+      if (!mt?.base) return;
+      const img = await this.texture(mt.base.path, mt.base.hash, size).catch(() => null);
+      if (img) { part.image = img; part.texture = mt.base.path; }
+    }));
+    return parts;
   }
 
   /** Base color and normal texture references of a material (instance), following parents. */
@@ -125,6 +180,7 @@ export async function loadUasset(main: VFile, ctx: LoadContext, schema: () => Pr
   const entry = (main.archive!.lookup(main.path ?? main.name) as IoEntry | null) ?? fail(`нет ${main.name} в контейнере`);
   const { pkg, bulk } = await game.open(main.archive!, entry, main.path ?? main.name);
   const exports = pkg.exports.map((e) => ({ e, cls: game.className(e) }));
+  if (exports.some((x) => x.cls === 'World' || x.cls === 'Level')) return loadMap(game, pkg);
   const mesh = exports.find((x) => x.cls === 'StaticMesh');
   if (mesh) return staticMesh(game, pkg, mesh.e, bulk);
   const tex = exports.find((x) => x.cls === 'Texture2D');
