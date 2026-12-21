@@ -22,6 +22,15 @@ const TEXTURE_SIZE = 2048, MAP_TEXTURE_SIZE = 512;
 interface Found { archive: Archive; entry: IoEntry }
 const NULL_OBJECT = 0xffffffffffffffffn;
 
+/** Texture with transparent texels (foliage cards): drawn with alpha test. */
+function hasCutout(img: DecodedImage): boolean {
+  const a = img.rgba;
+  if (!a) return false;
+  let n = 0;
+  for (let i = 3; i < a.length; i += 4 * 7) if (a[i]! < 128 && ++n > 8) return true;
+  return false;
+}
+
 /** A saved value over its archetype's: structs merge member by member (unsaved members keep the archetype's). */
 function mergeValue(base: unknown, v: Props[string]): Props[string] {
   const plain = (x: unknown): x is Props => !!x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Map) && !(x instanceof Uint8Array) && !('ref' in x) && !('soft' in x);
@@ -120,6 +129,17 @@ export class UeGame implements MapSource {
 
   /** Bulk readers of packages opened by the caller (textures that are exports of a level). */
   readonly bulkOf = new WeakMap<ZenPackage, BulkReader>();
+
+  /** Properties of an export (null when unreadable). */
+  exportProps(pkg: ZenPackage, index: number): Props | null {
+    try { return this.readProps(pkg, pkg.exports[index]!).props; } catch { return null; }
+  }
+
+  /** Bulk data of a package opened for a level. */
+  readBulk(pkg: ZenPackage, offset: number, size: number): Promise<Uint8Array> {
+    const b = this.bulkOf.get(pkg) ?? fail('нет bulk-данных уровня');
+    return b('ubulk', offset, size);
+  }
 
   /** Texture by reference: an export of `pkg` (decoded with its bulk data) or an imported package. */
   async textureRef(pkg: ZenPackage, ref: ObjRef | null | undefined, size: number): Promise<DecodedImage | null> {
@@ -235,14 +255,14 @@ export class UeGame implements MapSource {
   }
 
   /** StaticMesh sections in UE axes with base color textures (material overrides by section material index). */
-  meshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>, size = MAP_TEXTURE_SIZE): Promise<Mesh[] | null> {
-    const key = `${name}|${overrides.join(',')}|${size}`;
+  meshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>, lod = 0, size = MAP_TEXTURE_SIZE): Promise<Mesh[] | null> {
+    const key = `${name}|${overrides.join(',')}|${lod}|${size}`;
     let m = this.meshes.get(key);
-    if (!m) { m = this.loadMeshParts(name, hash, overrides, size); this.meshes.set(key, m); }
+    if (!m) { m = this.loadMeshParts(name, hash, overrides, lod, size); this.meshes.set(key, m); }
     return m;
   }
 
-  private async loadMeshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>, size: number): Promise<Mesh[] | null> {
+  private async loadMeshParts(name: string, hash: bigint | undefined, overrides: Array<string | null>, lod: number, size: number): Promise<Mesh[] | null> {
     const p = await this.package(name);
     if (!p) return null;
     const e = p.pkg.exports.find((x) => this.className(x) === 'StaticMesh');
@@ -254,13 +274,13 @@ export class UeGame implements MapSource {
       path: overrides[i] ?? this.refTarget(p.pkg, m.MaterialInterface as ObjRef)?.package ?? '', slot: String(m.MaterialSlotName ?? ''),
     }));
     for (let i = mats.length; i < overrides.length; i++) mats.push({ path: overrides[i] ?? '', slot: '' });
-    const parts = lodMeshes(sm.lods[0]!, mats, false);
+    const parts = lodMeshes(sm.lods[Math.min(lod, sm.lods.length - 1)]!, mats, false);
     await Promise.all(parts.map(async (part) => {
       if (!part.material) return;
       const mt = await this.materialTextures(part.material).catch(() => null);
       if (!mt?.base) return;
       const img = await this.texture(mt.base.path, mt.base.hash, size).catch(() => null);
-      if (img) { part.image = img; part.texture = mt.base.path; }
+      if (img) { part.image = img; part.texture = mt.base.path; if (hasCutout(img)) part.alphaTest = true; }
     }));
     return parts;
   }

@@ -90,6 +90,21 @@ export const NATIVE: Record<string, Native> = {
   SimpleCurveKey: (r) => ({ Time: r.f32(), Value: r.f32() }),
 };
 
+/** Structs with native data after their unversioned properties (game-specific serializers). */
+export const STRUCT_TAIL: Record<string, (r: Reader, pr: PropsReader, props: Props) => void> = {
+  // S.T.A.L.K.E.R. 2 baked foliage: per HISM a grid of subcomponents (cells of the actor), each holding 0 or more
+  // SubcomponentBakedFoliage; their instance transforms are bulk data, one entry per subcomponent in this order
+  HISMOrISMBakedFoliage: (r, pr, props) => {
+    const n = r.u32();
+    if (n > 4096) fail(`подкомпонентов листвы ${n}`);
+    props.Subcomponents = Array.from({ length: n }, () => {
+      const m = r.i32();
+      if (m < 0 || m > 4096) fail(`подкомпонентов листвы ${m}`);
+      return Array.from({ length: m }, () => pr.read(r, 'SubcomponentBakedFoliage'));
+    });
+  },
+};
+
 function softPath(r: Reader): SoftRef {
   const pkg = r.fname(), asset = r.fname(), sub = r.fstring();
   const path = pkg === 'None' ? '' : asset === 'None' ? pkg : `${pkg}.${asset}`;
@@ -215,7 +230,9 @@ export class PropsReader {
   struct(r: Reader, name: string): Value {
     const n = NATIVE[name];
     if (n) return n(r);
-    return this.read(r, name);
+    const props = this.read(r, name);
+    STRUCT_TAIL[name]?.(r, this, props);
+    return props;
   }
 
   private text(r: Reader): Value {

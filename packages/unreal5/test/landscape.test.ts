@@ -66,3 +66,34 @@ describe('часть текстуры', () => {
     expect([img.rgba![2], img.rgba![6], img.rgba![10], img.rgba![14]]).toEqual([6, 7, 10, 11]);
   });
 });
+
+describe('запечённая растительность S.T.A.L.K.E.R. 2', () => {
+  it('подкомпоненты по порядку bulk-записей и распаковка экземпляров', async () => {
+    const { foliageMeshes, foliageTransforms, foliageRecordSize } = await import('../src/foliage');
+    const sub = (num: number, mode: string, h8: boolean) => ({
+      NumTransforms: num,
+      Ranges: { MinRotation: [0, -180, 0], MaxRotation: [0, 180, 0], MinScale: [1, 1, 2], MaxScale: [2, 2, 4], MinPosition: [0, 0, 100], MaxPosition: [6350, 6350, 355], ScaleMode: `EScaleMode::${mode}`, bIsHeight8Bit: h8 },
+    });
+    const meshes = foliageMeshes({
+      BakedFoliage: {
+        TreeBakedFoliage: { HISMsOrISMs: [{ Mesh: { soft: '/Game/T/SM_tree.SM_tree' }, Subcomponents: [[], [sub(2, 'HorizontalUniform', false)], [], []] }] },
+        BushBakedFoliage: { HISMsOrISMs: [{ Mesh: { soft: '/Game/T/SM_bush.SM_bush' }, Subcomponents: [[sub(1, 'Uniform', true)]] }] },
+      },
+    });
+    expect(meshes.map((m) => [m.type, m.mesh, m.subs.map((s) => [s.cell, s.cells, s.bulk, s.scaleMode, s.height8])])).toEqual([
+      ['TreeBakedFoliage', '/Game/T/SM_tree', [[1, 4, 0, 1, false]]],
+      ['BushBakedFoliage', '/Game/T/SM_bush', [[0, 1, 1, 0, true]]],
+    ]);
+    const s = meshes[0]!.subs[0]!;
+    expect(foliageRecordSize(s)).toBe(11);
+    // record: yaw, pitch, roll, scale XY, scale Z, x, y, z (u16)
+    const rec = (yaw: number, sxy: number, sz: number, x: number, y: number, z: number) => [yaw, 0, 0, sxy, sz, x & 255, x >> 8, y & 255, y >> 8, z & 255, z >> 8];
+    const data = Uint8Array.from([...rec(255, 0, 255, 0, 0, 0), ...rec(0, 255, 0, 65535, 65535, 65535)]);
+    const [a, b] = foliageTransforms(s, data, 12700);
+    // cell 1 of 2×2: x + 12700; yaw +180, scale (1, 1, 4); z = 100
+    expect([a![12], a![13], a![14]].map(Math.round)).toEqual([12700, 0, 100]);
+    expect([a![0], a![5], a![10]].map((v) => Math.round(v!))).toEqual([-1, -1, 4]);
+    expect([b![12], b![13], b![14]].map(Math.round)).toEqual([12700 + 6350, 6350, 355]);
+    expect([b![0], b![10]].map((v) => Math.round(v!))).toEqual([-2, 2]);
+  });
+});
