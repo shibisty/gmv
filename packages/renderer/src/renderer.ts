@@ -298,6 +298,8 @@ interface GpuMesh {
   cells?: CellLayout; vaoS?: WebGLVertexArrayObject; bIdxS?: WebGLBuffer; sortDirty?: boolean;
   /** Water/glass: drawn after the scene from its snapshot. */
   fx: ScreenFx | null;
+  /** Streamed chunk the mesh belongs to (Model.stream), null for the model's own meshes. */
+  chunk?: string;
 }
 interface LineVao { vao: WebGLVertexArrayObject; buf: WebGLBuffer }
 
@@ -346,6 +348,8 @@ export class Renderer {
   private detTex: WebGLTexture[] = [];
   private lmScale = 1;
   private lmRgb = false;
+  /** Model units per metre of a streamed world (0: unknown): the near plane of the fly camera follows it. */
+  unitsPerMeter = 0;
   /** What was drawn in the last frame (after culling): triangles, calls, total cells. */
   drawStats = { tris: 0, calls: 0, cells: 0 };
   /** Matrices of the last frame: projection × view × model (for ray picking). */
@@ -408,12 +412,13 @@ export class Renderer {
     else { gl.disableVertexAttribArray(8); gl.vertexAttrib4f(8, 0.5, 0.5, 0.5, 0.5); }
   }
 
-  /** Free the current model's GPU resources. */
-  clear(): void {
+  private freeMeshes(list: readonly GpuMesh[]): void {
     const gl = this.gl;
-    for (const m of this.meshes) {
+    for (const m of list) {
       gl.deleteVertexArray(m.vao);
       if (m.vaoW) gl.deleteVertexArray(m.vaoW);
+      const shared = m.chunk && m.data.image ? this.chunkTex.get(m.data.image) : undefined;
+      if (shared) { if (--shared.refs <= 0) { gl.deleteTexture(shared.tex); this.chunkTex.delete(m.data.image!); } m.tex = null; }
       if (m.tex) gl.deleteTexture(m.tex);
       if (m.norm) gl.deleteTexture(m.norm);
       if (m.surf) gl.deleteTexture(m.surf);
@@ -421,6 +426,12 @@ export class Renderer {
       if (m.vaoS) gl.deleteVertexArray(m.vaoS);
       for (const b of [m.bPos, m.bNor, m.bUV, m.bBone, m.bWt, m.bTan, m.bIdx, m.bLine, m.bUV2, m.bA, m.bS, m.bIdxS]) if (b) gl.deleteBuffer(b);
     }
+  }
+
+  /** Free the current model's GPU resources (streamed chunks included). */
+  clear(): void {
+    const gl = this.gl;
+    this.freeMeshes(this.meshes);
     this.meshes = [];
     this.highlight = [];
     if (this.layTex) { gl.deleteTexture(this.layTex); this.layTex = null; }
@@ -512,6 +523,67 @@ export class Renderer {
     this.setLightmap(model.lightmap ?? null);
     this.buildGrid();
     this.computeBounds();
+  }
+
+  /**
+   * Add a chunk of a streamed model (Model.stream): its meshes are drawn with the model's, culled by their boxes;
+   * embedded images (Mesh.image) become their textures. A chunk with the same id is replaced.
+   */
+  addChunk(id: string, meshes: readonly Mesh[]): void {
+    const gl = this.gl;
+    this.removeChunk(id);
+    for (const d of meshes) {
+      if (!d.indices.length) continue;
+      const vao = gl.createVertexArray()!;
+      const m: GpuMesh = {
+        fx: d.screenFx ?? null, count: d.indices.length, data: d, idx: d.indices, visible: !d.defaultHidden, tex: null, norm: null, normPack: 'rgb', surf: null, tIdx: null, det: null,
+        itype: d.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bPos: this.buf(gl.ARRAY_BUFFER, d.pos), bNor: this.buf(gl.ARRAY_BUFFER, d.nor), bUV: this.buf(gl.ARRAY_BUFFER, d.uv),
+        bBone: null, bWt: null, bTan: this.buf(gl.ARRAY_BUFFER, computeTangents(d)), bUV2: d.uv2 ? this.buf(gl.ARRAY_BUFFER, d.uv2) : null, bA: d.vertexAlpha ? this.buf(gl.ARRAY_BUFFER, d.vertexAlpha) : null,
+        bS: d.vertexShade ? this.buf(gl.ARRAY_BUFFER, d.vertexShade) : null, vao, bIdx: null as unknown as WebGLBuffer, box: meshBox(d.pos, d.indices), chunk: id,
+      };
+      gl.bindVertexArray(vao);
+      this.attribs(m);
+      m.bIdx = this.buf(gl.ELEMENT_ARRAY_BUFFER, m.idx);
+      // big merged meshes: triangles by cell, so only the visible part is drawn
+      const b = m.box!, ext = Math.max(b[3]! - b[0]!, b[4]! - b[1]!, b[5]! - b[2]!);
+      const L = buildCells(d.pos, m.idx, Math.max(8, ext / 8));
+      if (L) { m.cells = L; m.vaoS = gl.createVertexArray()!; gl.bindVertexArray(m.vaoS); this.attribs(m); m.bIdxS = this.buf(gl.ELEMENT_ARRAY_BUFFER, L.sorted); }
+      gl.bindVertexArray(null);
+      if (d.image) m.tex = this.sharedTex(d.image);
+      this.meshes.push(m);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  /** Chunk textures by image: chunks sharing an image (a colour map of the whole terrain) share one texture. */
+  private readonly chunkTex = new Map<DecodedImage, { tex: WebGLTexture; refs: number }>();
+  private sharedTex(img: DecodedImage): WebGLTexture {
+    let t = this.chunkTex.get(img);
+    if (!t) this.chunkTex.set(img, (t = { tex: this.upload(img), refs: 0 }));
+    t.refs++;
+    return t.tex;
+  }
+
+  /** Drop a streamed chunk and its GPU resources. */
+  removeChunk(id: string): void {
+    const gone = this.meshes.filter((m) => m.chunk === id);
+    if (!gone.length) return;
+    this.freeMeshes(gone);
+    this.meshes = this.meshes.filter((m) => m.chunk !== id);
+  }
+
+  /** Streamed chunks on the GPU: count and triangles. */
+  chunkStats(): { chunks: number; tris: number } {
+    const ids = new Set<string>();
+    let tris = 0;
+    for (const m of this.meshes) if (m.chunk) { ids.add(m.chunk); tris += m.count / 3; }
+    return { chunks: ids.size, tris };
+  }
+
+  /** A display-space point (camera coordinates before the view matrix) back in model coordinates. */
+  fromView(x: number, y: number, z: number): number[] {
+    const p = this.flipOn ? [x, y, -z] : [x, y, z];
+    return this.zUp ? [p[0]!, -p[2]!, p[1]!] : p;
   }
 
   /** Level lightmap: 1-byte brightness per pixel (R8) with mip levels. */
@@ -833,7 +905,8 @@ export class Renderer {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const r = this.bounds.radius;
     // fly: the eye is inside the scene, so the near plane is small and the far plane follows the scene size
-    const near = cam.mode === 'fly' ? Math.max(0.01, Math.min(0.1, r * 0.001)) : Math.max(r * 0.01, cam.dist * 0.01), farP = cam.mode === 'fly' ? r * 4 + 100 : r * 100 + cam.dist * 2;
+    const u = this.unitsPerMeter;
+    const near = cam.mode === 'fly' ? (u > 0 ? 0.2 * u : Math.max(0.01, Math.min(0.1, r * 0.001))) : Math.max(r * 0.01, cam.dist * 0.01), farP = cam.mode === 'fly' ? r * 4 + 100 : r * 100 + cam.dist * 2;
     const proj = perspective(cam.mode === 'fly' ? 1.0 : 0.8, w / h, near, farP);
     const model = this.zUp ? mulCol(this.flip, ZUP) : this.flip;
     const mvG = mulCol(cam.view(), this.flip), mv = this.zUp ? mulCol(mvG, ZUP) : mvG;

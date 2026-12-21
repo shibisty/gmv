@@ -379,6 +379,44 @@ export interface Model {
   options?: ModelOption[];
   /** Green channel direction of the game's normal maps: 'dx' (Y down, Direct3D, the default) or 'gl' (Y up). */
   normalY?: 'gl' | 'dx';
+  /**
+   * A world too big to load at once (open-world maps): the viewer reports its camera, the stream adds and removes
+   * chunks of meshes around it (terrain at a level of detail by distance, the content of cells near the camera).
+   */
+  stream?: ModelStream;
+}
+
+/** The viewer's camera in model coordinates, as a streamed model gets it. */
+export interface StreamView {
+  eye: number[];
+  /** Unit view direction. */
+  dir: number[];
+  /** Vertical field of view, radians; width / height. */
+  fovY: number;
+  aspect: number;
+  /** Fly mode (orbit views of the whole world should not load detail). */
+  fly: boolean;
+}
+
+/** Where a stream puts its chunks: the viewer's renderer. A chunk replaces one with the same id. */
+export interface StreamSink {
+  add(id: string, meshes: Mesh[]): void;
+  remove(id: string): void;
+  /** Progress line for the user (loading cells…). */
+  status?(text: string): void;
+}
+
+export interface ModelStream {
+  /** Model units per metre (UE: 100): near plane, fly speed. */
+  unitsPerMeter?: number;
+  /** A good first eye position and view target for flying (model coordinates). */
+  home?: { eye: number[]; target: number[] };
+  /** Begin streaming into the sink (after the base model is shown). */
+  start(sink: StreamSink): void;
+  /** The camera moved (the viewer calls it a few times a second). */
+  update(view: StreamView): void;
+  /** Stop loading and drop everything (another model is opened). */
+  dispose(): void;
 }
 
 /** "The file contains only an animation" error: the session will try to add it as an animation. */

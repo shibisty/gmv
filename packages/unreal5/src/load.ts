@@ -5,6 +5,7 @@ import type { Archive, DecodedImage, Mesh, Model, VFile } from '@gmvjs/core/type
 import { ioArchiveInfo, packageNameOf, type IoEntry } from './archive';
 import { lodMeshes, pickBaseColor, pickNormal, staticMeshModel, textureParams, type SectionMaterial } from './model';
 import { gridOf, loadMap, type MapSource, type TerrainColor } from './map';
+import { StalkerWorld, type WorldSource } from './world';
 import { PropsReader, Reader, type ObjRef, type Props, type SoftRef } from './props';
 import type { Schema } from './schema';
 import { readStaticMesh } from './staticmesh';
@@ -45,7 +46,7 @@ export interface StreamingGrid { name: string; origin: number[]; cellSize: numbe
 const GRIDS = new WeakMap<Archive, Map<string, Promise<StreamingGrid[]>>>();
 
 /** Packages of the opened game: lookup across containers, script objects, schema. */
-export class UeGame implements MapSource {
+export class UeGame implements MapSource, WorldSource {
   private readonly so: ScriptObjects;
   readonly props: PropsReader;
   constructor(private readonly archives: readonly Archive[], so: ScriptObjects, schema: Schema) {
@@ -163,6 +164,31 @@ export class UeGame implements MapSource {
   }
 
   /** Streaming grids of the World Partition map a cell belongs to (read once per persistent map). */
+  /** Package names (lower case) in the containers whose paths match. */
+  packageNames(re: RegExp): string[] {
+    const out = new Set<string>();
+    for (const a of this.archives) for (const e of a.entries) if (re.test(e.path)) { const n = packageNameOf(e.path); if (n) out.add(n); }
+    return [...out];
+  }
+  adopt(p: { pkg: ZenPackage; bulk: unknown }): void { this.bulkOf.set(p.pkg, p.bulk as BulkReader); }
+  exists(name: string): boolean { return !!this.find(name); }
+  /** Caches of a long session (a streamed world) are dropped when they grow too big. */
+  trimCaches(): void {
+    if (this.meshes.size > 2500) this.meshes.clear();
+    if (this.textures.size > 1500) this.textures.clear();
+    if (this.archetypes.size > 6000) this.archetypes.clear();
+    if (this.templatePackages.size > 300) this.templatePackages.clear();
+  }
+
+  /** Streaming grids of a persistent World Partition map. */
+  gridsOf(map: ZenPackage): StreamingGrid[] {
+    const e = map.exports.find((x) => this.className(x) === 'WorldPartitionRuntimeSpatialHash');
+    if (!e) return [];
+    return ((this.readProps(map, e).props.StreamingGrids as Props[] | undefined) ?? []).map((g) => ({
+      name: String(g.GridName ?? ''), origin: (g.Origin as number[] | undefined) ?? [0, 0, 0], cellSize: Number(g.CellSize ?? 0),
+    })).filter((g) => g.name && g.cellSize > 0);
+  }
+
   streamingGrids(cell: ZenPackage): Promise<StreamingGrid[]> {
     const level = cell.exports.find((e) => this.className(e) === 'Level');
     const ref = level ? (this.readProps(cell, level).props.WorldPartitionRuntimeCell as SoftRef | undefined) : undefined;
@@ -175,11 +201,7 @@ export class UeGame implements MapSource {
     if (!grids) {
       grids = (async () => {
         const p = await this.package(persistent);
-        const e = p?.pkg.exports.find((x) => this.className(x) === 'WorldPartitionRuntimeSpatialHash');
-        if (!p || !e) return [];
-        return ((this.readProps(p.pkg, e).props.StreamingGrids as Props[] | undefined) ?? []).map((g) => ({
-          name: String(g.GridName ?? ''), origin: (g.Origin as number[] | undefined) ?? [0, 0, 0], cellSize: Number(g.CellSize ?? 0),
-        })).filter((g) => g.name && g.cellSize > 0);
+        return p ? this.gridsOf(p.pkg) : [];
       })().catch(() => []);
       byMap.set(persistent, grids);
     }
@@ -349,6 +371,16 @@ export async function loadUasset(main: VFile, ctx: LoadContext, schema: () => Pr
   const entry = (main.archive!.lookup(main.path ?? main.name) as IoEntry | null) ?? fail(`нет ${main.name} в контейнере`);
   const { pkg, bulk } = await game.open(main.archive!, entry, main.path ?? main.name);
   const exports = pkg.exports.map((e) => ({ e, cls: game.className(e) }));
+  // the persistent map of a World Partition world: the whole world, streamed around the camera
+  if (exports.some((x) => x.cls === 'WorldPartitionRuntimeSpatialHash')) {
+    const grids = game.gridsOf(pkg);
+    const world = new StalkerWorld(game, `${pkg.name}/_Generated_/`, grids);
+    return {
+      meshes: [], skeleton: null, motions: [], bounds: world.bounds, defaultZUp: true, cameraYaw: 0, stream: world,
+      info: [`Мир World Partition: ${pkg.name.split('/').pop()}`, `Сетки: ${grids.map((g) => `${g.name} ${g.cellSize / 100} м`).join(', ')}`,
+        'Ландшафт подгружается целиком (дальние участки грубее), содержимое ячеек — вокруг камеры в режиме полёта'],
+    };
+  }
   if (exports.some((x) => x.cls === 'World' || x.cls === 'Level')) {
     game.bulkOf.set(pkg, bulk);
     return loadMap(game, pkg, { terrainColor: await game.terrainColor(), terrainFor: (box) => game.terrainCells(pkg, box), area: () => game.areaCells(pkg) });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { landscapeGrid, landscapeMesh } from '../src/landscape';
+import { landscapeAxis, landscapeGrid, landscapeMesh, resampleHeights, terrainChunk } from '../src/landscape';
 import { bendParts, sliceFrame, splineParams } from '../src/spline';
 import type { Mesh } from '@gmvjs/core/types';
 
@@ -105,5 +105,34 @@ describe('ячейки World Partition', () => {
     expect(gridOf('/Game/M/_Generated_/HLOD_Architecture_HQ_L3_X-1Y-2')).toBe('HLOD_Architecture_HQ');
     expect(gridOf('/Game/M/_Generated_/MainGrid_L0_X-25Y-40_DLAF335570')).toBe('MainGrid');
     expect(gridOf('/Game/Maps/Cell')).toBe('');
+  });
+});
+
+describe('terrain chunks for streaming', () => {
+  it('axis keeps the last edge when the step does not divide the size', () => {
+    expect(landscapeAxis(8, 4)).toEqual([0, 4, 8]);
+    expect(landscapeAxis(254, 32)).toEqual([0, 32, 64, 96, 128, 160, 192, 224, 254]);
+  });
+  it('resamples heights at the coarser positions', () => {
+    const from = landscapeAxis(4, 1), h = new Float32Array(25).map((_, k) => (k % 5) * 10 + Math.floor(k / 5));
+    const to = landscapeAxis(4, 2), r = resampleHeights(h, from, to);
+    expect(Array.from(r)).toEqual([0, 20, 40, 2, 22, 42, 4, 24, 44]);
+  });
+  it('builds a grid with a lowered skirt ring', () => {
+    const xs = [0, 1, 2], h = new Float32Array(9).fill(5), M = [100, 0, 0, 0, 0, 100, 0, 0, 0, 0, 100, 0, 1000, 2000, 0, 1];
+    const m = terrainChunk('t', h, xs, M, 300, (x, y) => [x / 2, y / 2]);
+    expect(m.vertexCount).toBe(9 + 8);
+    expect(m.indices.length).toBe(4 * 6 + 8 * 6);
+    expect(Array.from(m.pos.slice(0, 3))).toEqual([1000, 2000, 500]);
+    expect(m.pos[9 * 3 + 2]).toBeCloseTo(200);   // skirt: 500 − 300
+    expect(Array.from(m.uv.slice(16, 18))).toEqual([1, 1]);
+    expect(m.nor[2]).toBeCloseTo(1);
+    for (const i of m.indices) expect(i).toBeLessThan(m.vertexCount);
+  });
+  it('flips the winding for a mirrored transform', () => {
+    const xs = [0, 1], h = new Float32Array(4);
+    const a = terrainChunk('a', h, xs, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], 1, () => [0, 0]);
+    const b = terrainChunk('b', h, xs, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], 1, () => [0, 0]);
+    expect(Array.from(b.indices.slice(0, 3))).toEqual([a.indices[0], a.indices[2], a.indices[1]]);
   });
 });

@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "@gmvjs/codecs": "^0.1.5",
-    "@gmvjs/core": "^0.1.10",
+    "@gmvjs/core": "^0.1.11",
     "@gmvjs/unreal2": "^0.1.2"
   },
   "devDependencies": {

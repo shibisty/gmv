@@ -1,5 +1,5 @@
 // A ready-made viewer for a page: canvas + mouse camera + animation loop. Not tied to the extension UI.
-import type { DecodedImage, Model, Motion } from '@gmvjs/core/types';
+import type { DecodedImage, Model, ModelStream, Motion } from '@gmvjs/core/types';
 import { OrbitCamera, type CameraMode } from './camera';
 import { DARK_THEME, Renderer, type DrawOptions, type RendererTheme } from './renderer';
 import type { NormalPacking } from '@gmvjs/core/normals';
@@ -23,6 +23,8 @@ export interface ModelViewerOptions {
   /** Subscribe the canvas to mouse/wheel (yes by default). */
   controls?: boolean;
   theme?: RendererTheme;
+  /** Status line of a streamed model (cells being loaded). */
+  onStreamStatus?(text: string): void;
   /** Called on every animation frame (for the time slider). */
   onFrame?(state: Readonly<PlaybackState>): void;
   /** The animation finished (no looping). */
@@ -49,6 +51,9 @@ export class ModelViewer {
   private readonly cleanup: Array<() => void> = [];
   /** Pressed keys (for flying). */
   private readonly keys = new Set<string>();
+  /** Streamed world of the current model and when it was last told about the camera. */
+  private stream: ModelStream | null = null;
+  private streamAt = 0;
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly opts: ModelViewerOptions = {}) {
     this.renderer = new Renderer(canvas);
@@ -59,6 +64,8 @@ export class ModelViewer {
   setTheme(theme: RendererTheme): void { this.renderer.theme = theme; }
 
   setModel(model: Model): void {
+    this.stream?.dispose();
+    this.stream = null;
     this.model = model;
     this.state.motion = null;
     this.state.time = 0;
@@ -69,6 +76,44 @@ export class ModelViewer {
     this.renderer.setZUp(!!model.defaultZUp);
     this.fit();
     if (model.skeleton) { model.skeleton.pose(null, 0, false, false); this.renderer.updatePose(model.skeleton); }
+    this.renderer.unitsPerMeter = model.stream?.unitsPerMeter ?? 0;
+    if (model.stream) {
+      const st = (this.stream = model.stream);
+      st.start({
+        add: (id, meshes) => { if (this.stream === st) this.renderer.addChunk(id, meshes); },
+        remove: (id) => { if (this.stream === st) this.renderer.removeChunk(id); },
+        status: (text) => { if (this.stream === st) this.opts.onStreamStatus?.(text); },
+      });
+      this.streamAt = 0;
+    }
+  }
+
+  /** Fly to the streamed world's starting point (its "home"), in fly mode. */
+  flyHome(): void {
+    const h = this.model?.stream?.home;
+    if (!h) return;
+    const r = this.renderer, e = r.toView(h.eye[0]!, h.eye[1]!, h.eye[2]!), t = r.toView(h.target[0]!, h.target[1]!, h.target[2]!);
+    const cam = this.camera, d = [e[0]! - t[0]!, e[1]! - t[1]!, e[2]! - t[2]!], l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
+    cam.mode = 'fly';
+    cam.dist = 0.5;
+    cam.yaw = Math.atan2(d[0]!, d[2]!);
+    cam.pitch = Math.asin(Math.max(-1, Math.min(1, d[1]! / l)));
+    cam.target = [e[0]! - (d[0]! / l) * cam.dist, e[1]! - (d[1]! / l) * cam.dist, e[2]! - (d[2]! / l) * cam.dist];
+    const u = this.model?.stream?.unitsPerMeter ?? 1;
+    cam.speed = 20 * u;
+    this.keys.clear();
+  }
+
+  /** Tell the streamed world where the camera is (a few times a second). */
+  private feedStream(now: number): void {
+    const st = this.stream;
+    if (!st || now - this.streamAt < 150) return;
+    this.streamAt = now;
+    const cam = this.camera, r = this.renderer, e = cam.eye(), t = cam.target;
+    const eye = r.fromView(e[0]!, e[1]!, e[2]!), at = r.fromView(t[0]!, t[1]!, t[2]!);
+    const d = [at[0]! - eye[0]!, at[1]! - eye[1]!, at[2]! - eye[2]!], l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
+    const c = this.canvas;
+    st.update({ eye, dir: d.map((v) => v / l), fovY: cam.mode === 'fly' ? 1.0 : 0.8, aspect: (c.clientWidth || 1) / (c.clientHeight || 1), fly: cam.mode === 'fly' });
   }
 
   setTexture(meshIndex: number, image: DecodedImage | null): void { this.renderer.setTexture(meshIndex, image); }
@@ -81,6 +126,8 @@ export class ModelViewer {
    */
   setCameraMode(mode: CameraMode): void {
     this.camera.setMode(mode, this.renderer.bounds.radius);
+    const u = this.model?.stream?.unitsPerMeter;
+    if (mode === 'fly' && u) this.camera.speed = 20 * u;
     this.keys.clear();
   }
   get cameraMode(): CameraMode { return this.camera.mode; }
@@ -175,6 +222,7 @@ export class ModelViewer {
       this.camera.move(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), k('KeyE', 'Space', 'PageUp') - k('KeyQ', 'KeyC', 'PageDown'), dt * boost);
     }
     this.opts.onFrame?.(s);
+    this.feedStream(now);
     this.renderer.draw(this.camera, this.options);
   }
 
@@ -227,6 +275,8 @@ export class ModelViewer {
   }
 
   dispose(): void {
+    this.stream?.dispose();
+    this.stream = null;
     this.stop();
     for (const f of this.cleanup.splice(0)) f();
     this.renderer.dispose();
